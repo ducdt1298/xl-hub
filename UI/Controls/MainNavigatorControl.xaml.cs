@@ -13,6 +13,8 @@ namespace XlSpeedUp.UI.Controls
         private bool _isPaneRatioApplied;
         private bool _isApplyingPaneRatio;
         private bool _isUserResizingSplitter;
+        private bool _isSelectedTabApplied;
+        private bool _isApplyingSelectedTab;
 
         public MainNavigatorControl()
         {
@@ -34,13 +36,17 @@ namespace XlSpeedUp.UI.Controls
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
             AddInContext.PaneStateService.StateChanged += PaneStateService_StateChanged;
 
-            if (_isPaneRatioApplied)
+            if (!_isPaneRatioApplied)
             {
-                return;
+                ApplyPaneRatio(AddInContext.PaneStateService?.CurrentState.WorkbookPaneRatio ?? 0.4);
+                _isPaneRatioApplied = true;
             }
 
-            ApplyPaneRatio(AddInContext.PaneStateService?.CurrentState.WorkbookPaneRatio ?? 0.4);
-            _isPaneRatioApplied = true;
+            if (!_isSelectedTabApplied)
+            {
+                ApplySelectedTabIndex(AddInContext.PaneStateService?.CurrentState.SelectedTabIndex ?? 0);
+                _isSelectedTabApplied = true;
+            }
         }
 
         private void MainNavigatorControl_Unloaded(object sender, RoutedEventArgs e)
@@ -93,8 +99,6 @@ namespace XlSpeedUp.UI.Controls
         private void PaneStateService_StateChanged(object sender, PaneStateChangedEventArgs e)
         {
             if (AddInContext.PaneStateService == null ||
-                _isUserResizingSplitter ||
-                e.ChangeKind != PaneStateChangeKind.WorkbookPaneRatio ||
                 (e.SourceWindowHandle.HasValue &&
                  _windowHandle.HasValue &&
                  e.SourceWindowHandle.Value == _windowHandle.Value))
@@ -102,7 +106,27 @@ namespace XlSpeedUp.UI.Controls
                 return;
             }
 
-            ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookPaneRatio && !_isUserResizingSplitter)
+            {
+                ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+            }
+            else if (e.ChangeKind == PaneStateChangeKind.SelectedTabIndex)
+            {
+                ApplySelectedTabIndex(AddInContext.PaneStateService.CurrentState.SelectedTabIndex);
+            }
+        }
+
+        private void RootTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!ReferenceEquals(e.OriginalSource, RootTabControl) ||
+                _isApplyingSelectedTab)
+            {
+                return;
+            }
+
+            AddInContext.PaneStateService?.UpdateSelectedTabIndex(
+                RootTabControl.SelectedIndex,
+                _windowHandle);
         }
 
         private void ApplyPaneRatio(double ratio)
@@ -118,6 +142,26 @@ namespace XlSpeedUp.UI.Controls
             finally
             {
                 _isApplyingPaneRatio = false;
+            }
+        }
+
+        private void ApplySelectedTabIndex(int selectedTabIndex)
+        {
+            if (RootTabControl == null || RootTabControl.Items.Count == 0)
+            {
+                return;
+            }
+
+            selectedTabIndex = Math.Max(0, Math.Min(RootTabControl.Items.Count - 1, selectedTabIndex));
+
+            _isApplyingSelectedTab = true;
+            try
+            {
+                RootTabControl.SelectedIndex = selectedTabIndex;
+            }
+            finally
+            {
+                _isApplyingSelectedTab = false;
             }
         }
     }

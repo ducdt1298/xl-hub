@@ -1,0 +1,197 @@
+<UserControl x:Class="XlSpeedUp.UI.Controls.SearchPanel"
+             x:Name="SearchPanelRoot"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:XlSpeedUp.UI.Controls"
+             MinHeight="120">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlSpeedUp;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+            <Style x:Key="ReplaceToggleButtonStyle"
+                   TargetType="ToggleButton"
+                   BasedOn="{StaticResource SearchReplaceToggleButtonStyle}">
+                <Setter Property="Content" Value="&#x25B6;" />
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Content" Value="&#x25BC;" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ToggleButton Grid.Column="0"
+                          Margin="0,0,4,0"
+                          Style="{StaticResource ReplaceToggleButtonStyle}"
+                          IsChecked="{Binding IsReplaceVisible, Mode=TwoWay}"
+                          ToolTip="Toggle replace" />
+
+            <Border Grid.Column="1" Style="{StaticResource SearchInputBorderStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox Grid.Column="0"
+                             x:Name="SearchTextBox"
+                             Style="{StaticResource SearchTextBoxStyle}"
+                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Search"
+                             KeyDown="SearchTextBox_KeyDown" />
+
+                    <TextBlock Grid.Column="0"
+                               Text="Search">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock"
+                                   BasedOn="{StaticResource SearchPlaceholderTextStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <ToggleButton Grid.Column="1"
+                                  Style="{StaticResource SearchIconToggleButtonStyle}"
+                                  IsChecked="{Binding IsMatchCase, Mode=TwoWay}"
+                                  ToolTip="Match case"
+                                  Content="Aa" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Margin="0,0,0,6"
+                Style="{StaticResource SearchInputBorderStyle}"
+                Visibility="{Binding IsReplaceVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBox Grid.Column="0"
+                         x:Name="ReplaceTextBox"
+                         Style="{StaticResource SearchTextBoxStyle}"
+                         Text="{Binding ReplaceText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Replace" />
+
+                <TextBlock Grid.Column="0"
+                           Text="Replace">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock"
+                               BasedOn="{StaticResource SearchPlaceholderTextStyle}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ReplaceText}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ReplaceText}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <Button Grid.Column="1"
+                        Style="{StaticResource SearchIconButtonStyle}"
+                        Content="R"
+                        ToolTip="Replace selected"
+                        Command="{Binding ReplaceSelectedCommand}" />
+
+                <Button Grid.Column="2"
+                        Style="{StaticResource SearchIconButtonStyle}"
+                        Content="All"
+                        ToolTip="Replace all"
+                        Command="{Binding ReplaceAllCommand}" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2"
+                Margin="0,0,0,6"
+                HorizontalAlignment="Left"
+                Style="{StaticResource SearchScopeContainerStyle}">
+            <StackPanel Orientation="Horizontal">
+                <ToggleButton Content="Sheet"
+                              IsChecked="{Binding IsSheetScope, Mode=TwoWay}"
+                              Style="{StaticResource SearchScopeToggleStyle}" />
+                <ToggleButton Content="Workbook"
+                              IsChecked="{Binding IsWorkbookScope, Mode=TwoWay}"
+                              Style="{StaticResource SearchScopeToggleStyle}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource SearchResultBorderStyle}">
+            <ListView x:Name="ResultListView"
+                      Style="{StaticResource SearchResultListViewStyle}"
+                      ItemContainerStyle="{StaticResource SearchResultListViewItemStyle}"
+                      ItemsSource="{Binding Results}"
+                      SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
+                      SelectionChanged="ResultListView_SelectionChanged"
+                      KeyDown="ResultListView_KeyDown">
+                <ListView.View>
+                    <GridView ColumnHeaderContainerStyle="{StaticResource SearchResultColumnHeaderStyle}">
+                        <GridViewColumn x:Name="ResultSheetColumn"
+                                        Header="Sheet"
+                                        Width="110">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SheetName}"
+                                               Style="{StaticResource SearchResultCellTextStyle}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+
+                        <GridViewColumn x:Name="ResultLineColumn"
+                                        Header="Line"
+                                        Width="56">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RowNumber}"
+                                               Style="{StaticResource SearchResultCellTextStyle}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+
+                        <GridViewColumn x:Name="ResultValueColumn"
+                                        Header="Value"
+                                        Width="520">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:SearchHighlightTextBlock Segments="{Binding ValueSegments}"
+                                                                       Style="{StaticResource SearchResultValueTextStyle}" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </Border>
+    </Grid>
+</UserControl>

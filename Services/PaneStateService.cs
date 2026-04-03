@@ -78,6 +78,14 @@ namespace XlSpeedUp.Services
                 null);
         }
 
+        public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
+        {
+            UpdateState(
+                state => state.SelectedTabIndex = Math.Max(0, Math.Min(1, selectedTabIndex)),
+                PaneStateChangeKind.SelectedTabIndex,
+                sourceWindowHandle);
+        }
+
         private void UpdateState(
             Action<PaneState> mutator,
             PaneStateChangeKind changeKind,
@@ -108,7 +116,8 @@ namespace XlSpeedUp.Services
         PaneWidth,
         ShowHiddenSheets,
         WorkbookPaneRatio,
-        WorkbookOrder
+        WorkbookOrder,
+        SelectedTabIndex
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -138,6 +147,8 @@ namespace XlSpeedUp.Services
 
         public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
 
+        public int SelectedTabIndex { get; set; }
+
         public PaneState Clone()
         {
             return new PaneState
@@ -147,7 +158,8 @@ namespace XlSpeedUp.Services
                 DockPosition = DockPosition,
                 PaneWidth = PaneWidth,
                 WorkbookPaneRatio = WorkbookPaneRatio,
-                WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>()
+                WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>(),
+                SelectedTabIndex = SelectedTabIndex
             };
         }
 
@@ -159,7 +171,8 @@ namespace XlSpeedUp.Services
                    DockPosition == other.DockPosition &&
                    PaneWidth == other.PaneWidth &&
                    Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001 &&
-                   WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                   WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
+                   SelectedTabIndex == other.SelectedTabIndex;
         }
 
         public static PaneState Load(string path)
@@ -220,6 +233,11 @@ namespace XlSpeedUp.Services
                         .Where(item => !string.IsNullOrWhiteSpace(item))
                         .ToArray();
                 }
+                else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
+                {
+                    state.SelectedTabIndex = Math.Max(0, Math.Min(1, selectedTabIndex));
+                }
             }
 
             return state;
@@ -234,6 +252,7 @@ namespace XlSpeedUp.Services
                 .AppendLine($"{nameof(PaneWidth)}={PaneWidth.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
+                .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);

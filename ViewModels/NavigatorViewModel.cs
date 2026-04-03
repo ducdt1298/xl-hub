@@ -35,6 +35,7 @@ namespace XlSpeedUp.ViewModels
 
             Workbooks = new ObservableCollection<WorkbookItem>();
             Sheets = new ObservableCollection<SheetItem>();
+            Search = new SearchViewModel(_excelService);
 
             SwitchWorkbookCommand = new RelayCommand(
                 parameter => _excelService.ActivateWorkbook((parameter as WorkbookItem)?.Name),
@@ -72,6 +73,8 @@ namespace XlSpeedUp.ViewModels
         public RelayCommand SwitchSheetCommand { get; }
 
         public RelayCommand ReloadCommand { get; }
+
+        public SearchViewModel Search { get; }
 
         public WorkbookItem ActiveWorkbook
         {
@@ -429,6 +432,7 @@ namespace XlSpeedUp.ViewModels
             _excelService.SheetCatalogChanged -= OnSheetCatalogChanged;
             _paneStateService.StateChanged -= OnPaneStateChanged;
             SetContextTargetSheet(null);
+            Search.Dispose();
         }
 
         private string ValidateSheetName(string currentName, string candidateName)

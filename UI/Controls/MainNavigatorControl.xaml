@@ -14,21 +14,31 @@
     </UserControl.Resources>
 
     <Border Background="{StaticResource NavigatorBackgroundBrush}">
-        <Grid Margin="6">
-            <Grid.RowDefinitions>
-                <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
-            </Grid.RowDefinitions>
+        <TabControl x:Name="RootTabControl"
+                    Style="{StaticResource NavigatorRootTabControlStyle}"
+                    SelectionChanged="RootTabControl_SelectionChanged">
+            <TabItem Header="Navigator" Style="{StaticResource NavigatorRootTabItemStyle}">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
+                    </Grid.RowDefinitions>
 
-            <controls:WorkbookListPanel Grid.Row="0" />
+                    <controls:WorkbookListPanel Grid.Row="0" />
 
-            <GridSplitter Grid.Row="1"
-                          Style="{StaticResource NavigatorGridSplitterStyle}"
-                          DragStarted="PaneSplitter_DragStarted"
-                          DragCompleted="PaneSplitter_DragCompleted" />
+                    <GridSplitter Grid.Row="1"
+                                  Style="{StaticResource NavigatorGridSplitterStyle}"
+                                  DragStarted="PaneSplitter_DragStarted"
+                                  DragCompleted="PaneSplitter_DragCompleted" />
 
-            <controls:SheetListPanel Grid.Row="2" />
-        </Grid>
+                    <controls:SheetListPanel Grid.Row="2" />
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Search" Style="{StaticResource NavigatorRootTabItemStyle}">
+                <controls:SearchPanel Margin="6" DataContext="{Binding Search}" />
+            </TabItem>
+        </TabControl>
     </Border>
 </UserControl>
