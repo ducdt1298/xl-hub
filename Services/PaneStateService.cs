@@ -46,6 +46,11 @@ namespace XlSpeedUp.Services
             UpdateState(state => state.ShowHiddenSheets = showHiddenSheets);
         }
 
+        public void UpdateWorkbookPaneRatio(double workbookPaneRatio)
+        {
+            UpdateState(state => state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, workbookPaneRatio)));
+        }
+
         private void UpdateState(Action<PaneState> mutator)
         {
             lock (_syncRoot)
@@ -76,6 +81,8 @@ namespace XlSpeedUp.Services
 
         public int PaneWidth { get; set; } = 320;
 
+        public double WorkbookPaneRatio { get; set; } = 0.4;
+
         public PaneState Clone()
         {
             return new PaneState
@@ -83,7 +90,8 @@ namespace XlSpeedUp.Services
                 IsPaneVisible = IsPaneVisible,
                 ShowHiddenSheets = ShowHiddenSheets,
                 DockPosition = DockPosition,
-                PaneWidth = PaneWidth
+                PaneWidth = PaneWidth,
+                WorkbookPaneRatio = WorkbookPaneRatio
             };
         }
 
@@ -93,7 +101,8 @@ namespace XlSpeedUp.Services
                    IsPaneVisible == other.IsPaneVisible &&
                    ShowHiddenSheets == other.ShowHiddenSheets &&
                    DockPosition == other.DockPosition &&
-                   PaneWidth == other.PaneWidth;
+                   PaneWidth == other.PaneWidth &&
+                   Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001;
         }
 
         public static PaneState Load(string path)
@@ -141,6 +150,11 @@ namespace XlSpeedUp.Services
                 {
                     state.PaneWidth = Math.Max(220, width);
                 }
+                else if (key.Equals(nameof(WorkbookPaneRatio), StringComparison.OrdinalIgnoreCase) &&
+                         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var ratio))
+                {
+                    state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, ratio));
+                }
             }
 
             return state;
@@ -153,6 +167,7 @@ namespace XlSpeedUp.Services
                 .AppendLine($"{nameof(ShowHiddenSheets)}={ShowHiddenSheets}")
                 .AppendLine($"{nameof(DockPosition)}={DockPosition}")
                 .AppendLine($"{nameof(PaneWidth)}={PaneWidth.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);

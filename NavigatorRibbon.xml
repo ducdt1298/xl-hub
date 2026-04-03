@@ -3,12 +3,12 @@
   <ribbon>
     <tabs>
       <tab id="xlSpeedUpTab" label="XL SpeedUp">
-        <group id="navigatorGroup" label="Điều hướng">
+        <group id="navigatorGroup" label="Navigation">
           <toggleButton
             id="toggleNavigatorPane"
-            label="Bộ điều hướng"
-            screentip="Mở/ẩn panel điều hướng workbook và sheet"
-            supertip="Hiển thị danh sách workbook đang mở và danh sách sheet của workbook hiện tại."
+            label="Navigator"
+            screentip="Show or hide the workbook and sheet navigator"
+            supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, and manage sheets quickly."
             imageMso="NavigationPane"
             size="large"
             getPressed="GetNavigatorPressed"

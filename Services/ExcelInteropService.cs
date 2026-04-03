@@ -227,6 +227,81 @@ namespace XlSpeedUp.Services
             });
         }
 
+        public void RenameSheet(string oldName, string newName)
+        {
+            if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName))
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var sheet = FindSheetByName(oldName);
+                    if (sheet != null)
+                    {
+                        ((dynamic)sheet).Name = newName.Trim();
+                    }
+                }
+                catch (Exception)
+                {
+                }
+
+                QueueRefresh();
+            });
+        }
+
+        public void DeleteSheet(string sheetName)
+        {
+            if (string.IsNullOrWhiteSpace(sheetName))
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var sheet = FindSheetByName(sheetName);
+                    if (sheet != null)
+                    {
+                        ((dynamic)sheet).Delete();
+                    }
+                }
+                catch (Exception)
+                {
+                }
+
+                QueueRefresh();
+            });
+        }
+
+        public void DuplicateSheet(string sheetName)
+        {
+            if (string.IsNullOrWhiteSpace(sheetName))
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var sheet = FindSheetByName(sheetName);
+                    if (sheet != null)
+                    {
+                        ((dynamic)sheet).Copy(After: sheet);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+
+                QueueRefresh();
+            });
+        }
+
         public void QueueRefresh()
         {
             lock (_refreshSync)
@@ -302,6 +377,32 @@ namespace XlSpeedUp.Services
                 .FirstOrDefault(workbook => workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase));
         }
 
+        private object FindSheetByName(string sheetName)
+        {
+            var workbook = _application?.ActiveWorkbook;
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            foreach (object sheetObject in workbook.Sheets)
+            {
+                try
+                {
+                    var name = (sheetObject as dynamic)?.Name as string;
+                    if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return sheetObject;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            return null;
+        }
+
         private static SheetItem CreateSheetItem(object sheetObject, int index, string activeSheetName)
         {
             if (sheetObject == null)
@@ -331,6 +432,7 @@ namespace XlSpeedUp.Services
                 return new SheetItem
                 {
                     Name = name,
+                    EditName = name,
                     Index = index,
                     IsVisible = isVisible,
                     IsActive = name.Equals(activeSheetName, StringComparison.OrdinalIgnoreCase),

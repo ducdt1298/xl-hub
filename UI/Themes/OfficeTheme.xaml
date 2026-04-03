@@ -10,6 +10,7 @@
     <Color x:Key="NavigatorDangerColor">#E81123</Color>
     <Color x:Key="NavigatorMutedColor">#858585</Color>
     <Color x:Key="NavigatorDirtyColor">#D97706</Color>
+    <Color x:Key="NavigatorDropBorderColor">#1B5E3A</Color>
 
     <SolidColorBrush x:Key="NavigatorGreenBrush" Color="{StaticResource NavigatorGreenColor}" />
     <SolidColorBrush x:Key="NavigatorHoverBrush" Color="{StaticResource NavigatorHoverColor}" />
@@ -20,39 +21,128 @@
     <SolidColorBrush x:Key="NavigatorDangerBrush" Color="{StaticResource NavigatorDangerColor}" />
     <SolidColorBrush x:Key="NavigatorMutedBrush" Color="{StaticResource NavigatorMutedColor}" />
     <SolidColorBrush x:Key="NavigatorDirtyBrush" Color="{StaticResource NavigatorDirtyColor}" />
+    <SolidColorBrush x:Key="NavigatorDropBorderBrush" Color="{StaticResource NavigatorDropBorderColor}" />
+
+    <Style x:Key="NavigatorHeaderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+        <Setter Property="Padding" Value="10,8" />
+    </Style>
 
     <Style x:Key="NavigatorSectionLabelStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
         <Setter Property="FontFamily" Value="Segoe UI" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-    </Style>
-
-    <Style x:Key="NavigatorHeaderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
-        <Setter Property="Padding" Value="14,12" />
     </Style>
 
     <Style x:Key="NavigatorPanelBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="4" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="2" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
-    <Style x:Key="NavigatorIconButtonStyle" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+    <Style x:Key="NavigatorListBoxStyle" TargetType="ListBox">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Width" Value="24" />
-        <Setter Property="Height" Value="24" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style x:Key="WorkbookListBoxItemStyle" TargetType="ListBoxItem">
+        <Setter Property="Margin" Value="1" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="ItemBorder"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            Padding="6,3">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
+                            <Setter Property="Foreground" Value="White" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SheetListBoxItemStyle" TargetType="ListBoxItem">
+        <Setter Property="Margin" Value="1" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="ItemBorder"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            Padding="6,3">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
+                            <Setter Property="Foreground" Value="White" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsVisible}" Value="False">
+                            <Setter Property="Opacity" Value="0.58" />
+                            <Setter Property="FontStyle" Value="Italic" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorDropBorderBrush}" />
+                            <Setter TargetName="ItemBorder" Property="BorderThickness" Value="1,1,1,3" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDragSource}" Value="True">
+                            <Setter Property="Opacity" Value="0.65" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WorkbookCloseButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Visibility" Value="Collapsed" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -74,93 +164,37 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-    </Style>
-
-    <Style x:Key="WorkbookCloseButtonStyle"
-           TargetType="Button"
-           BasedOn="{StaticResource NavigatorIconButtonStyle}">
-        <Setter Property="Visibility" Value="Collapsed" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsMouseOver}"
                          Value="True">
                 <Setter Property="Visibility" Value="Visible" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+                <Setter Property="Foreground" Value="White" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 
-    <Style x:Key="NavigatorListBoxStyle" TargetType="ListBox">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
-        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-    </Style>
-
-    <Style x:Key="WorkbookListBoxItemStyle" TargetType="ListBoxItem">
-        <Setter Property="Margin" Value="2" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Background" Value="Transparent" />
+    <Style x:Key="SheetInlineEditorStyle" TargetType="TextBox">
+        <Setter Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="3,1" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Background" Value="White" />
         <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="ItemBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="6"
-                            Padding="8,6">
-                        <ContentPresenter />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
-                        </Trigger>
-                        <DataTrigger Binding="{Binding IsActive}" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
-                            <Setter Property="Foreground" Value="White" />
-                        </DataTrigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="SheetListBoxItemStyle" TargetType="ListBoxItem">
-        <Setter Property="Margin" Value="2" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="ItemBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="6"
-                            Padding="8,6">
-                        <ContentPresenter />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
-                        </Trigger>
-                        <DataTrigger Binding="{Binding IsActive}" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
-                            <Setter Property="Foreground" Value="White" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding IsVisible}" Value="False">
-                            <Setter Property="Opacity" Value="0.55" />
-                            <Setter Property="FontStyle" Value="Italic" />
-                        </DataTrigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HasRenameError}" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorDangerBrush}" />
+                <Setter Property="ToolTip" Value="{Binding RenameError}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="NavigatorGridSplitterStyle" TargetType="GridSplitter">
-        <Setter Property="Height" Value="8" />
+        <Setter Property="Height" Value="6" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />

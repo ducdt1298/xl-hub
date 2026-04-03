@@ -12,15 +12,32 @@ namespace XlSpeedUp.Models
     public class SheetItem : BaseViewModel
     {
         private string _name;
+        private string _editName;
         private int _index;
         private bool _isActive;
         private bool _isVisible;
+        private bool _isEditing;
+        private bool _isDragSource;
+        private bool _isDropTarget;
+        private string _renameError;
         private SheetType _type;
 
         public string Name
         {
             get => _name;
-            set => SetProperty(ref _name, value);
+            set
+            {
+                if (SetProperty(ref _name, value) && !IsEditing)
+                {
+                    EditName = value;
+                }
+            }
+        }
+
+        public string EditName
+        {
+            get => _editName;
+            set => SetProperty(ref _editName, value);
         }
 
         public int Index
@@ -41,18 +58,42 @@ namespace XlSpeedUp.Models
             set => SetProperty(ref _isVisible, value);
         }
 
-        public SheetType Type
+        public bool IsEditing
         {
-            get => _type;
+            get => _isEditing;
+            set => SetProperty(ref _isEditing, value);
+        }
+
+        public bool IsDragSource
+        {
+            get => _isDragSource;
+            set => SetProperty(ref _isDragSource, value);
+        }
+
+        public bool IsDropTarget
+        {
+            get => _isDropTarget;
+            set => SetProperty(ref _isDropTarget, value);
+        }
+
+        public string RenameError
+        {
+            get => _renameError;
             set
             {
-                if (SetProperty(ref _type, value))
+                if (SetProperty(ref _renameError, value))
                 {
-                    OnPropertyChanged(nameof(TypeGlyph));
+                    OnPropertyChanged(nameof(HasRenameError));
                 }
             }
         }
 
-        public string TypeGlyph => Type == SheetType.Chart ? "◫" : "▦";
+        public bool HasRenameError => !string.IsNullOrWhiteSpace(RenameError);
+
+        public SheetType Type
+        {
+            get => _type;
+            set => SetProperty(ref _type, value);
+        }
     }
 }
