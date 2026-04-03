@@ -5,6 +5,11 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>XlSpeedUp</RootNamespace>
     <AssemblyName>XlSpeedUp</AssemblyName>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>ducdt1298</Authors>
+    <Company>ducdt1298</Company>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ExcelAddInExplicitExports>true</ExcelAddInExplicitExports>

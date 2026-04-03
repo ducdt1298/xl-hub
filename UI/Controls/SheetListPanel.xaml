@@ -111,13 +111,9 @@
                                     </TextBlock.Style>
                                 </TextBlock>
 
-                                <TextBox Text="{Binding EditName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         MaxLength="31"
-                                         Loaded="SheetNameEditor_Loaded"
-                                         KeyDown="SheetNameEditor_KeyDown"
-                                         LostKeyboardFocus="SheetNameEditor_LostKeyboardFocus">
-                                    <TextBox.Style>
-                                        <Style TargetType="TextBox" BasedOn="{StaticResource SheetInlineEditorStyle}">
+                                <Grid>
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsEditing}" Value="True">
@@ -125,8 +121,40 @@
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </TextBox.Style>
-                                </TextBox>
+                                    </Grid.Style>
+
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBox Grid.Row="0"
+                                             Text="{Binding EditName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             MaxLength="31"
+                                             Style="{StaticResource SheetInlineEditorStyle}"
+                                             Loaded="SheetNameEditor_Loaded"
+                                             KeyDown="SheetNameEditor_KeyDown"
+                                             LostKeyboardFocus="SheetNameEditor_LostKeyboardFocus" />
+
+                                    <TextBlock Grid.Row="1"
+                                               Text="Enter = Save · Esc = Cancel"
+                                               Style="{StaticResource SheetInlineHintStyle}" />
+
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding RenameError}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SheetInlineErrorStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasRenameError}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                             </Grid>
                         </Grid>
                     </DataTemplate>

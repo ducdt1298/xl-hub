@@ -13,6 +13,14 @@
             size="large"
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
+          <button
+            id="aboutXlSpeedUp"
+            label="About"
+            screentip="About XL SpeedUp"
+            supertip="Show version and author information."
+            imageMso="Info"
+            size="large"
+            onAction="OnAboutClicked" />
         </group>
       </tab>
     </tabs>

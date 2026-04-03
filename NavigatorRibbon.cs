@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Drawing;
+using System.Windows.Forms;
 using ExcelDna.Integration.CustomUI;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
@@ -37,6 +38,33 @@ namespace XlSpeedUp
         public void OnNavigatorToggle(IRibbonControl control, bool isPressed)
         {
             CTPManager.SetVisible(isPressed);
+        }
+
+        public void OnAboutClicked(IRibbonControl control)
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                version = assembly.GetName().Version?.ToString() ?? "1.0.0";
+            }
+
+            var author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
+            if (string.IsNullOrWhiteSpace(author))
+            {
+                author = "ducdt1298";
+            }
+
+            if (!version.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+            {
+                version = "v" + version;
+            }
+
+            MessageBox.Show(
+                $"XL SpeedUp\r\nVersion: {version}\r\nAuthor: {author}",
+                "About XL SpeedUp",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         public object GetNavigatorImage(IRibbonControl control)
