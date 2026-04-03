@@ -50,18 +50,6 @@ namespace XlSpeedUp.ViewModels
                              _editingSheet == null &&
                              !(parameter as SheetItem).IsEditing);
 
-            BeginRenameSheetCommand = new RelayCommand(
-                parameter => BeginRenameSheet(parameter as SheetItem),
-                parameter => parameter is SheetItem);
-
-            DeleteSheetCommand = new RelayCommand(
-                parameter => DeleteSheet(parameter as SheetItem),
-                parameter => parameter is SheetItem);
-
-            DuplicateSheetCommand = new RelayCommand(
-                parameter => DuplicateSheet(parameter as SheetItem),
-                parameter => parameter is SheetItem);
-
             ReloadCommand = new RelayCommand(_ => _excelService.QueueRefresh());
 
             _excelService.WorkbookCatalogChanged += OnWorkbookCatalogChanged;
@@ -82,12 +70,6 @@ namespace XlSpeedUp.ViewModels
         public RelayCommand CloseWorkbookCommand { get; }
 
         public RelayCommand SwitchSheetCommand { get; }
-
-        public RelayCommand BeginRenameSheetCommand { get; }
-
-        public RelayCommand DeleteSheetCommand { get; }
-
-        public RelayCommand DuplicateSheetCommand { get; }
 
         public RelayCommand ReloadCommand { get; }
 
@@ -386,7 +368,6 @@ namespace XlSpeedUp.ViewModels
 
             if (_dropTargetSheet != null)
             {
-                _dropTargetSheet.IsDropTarget = false;
                 _dropTargetSheet.IsDropInsertBefore = false;
                 _dropTargetSheet.IsDropInsertAfter = false;
             }
@@ -395,7 +376,6 @@ namespace XlSpeedUp.ViewModels
 
             if (_dropTargetSheet != null && !ReferenceEquals(_dropTargetSheet, _dragSourceSheet))
             {
-                _dropTargetSheet.IsDropTarget = true;
                 _dropTargetSheet.IsDropInsertBefore = !insertAfterTarget;
                 _dropTargetSheet.IsDropInsertAfter = insertAfterTarget;
             }
@@ -411,7 +391,6 @@ namespace XlSpeedUp.ViewModels
 
             if (_dropTargetSheet != null)
             {
-                _dropTargetSheet.IsDropTarget = false;
                 _dropTargetSheet.IsDropInsertBefore = false;
                 _dropTargetSheet.IsDropInsertAfter = false;
                 _dropTargetSheet = null;

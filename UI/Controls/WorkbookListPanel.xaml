@@ -76,8 +76,7 @@
                                     ToolTip="Close workbook"
                                     Command="{Binding DataContext.CloseWorkbookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
-                                    IsEnabled="{Binding DataContext.CanCloseWorkbook, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    Click="CloseButton_Click" />
+                                    IsEnabled="{Binding DataContext.CanCloseWorkbook, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

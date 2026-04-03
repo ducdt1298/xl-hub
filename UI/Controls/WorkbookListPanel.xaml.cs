@@ -127,11 +127,6 @@ namespace XlSpeedUp.UI.Controls
             }
         }
 
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            e.Handled = true;
-        }
-
         private static T FindAncestor<T>(DependencyObject current) where T : DependencyObject
         {
             while (current != null)

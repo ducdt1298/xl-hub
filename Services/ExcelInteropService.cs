@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -64,13 +65,13 @@ namespace XlSpeedUp.Services
                     {
                         Name = workbook.Name,
                         FullPath = fullPath,
-                        IsActive = workbook.Name.Equals(activeWorkbookName, StringComparison.OrdinalIgnoreCase),
-                        IsSaved = workbook.Saved
+                        IsActive = workbook.Name.Equals(activeWorkbookName, StringComparison.OrdinalIgnoreCase)
                     });
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                TraceComError(nameof(GetAllWorkbooks), exception);
             }
 
             return result;
@@ -102,8 +103,9 @@ namespace XlSpeedUp.Services
                     index++;
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                TraceComError(nameof(GetAllSheets), exception);
             }
 
             return result;
@@ -122,8 +124,9 @@ namespace XlSpeedUp.Services
                 {
                     FindWorkbook(workbookName)?.Activate();
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(ActivateWorkbook), exception);
                 }
 
                 QueueRefresh();
@@ -143,8 +146,9 @@ namespace XlSpeedUp.Services
                 {
                     FindWorkbook(workbookName)?.Close();
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(CloseWorkbook), exception);
                 }
 
                 QueueRefresh();
@@ -176,8 +180,9 @@ namespace XlSpeedUp.Services
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(ActivateSheet), exception);
                 }
 
                 QueueRefresh();
@@ -219,8 +224,9 @@ namespace XlSpeedUp.Services
                         sourceSheet.Move(Before: targetSheet);
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(MoveSheet), exception);
                 }
 
                 QueueRefresh();
@@ -244,8 +250,9 @@ namespace XlSpeedUp.Services
                         ((dynamic)sheet).Name = newName.Trim();
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(RenameSheet), exception);
                 }
 
                 QueueRefresh();
@@ -269,8 +276,9 @@ namespace XlSpeedUp.Services
                         ((dynamic)sheet).Delete();
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(DeleteSheet), exception);
                 }
 
                 QueueRefresh();
@@ -294,8 +302,9 @@ namespace XlSpeedUp.Services
                         ((dynamic)sheet).Copy(After: sheet);
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(DuplicateSheet), exception);
                 }
 
                 QueueRefresh();
@@ -319,6 +328,11 @@ namespace XlSpeedUp.Services
                 lock (_refreshSync)
                 {
                     _refreshQueued = false;
+
+                    if (_disposed)
+                    {
+                        return;
+                    }
                 }
 
                 WorkbookCatalogChanged?.Invoke(this, EventArgs.Empty);
@@ -348,8 +362,6 @@ namespace XlSpeedUp.Services
             _applicationEvents.SheetActivate += OnSheetActivate;
             _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
-            _applicationEvents.SheetChange += OnSheetChange;
-            _applicationEvents.SheetSelectionChange += OnSheetSelectionChange;
             _applicationEvents.WindowActivate += OnWindowActivate;
         }
 
@@ -365,8 +377,6 @@ namespace XlSpeedUp.Services
                 _applicationEvents.SheetActivate -= OnSheetActivate;
                 _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
-                _applicationEvents.SheetChange -= OnSheetChange;
-                _applicationEvents.SheetSelectionChange -= OnSheetSelectionChange;
                 _applicationEvents.WindowActivate -= OnWindowActivate;
             }
             catch (Exception)
@@ -399,8 +409,9 @@ namespace XlSpeedUp.Services
                         return sheetObject;
                     }
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    TraceComError(nameof(FindSheetByName), exception);
                 }
             }
 
@@ -439,14 +450,20 @@ namespace XlSpeedUp.Services
                     EditName = name,
                     Index = index,
                     IsVisible = isVisible,
-                    IsActive = name.Equals(activeSheetName, StringComparison.OrdinalIgnoreCase),
-                    Type = sheetObject is Excel.Chart ? SheetType.Chart : SheetType.Worksheet
+                    IsActive = name.Equals(activeSheetName, StringComparison.OrdinalIgnoreCase)
                 };
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                TraceComError(nameof(CreateSheetItem), exception);
                 return null;
             }
+        }
+
+        [Conditional("DEBUG")]
+        private static void TraceComError(string operation, Exception exception)
+        {
+            Debug.WriteLine($"[XL SpeedUp] {operation} failed: {exception}");
         }
 
         private void OnWorkbookOpen(Excel.Workbook workbook) => QueueRefresh();
@@ -464,10 +481,6 @@ namespace XlSpeedUp.Services
         private void OnSheetDeactivate(object sheet) => QueueRefresh();
 
         private void OnWorkbookNewSheet(Excel.Workbook workbook, object sheet) => QueueRefresh();
-
-        private void OnSheetChange(object sheet, Excel.Range target) => QueueRefresh();
-
-        private void OnSheetSelectionChange(object sheet, Excel.Range target) => QueueRefresh();
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) => QueueRefresh();
     }

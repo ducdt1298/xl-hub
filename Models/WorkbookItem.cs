@@ -7,7 +7,6 @@ namespace XlSpeedUp.Models
         private string _name;
         private string _fullPath;
         private bool _isActive;
-        private bool _isSaved;
         private bool _isDragSource;
         private bool _isDropInsertBefore;
         private bool _isDropInsertAfter;
@@ -28,12 +27,6 @@ namespace XlSpeedUp.Models
         {
             get => _isActive;
             set => SetProperty(ref _isActive, value);
-        }
-
-        public bool IsSaved
-        {
-            get => _isSaved;
-            set => SetProperty(ref _isSaved, value);
         }
 
         public bool IsDragSource

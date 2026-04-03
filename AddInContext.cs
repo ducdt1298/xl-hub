@@ -18,6 +18,7 @@ namespace XlSpeedUp
         public static void Shutdown()
         {
             CTPManager.Shutdown();
+            NavigatorRibbon.DisposeResources();
             ExcelService?.Dispose();
             ExcelService = null;
             PaneStateService = null;

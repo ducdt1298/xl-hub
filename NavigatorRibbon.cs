@@ -19,9 +19,16 @@ namespace XlSpeedUp
         {
             var assembly = Assembly.GetExecutingAssembly();
             using (var stream = assembly.GetManifestResourceStream("XlSpeedUp.NavigatorRibbon.xml"))
-            using (var reader = new StreamReader(stream, Encoding.UTF8))
             {
-                return reader.ReadToEnd();
+                if (stream == null)
+                {
+                    return string.Empty;
+                }
+
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    return reader.ReadToEnd();
+                }
             }
         }
 
@@ -100,6 +107,13 @@ namespace XlSpeedUp
             catch (Exception)
             {
             }
+        }
+
+        internal static void DisposeResources()
+        {
+            _navigatorImage?.Dispose();
+            _navigatorImage = null;
+            _ribbon = null;
         }
     }
 }

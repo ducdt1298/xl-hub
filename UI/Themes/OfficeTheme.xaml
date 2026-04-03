@@ -9,7 +9,6 @@
     <Color x:Key="NavigatorTextColor">#333333</Color>
     <Color x:Key="NavigatorDangerColor">#E81123</Color>
     <Color x:Key="NavigatorMutedColor">#858585</Color>
-    <Color x:Key="NavigatorDirtyColor">#D97706</Color>
     <Color x:Key="NavigatorDropBorderColor">#1B5E3A</Color>
 
     <SolidColorBrush x:Key="NavigatorGreenBrush" Color="{StaticResource NavigatorGreenColor}" />
@@ -20,13 +19,7 @@
     <SolidColorBrush x:Key="NavigatorTextBrush" Color="{StaticResource NavigatorTextColor}" />
     <SolidColorBrush x:Key="NavigatorDangerBrush" Color="{StaticResource NavigatorDangerColor}" />
     <SolidColorBrush x:Key="NavigatorMutedBrush" Color="{StaticResource NavigatorMutedColor}" />
-    <SolidColorBrush x:Key="NavigatorDirtyBrush" Color="{StaticResource NavigatorDirtyColor}" />
     <SolidColorBrush x:Key="NavigatorDropBorderBrush" Color="{StaticResource NavigatorDropBorderColor}" />
-
-    <Style x:Key="NavigatorHeaderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
-        <Setter Property="Padding" Value="10,8" />
-    </Style>
 
     <Style x:Key="NavigatorSectionLabelStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />

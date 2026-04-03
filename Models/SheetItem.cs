@@ -2,13 +2,6 @@ using XlSpeedUp.ViewModels;
 
 namespace XlSpeedUp.Models
 {
-    public enum SheetType
-    {
-        Worksheet,
-        Chart,
-        Other
-    }
-
     public class SheetItem : BaseViewModel
     {
         private string _name;
@@ -18,12 +11,10 @@ namespace XlSpeedUp.Models
         private bool _isVisible;
         private bool _isEditing;
         private bool _isDragSource;
-        private bool _isDropTarget;
         private bool _isDropInsertBefore;
         private bool _isDropInsertAfter;
         private bool _isContextTarget;
         private string _renameError;
-        private SheetType _type;
 
         public string Name
         {
@@ -73,12 +64,6 @@ namespace XlSpeedUp.Models
             set => SetProperty(ref _isDragSource, value);
         }
 
-        public bool IsDropTarget
-        {
-            get => _isDropTarget;
-            set => SetProperty(ref _isDropTarget, value);
-        }
-
         public bool IsDropInsertBefore
         {
             get => _isDropInsertBefore;
@@ -110,11 +95,5 @@ namespace XlSpeedUp.Models
         }
 
         public bool HasRenameError => !string.IsNullOrWhiteSpace(RenameError);
-
-        public SheetType Type
-        {
-            get => _type;
-            set => SetProperty(ref _type, value);
-        }
     }
 }
