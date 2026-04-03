@@ -19,6 +19,7 @@ namespace XlSpeedUp.ViewModels
         private bool _isMatchCase;
         private SearchScope _scope = SearchScope.Sheet;
         private SearchResultItem _selectedResult;
+        private string _resultSummaryText = string.Empty;
         private string _appliedSearchText = string.Empty;
         private bool _appliedIsMatchCase;
         private SearchScope _appliedScope = SearchScope.Sheet;
@@ -136,6 +137,12 @@ namespace XlSpeedUp.ViewModels
         }
 
         public string ScopeLabel => _scope == SearchScope.Workbook ? "Workbook" : "Sheet";
+
+        public string ResultSummaryText
+        {
+            get => _resultSummaryText;
+            private set => SetProperty(ref _resultSummaryText, value ?? string.Empty);
+        }
 
         public SearchResultItem SelectedResult
         {
@@ -299,6 +306,7 @@ namespace XlSpeedUp.ViewModels
                 _appliedSearchText = appliedOptions.Query ?? string.Empty;
                 _appliedIsMatchCase = appliedOptions.IsMatchCase;
                 _appliedScope = appliedOptions.Scope;
+                UpdateResultSummary(results, appliedOptions);
 
                 if (_selectFirstResultWhenApplied)
                 {
@@ -355,6 +363,31 @@ namespace XlSpeedUp.ViewModels
         {
             MoveResultSelection(1);
             ResultSelectionAdvanced?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void UpdateResultSummary(
+            IReadOnlyList<SearchResultItem> results,
+            SearchMatchOptions appliedOptions)
+        {
+            if (appliedOptions == null || string.IsNullOrWhiteSpace(appliedOptions.Query))
+            {
+                ResultSummaryText = string.Empty;
+                return;
+            }
+
+            var resultCount = results?.Count ?? 0;
+            if (appliedOptions.Scope == SearchScope.Workbook)
+            {
+                var sheetCount = (results ?? Array.Empty<SearchResultItem>())
+                    .Select(item => item.SheetName)
+                    .Where(sheetName => !string.IsNullOrWhiteSpace(sheetName))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count();
+                ResultSummaryText = $"{resultCount} results in {sheetCount} sheets";
+                return;
+            }
+
+            ResultSummaryText = $"{resultCount} results";
         }
 
         private void OnWorkbookCatalogChanged(object sender, EventArgs e)

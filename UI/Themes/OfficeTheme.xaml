@@ -473,6 +473,15 @@
         </Setter>
     </Style>
 
+    <Style x:Key="SearchReplaceActionButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource SearchIconButtonStyle}">
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+    </Style>
+
     <Style x:Key="SearchScopeDropdownButtonStyle"
            TargetType="Button"
            BasedOn="{StaticResource SearchIconButtonStyle}">
@@ -618,6 +627,14 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="IsReadOnly" Value="True" />
         <Setter Property="IsTabStop" Value="False" />
+    </Style>
+
+    <Style x:Key="SearchResultSummaryTextStyle" TargetType="TextBlock">
+        <Setter Property="Margin" Value="8,3" />
+        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <Style x:Key="SearchResultBorderStyle" TargetType="Border">
