@@ -23,6 +23,8 @@ namespace XlSpeedUp.ViewModels
         private string _appliedSearchText = string.Empty;
         private bool _appliedIsMatchCase;
         private SearchScope _appliedScope = SearchScope.Sheet;
+        private string _appliedWorkbookName;
+        private string _appliedSheetName;
         private bool _selectFirstResultWhenApplied;
         private int _searchRequestVersion;
         private bool _disposed;
@@ -306,6 +308,8 @@ namespace XlSpeedUp.ViewModels
                 _appliedSearchText = appliedOptions.Query ?? string.Empty;
                 _appliedIsMatchCase = appliedOptions.IsMatchCase;
                 _appliedScope = appliedOptions.Scope;
+                _appliedWorkbookName = _excelService.GetActiveWorkbookName();
+                _appliedSheetName = _excelService.GetActiveSheetName();
                 UpdateResultSummary(results, appliedOptions);
 
                 if (_selectFirstResultWhenApplied)
@@ -402,6 +406,14 @@ namespace XlSpeedUp.ViewModels
             if (_disposed ||
                 _scope != SearchScope.Sheet ||
                 string.IsNullOrWhiteSpace(SearchText))
+            {
+                return;
+            }
+
+            var activeWorkbook = _excelService.GetActiveWorkbookName();
+            var activeSheet = _excelService.GetActiveSheetName();
+            if (string.Equals(_appliedWorkbookName, activeWorkbook, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_appliedSheetName, activeSheet, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }

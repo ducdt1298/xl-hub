@@ -728,9 +728,7 @@ namespace XlSpeedUp.Services
                         WorkbookName = worksheet.Parent?.Name,
                         SheetName = worksheet.Name,
                         CellAddress = cell.Address[RowAbsolute: false, ColumnAbsolute: false],
-                        RowNumber = cell.Row,
-                        Value = NormalizeResultValueText(cellText),
-                        IsWorkbookScope = options.Scope == SearchScope.Workbook
+                        RowNumber = cell.Row
                     };
 
                     foreach (var segment in BuildSearchSegments(cellText, spans))
@@ -989,6 +987,16 @@ namespace XlSpeedUp.Services
             bool isMatchCase,
             bool isAccentInsensitive)
         {
+            if (isAccentInsensitive && character == '\u0111')
+            {
+                return isMatchCase ? "d" : "D";
+            }
+
+            if (isAccentInsensitive && character == '\u0110')
+            {
+                return "D";
+            }
+
             var text = character.ToString();
             if (isAccentInsensitive)
             {

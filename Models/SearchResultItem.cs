@@ -16,10 +16,6 @@ namespace XlSpeedUp.Models
 
         public int RowNumber { get; set; }
 
-        public string Value { get; set; }
-
-        public bool IsWorkbookScope { get; set; }
-
         public ObservableCollection<SearchResultSegment> ValueSegments { get; } =
             new ObservableCollection<SearchResultSegment>();
 
