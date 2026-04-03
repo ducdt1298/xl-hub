@@ -212,18 +212,17 @@
     </Style>
 
     <Style x:Key="WorkbookCloseButtonStyle" TargetType="Button">
-        <Setter Property="Width" Value="18" />
-        <Setter Property="Height" Value="18" />
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="FontFamily" Value="Segoe UI" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Visibility" Value="Hidden" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -246,12 +245,7 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsMouseOver}"
-                         Value="True">
-                <Setter Property="Visibility" Value="Visible" />
-            </DataTrigger>
             <DataTrigger Binding="{Binding IsActive}" Value="True">
-                <Setter Property="Visibility" Value="Visible" />
                 <Setter Property="Foreground" Value="White" />
             </DataTrigger>
         </Style.Triggers>
