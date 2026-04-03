@@ -55,7 +55,7 @@
                              Style="{StaticResource SearchTextBoxStyle}"
                              Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="Search"
-                             KeyDown="SearchTextBox_KeyDown" />
+                             PreviewKeyDown="SearchTextBox_KeyDown" />
 
                     <TextBlock Grid.Column="0"
                                Text="Search">
@@ -185,6 +185,7 @@
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
                                     <controls:SearchHighlightTextBlock Segments="{Binding ValueSegments}"
+                                                                       IsValueTextSelectable="{Binding IsValueTextSelectable, Mode=TwoWay}"
                                                                        Style="{StaticResource SearchResultValueTextStyle}" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>

@@ -6,6 +6,7 @@ namespace XlSpeedUp.Models
     public sealed class SearchResultItem : BaseViewModel
     {
         private bool _isSelected;
+        private bool _isValueTextSelectable;
 
         public string WorkbookName { get; set; }
 
@@ -26,6 +27,12 @@ namespace XlSpeedUp.Models
         {
             get => _isSelected;
             set => SetProperty(ref _isSelected, value);
+        }
+
+        public bool IsValueTextSelectable
+        {
+            get => _isValueTextSelectable;
+            set => SetProperty(ref _isValueTextSelectable, value);
         }
     }
 }

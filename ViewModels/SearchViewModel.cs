@@ -35,7 +35,6 @@ namespace XlSpeedUp.ViewModels
             Results = new ObservableCollection<SearchResultItem>();
 
             ToggleReplaceCommand = new RelayCommand(_ => IsReplaceVisible = !IsReplaceVisible);
-            RunSearchCommand = new RelayCommand(_ => ExecuteSearch());
             ReplaceSelectedCommand = new RelayCommand(
                 _ => ReplaceSelectedResult(),
                 _ => SelectedResult != null && !string.IsNullOrEmpty(SearchText));
@@ -57,8 +56,6 @@ namespace XlSpeedUp.ViewModels
         public ObservableCollection<SearchResultItem> Results { get; }
 
         public RelayCommand ToggleReplaceCommand { get; }
-
-        public RelayCommand RunSearchCommand { get; }
 
         public RelayCommand ReplaceSelectedCommand { get; }
 
@@ -143,6 +140,7 @@ namespace XlSpeedUp.ViewModels
                 if (_selectedResult != null)
                 {
                     _selectedResult.IsSelected = false;
+                    _selectedResult.IsValueTextSelectable = false;
                 }
 
                 _selectedResult = value;
@@ -182,6 +180,39 @@ namespace XlSpeedUp.ViewModels
             }
 
             SelectNextResult();
+        }
+
+        public void MoveResultSelection(int offset)
+        {
+            if (_disposed || Results.Count == 0 || offset == 0)
+            {
+                return;
+            }
+
+            var currentIndex = SelectedResult == null ? -1 : Results.IndexOf(SelectedResult);
+            var nextIndex = currentIndex + offset;
+
+            if (SelectedResult == null)
+            {
+                nextIndex = offset > 0 ? 0 : Results.Count - 1;
+            }
+            else if (nextIndex < 0)
+            {
+                nextIndex = Results.Count - 1;
+            }
+            else if (nextIndex >= Results.Count)
+            {
+                nextIndex = 0;
+            }
+
+            var nextResult = Results[nextIndex];
+            var shouldActivateDirectly = ReferenceEquals(SelectedResult, nextResult);
+
+            SelectedResult = nextResult;
+            if (shouldActivateDirectly)
+            {
+                ActivateSelectedResult();
+            }
         }
 
         public void Dispose()
@@ -312,24 +343,7 @@ namespace XlSpeedUp.ViewModels
 
         private void SelectNextResult()
         {
-            if (Results.Count == 0)
-            {
-                SelectedResult = null;
-                ResultSelectionAdvanced?.Invoke(this, EventArgs.Empty);
-                return;
-            }
-
-            var currentIndex = SelectedResult == null ? -1 : Results.IndexOf(SelectedResult);
-            var nextIndex = (currentIndex + 1) % Results.Count;
-            var nextResult = Results[nextIndex];
-            var shouldActivateDirectly = ReferenceEquals(SelectedResult, nextResult);
-
-            SelectedResult = nextResult;
-            if (shouldActivateDirectly)
-            {
-                ActivateSelectedResult();
-            }
-
+            MoveResultSelection(1);
             ResultSelectionAdvanced?.Invoke(this, EventArgs.Empty);
         }
 
@@ -341,6 +355,15 @@ namespace XlSpeedUp.ViewModels
         private void OnSheetCatalogChanged(object sender, EventArgs e)
         {
             SyncSelectedResultWithActiveContext();
+
+            if (_disposed ||
+                _scope != SearchScope.Sheet ||
+                string.IsNullOrWhiteSpace(SearchText))
+            {
+                return;
+            }
+
+            QueueSearch();
         }
 
         private void SyncSelectedResultWithActiveContext()
