@@ -46,7 +46,6 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="14" />
                                 <ColumnDefinition Width="18" />
                             </Grid.ColumnDefinitions>
 
@@ -71,26 +70,7 @@
                                        TextTrimming="CharacterEllipsis"
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
 
-                            <TextBlock Grid.Column="2"
-                                       Text="●"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       Foreground="{StaticResource NavigatorDirtyBrush}"
-                                       FontSize="8"
-                                       FontFamily="Segoe UI">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsSaved}" Value="True">
-                                                <Setter Property="Visibility" Value="Hidden" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-
-                            <Button Grid.Column="3"
+                            <Button Grid.Column="2"
                                     Style="{StaticResource WorkbookCloseButtonStyle}"
                                     Content="x"
                                     ToolTip="Close workbook"

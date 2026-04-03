@@ -88,9 +88,13 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <Grid Grid.Column="1">
+                            <Grid Grid.Column="1"
+                                  MinWidth="0"
+                                  HorizontalAlignment="Stretch">
                                 <TextBlock Text="{Binding Name}"
+                                           ToolTip="{Binding Name}"
                                            VerticalAlignment="Center"
+                                           HorizontalAlignment="Stretch"
                                            FontFamily="Segoe UI"
                                            FontSize="11"
                                            TextTrimming="CharacterEllipsis"
@@ -108,6 +112,7 @@
                                 </TextBlock>
 
                                 <TextBox Text="{Binding EditName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="31"
                                          Loaded="SheetNameEditor_Loaded"
                                          KeyDown="SheetNameEditor_KeyDown"
                                          LostKeyboardFocus="SheetNameEditor_LostKeyboardFocus">
