@@ -163,6 +163,23 @@ namespace XlSpeedUp.UI.Controls
             }
         }
 
+        private void SheetContextMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is SheetItem sheet &&
+                DataContext is NavigatorViewModel viewModel)
+            {
+                viewModel.SetContextTargetSheet(sheet);
+            }
+        }
+
+        private void SheetContextMenu_Closed(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is NavigatorViewModel viewModel)
+            {
+                viewModel.SetContextTargetSheet(null);
+            }
+        }
+
         private void SheetNameEditor_Loaded(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is SheetItem sheet &&

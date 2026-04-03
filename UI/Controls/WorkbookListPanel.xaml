@@ -16,16 +16,18 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <DockPanel Grid.Row="0" Margin="2,0,2,4">
+        <DockPanel Grid.Row="0" Margin="2,0,2,4" LastChildFill="False">
             <TextBlock Text="WORKBOOKS"
-                       Style="{StaticResource NavigatorSectionLabelStyle}" />
-            <TextBlock Text="{Binding Workbooks.Count, StringFormat={}{0}}"
-                       DockPanel.Dock="Right"
-                       Foreground="{StaticResource NavigatorMutedBrush}"
-                       FontSize="10"
-                       FontWeight="SemiBold"
-                       HorizontalAlignment="Right"
-                       FontFamily="Segoe UI" />
+                       Style="{StaticResource NavigatorSectionLabelStyle}"
+                       DockPanel.Dock="Left" />
+            <Button DockPanel.Dock="Right"
+                    Style="{StaticResource NavigatorReloadButtonStyle}"
+                    Command="{Binding ReloadCommand}">
+                <Image Source="/XlSpeedUp;component/Assets/Icons/Reload16.png"
+                       Width="14"
+                       Height="14"
+                       Stretch="Uniform" />
+            </Button>
         </DockPanel>
 
         <Border Grid.Row="1" Style="{StaticResource NavigatorPanelBorderStyle}">

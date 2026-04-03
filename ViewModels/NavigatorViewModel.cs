@@ -19,6 +19,7 @@ namespace XlSpeedUp.ViewModels
         private SheetItem _editingSheet;
         private SheetItem _dragSourceSheet;
         private SheetItem _dropTargetSheet;
+        private SheetItem _contextTargetSheet;
         private bool _showHiddenSheets;
         private bool _disposed;
         private string[] _allSheetNames = Array.Empty<string>();
@@ -58,6 +59,8 @@ namespace XlSpeedUp.ViewModels
                 parameter => DuplicateSheet(parameter as SheetItem),
                 parameter => parameter is SheetItem);
 
+            ReloadCommand = new RelayCommand(_ => _excelService.QueueRefresh());
+
             _excelService.WorkbookCatalogChanged += OnWorkbookCatalogChanged;
             _excelService.SheetCatalogChanged += OnSheetCatalogChanged;
             _paneStateService.StateChanged += OnPaneStateChanged;
@@ -82,6 +85,8 @@ namespace XlSpeedUp.ViewModels
         public RelayCommand DeleteSheetCommand { get; }
 
         public RelayCommand DuplicateSheetCommand { get; }
+
+        public RelayCommand ReloadCommand { get; }
 
         public WorkbookItem ActiveWorkbook
         {
@@ -149,6 +154,7 @@ namespace XlSpeedUp.ViewModels
             {
                 ClearSheetEditState();
                 ClearSheetDragState();
+                SetContextTargetSheet(null);
 
                 Sheets.Clear();
                 foreach (var item in visibleItems)
@@ -243,6 +249,7 @@ namespace XlSpeedUp.ViewModels
 
             ClearSheetEditState();
             ClearSheetDragState();
+            SetContextTargetSheet(null);
             _excelService.DeleteSheet(sheet.Name);
         }
 
@@ -255,6 +262,7 @@ namespace XlSpeedUp.ViewModels
 
             ClearSheetEditState();
             ClearSheetDragState();
+            SetContextTargetSheet(null);
             _excelService.DuplicateSheet(sheet.Name);
         }
 
@@ -306,6 +314,26 @@ namespace XlSpeedUp.ViewModels
             }
         }
 
+        public void SetContextTargetSheet(SheetItem sheet)
+        {
+            if (ReferenceEquals(_contextTargetSheet, sheet))
+            {
+                return;
+            }
+
+            if (_contextTargetSheet != null)
+            {
+                _contextTargetSheet.IsContextTarget = false;
+            }
+
+            _contextTargetSheet = sheet;
+
+            if (_contextTargetSheet != null)
+            {
+                _contextTargetSheet.IsContextTarget = true;
+            }
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -317,6 +345,7 @@ namespace XlSpeedUp.ViewModels
             _excelService.WorkbookCatalogChanged -= OnWorkbookCatalogChanged;
             _excelService.SheetCatalogChanged -= OnSheetCatalogChanged;
             _paneStateService.StateChanged -= OnPaneStateChanged;
+            SetContextTargetSheet(null);
         }
 
         private string ValidateSheetName(string currentName, string candidateName)
@@ -378,8 +407,13 @@ namespace XlSpeedUp.ViewModels
             RefreshSheets();
         }
 
-        private void OnPaneStateChanged(object sender, EventArgs e)
+        private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
+            if (e.ChangeKind != PaneStateChangeKind.ShowHiddenSheets)
+            {
+                return;
+            }
+
             var showHidden = _paneStateService.CurrentState.ShowHiddenSheets;
             if (_showHiddenSheets != showHidden)
             {

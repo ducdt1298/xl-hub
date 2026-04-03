@@ -9,7 +9,7 @@
             label="Navigator"
             screentip="Show or hide the workbook and sheet navigator"
             supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, and manage sheets quickly."
-            imageMso="NavigationPane"
+            getImage="GetNavigatorImage"
             size="large"
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />

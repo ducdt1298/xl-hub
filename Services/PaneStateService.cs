@@ -22,36 +22,54 @@ namespace XlSpeedUp.Services
             CurrentState = PaneState.Load(_stateFilePath);
         }
 
-        public event EventHandler StateChanged;
+        public event EventHandler<PaneStateChangedEventArgs> StateChanged;
 
         public PaneState CurrentState { get; private set; }
 
         public void UpdatePaneVisible(bool isVisible)
         {
-            UpdateState(state => state.IsPaneVisible = isVisible);
+            UpdateState(
+                state => state.IsPaneVisible = isVisible,
+                PaneStateChangeKind.PaneVisibility,
+                null);
         }
 
-        public void UpdateDockPosition(MsoCTPDockPosition dockPosition)
+        public void UpdateDockPosition(MsoCTPDockPosition dockPosition, int? sourceWindowHandle = null)
         {
-            UpdateState(state => state.DockPosition = dockPosition);
+            UpdateState(
+                state => state.DockPosition = dockPosition,
+                PaneStateChangeKind.DockPosition,
+                sourceWindowHandle);
         }
 
-        public void UpdatePaneWidth(int paneWidth)
+        public void UpdatePaneWidth(int paneWidth, int? sourceWindowHandle = null)
         {
-            UpdateState(state => state.PaneWidth = Math.Max(220, paneWidth));
+            UpdateState(
+                state => state.PaneWidth = Math.Max(220, paneWidth),
+                PaneStateChangeKind.PaneWidth,
+                sourceWindowHandle);
         }
 
         public void UpdateShowHiddenSheets(bool showHiddenSheets)
         {
-            UpdateState(state => state.ShowHiddenSheets = showHiddenSheets);
+            UpdateState(
+                state => state.ShowHiddenSheets = showHiddenSheets,
+                PaneStateChangeKind.ShowHiddenSheets,
+                null);
         }
 
-        public void UpdateWorkbookPaneRatio(double workbookPaneRatio)
+        public void UpdateWorkbookPaneRatio(double workbookPaneRatio, int? sourceWindowHandle = null)
         {
-            UpdateState(state => state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, workbookPaneRatio)));
+            UpdateState(
+                state => state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, workbookPaneRatio)),
+                PaneStateChangeKind.WorkbookPaneRatio,
+                sourceWindowHandle);
         }
 
-        private void UpdateState(Action<PaneState> mutator)
+        private void UpdateState(
+            Action<PaneState> mutator,
+            PaneStateChangeKind changeKind,
+            int? sourceWindowHandle)
         {
             lock (_syncRoot)
             {
@@ -67,8 +85,30 @@ namespace XlSpeedUp.Services
                 CurrentState = clone;
             }
 
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            StateChanged?.Invoke(this, new PaneStateChangedEventArgs(changeKind, sourceWindowHandle));
         }
+    }
+
+    internal enum PaneStateChangeKind
+    {
+        PaneVisibility,
+        DockPosition,
+        PaneWidth,
+        ShowHiddenSheets,
+        WorkbookPaneRatio
+    }
+
+    internal sealed class PaneStateChangedEventArgs : EventArgs
+    {
+        public PaneStateChangedEventArgs(PaneStateChangeKind changeKind, int? sourceWindowHandle)
+        {
+            ChangeKind = changeKind;
+            SourceWindowHandle = sourceWindowHandle;
+        }
+
+        public PaneStateChangeKind ChangeKind { get; }
+
+        public int? SourceWindowHandle { get; }
     }
 
     internal sealed class PaneState

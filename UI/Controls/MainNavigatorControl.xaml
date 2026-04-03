@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:XlSpeedUp.UI.Controls"
              MinWidth="240"
-             Loaded="MainNavigatorControl_Loaded">
+             Loaded="MainNavigatorControl_Loaded"
+             Unloaded="MainNavigatorControl_Unloaded">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -13,59 +14,21 @@
     </UserControl.Resources>
 
     <Border Background="{StaticResource NavigatorBackgroundBrush}">
-        <Grid>
+        <Grid Margin="6">
             <Grid.RowDefinitions>
+                <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource NavigatorHeaderStyle}">
-                <DockPanel LastChildFill="True">
-                    <Border Width="24"
-                            Height="24"
-                            Margin="0,0,8,0"
-                            CornerRadius="6"
-                            Background="White"
-                            VerticalAlignment="Center">
-                        <TextBlock Text="XL"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Foreground="{StaticResource NavigatorGreenBrush}"
-                                   FontWeight="Bold"
-                                   FontSize="11"
-                                   FontFamily="Segoe UI" />
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="XL SpeedUp"
-                                   Foreground="White"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   FontFamily="Segoe UI" />
-                        <TextBlock Text="Workbook and sheet navigator"
-                                   Foreground="#EAF4EF"
-                                   FontSize="10"
-                                   Margin="0,1,0,0"
-                                   FontFamily="Segoe UI" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+            <controls:WorkbookListPanel Grid.Row="0" />
 
-            <Grid Grid.Row="1" Margin="6">
-                <Grid.RowDefinitions>
-                    <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
-                </Grid.RowDefinitions>
+            <GridSplitter Grid.Row="1"
+                          Style="{StaticResource NavigatorGridSplitterStyle}"
+                          DragStarted="PaneSplitter_DragStarted"
+                          DragCompleted="PaneSplitter_DragCompleted" />
 
-                <controls:WorkbookListPanel Grid.Row="0" />
-
-                <GridSplitter Grid.Row="1"
-                              Style="{StaticResource NavigatorGridSplitterStyle}"
-                              ShowsPreview="True"
-                              DragCompleted="PaneSplitter_DragCompleted" />
-
-                <controls:SheetListPanel Grid.Row="2" />
-            </Grid>
+            <controls:SheetListPanel Grid.Row="2" />
         </Grid>
     </Border>
 </UserControl>

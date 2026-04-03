@@ -346,8 +346,10 @@ namespace XlSpeedUp.Services
             _applicationEvents.WorkbookActivate += OnWorkbookActivate;
             _applicationEvents.WorkbookAfterSave += OnWorkbookAfterSave;
             _applicationEvents.SheetActivate += OnSheetActivate;
+            _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
             _applicationEvents.SheetChange += OnSheetChange;
+            _applicationEvents.SheetSelectionChange += OnSheetSelectionChange;
             _applicationEvents.WindowActivate += OnWindowActivate;
         }
 
@@ -361,8 +363,10 @@ namespace XlSpeedUp.Services
                 _applicationEvents.WorkbookActivate -= OnWorkbookActivate;
                 _applicationEvents.WorkbookAfterSave -= OnWorkbookAfterSave;
                 _applicationEvents.SheetActivate -= OnSheetActivate;
+                _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
                 _applicationEvents.SheetChange -= OnSheetChange;
+                _applicationEvents.SheetSelectionChange -= OnSheetSelectionChange;
                 _applicationEvents.WindowActivate -= OnWindowActivate;
             }
             catch (Exception)
@@ -457,9 +461,13 @@ namespace XlSpeedUp.Services
 
         private void OnSheetActivate(object sheet) => QueueRefresh();
 
+        private void OnSheetDeactivate(object sheet) => QueueRefresh();
+
         private void OnWorkbookNewSheet(Excel.Workbook workbook, object sheet) => QueueRefresh();
 
         private void OnSheetChange(object sheet, Excel.Range target) => QueueRefresh();
+
+        private void OnSheetSelectionChange(object sheet, Excel.Range target) => QueueRefresh();
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) => QueueRefresh();
     }

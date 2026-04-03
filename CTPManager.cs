@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ExcelDna.Integration.CustomUI;
+using XlSpeedUp.Services;
 using XlSpeedUp.UI;
 using ExcelCustomTaskPane = ExcelDna.Integration.CustomUI.CustomTaskPane;
 using ExcelDockPosition = ExcelDna.Integration.CustomUI.MsoCTPDockPosition;
@@ -12,6 +13,9 @@ namespace XlSpeedUp
         private const string PaneTitle = "XL SpeedUp";
         private static readonly Dictionary<int, ExcelCustomTaskPane> PanesByHwnd = new Dictionary<int, ExcelCustomTaskPane>();
         private static bool _isInitialized;
+        private static bool _isBulkVisibilityUpdate;
+        private static bool _isShowingPaneForActiveWindow;
+        private static bool _isApplyingSharedState;
 
         public static void Initialize()
         {
@@ -22,6 +26,7 @@ namespace XlSpeedUp
 
             _isInitialized = true;
             AddInContext.ExcelService.ActiveWindowChanged += OnActiveWindowChanged;
+            AddInContext.PaneStateService.StateChanged += OnPaneStateChanged;
         }
 
         public static void Shutdown()
@@ -32,6 +37,7 @@ namespace XlSpeedUp
             }
 
             AddInContext.ExcelService.ActiveWindowChanged -= OnActiveWindowChanged;
+            AddInContext.PaneStateService.StateChanged -= OnPaneStateChanged;
 
             foreach (var pane in PanesByHwnd.Values)
             {
@@ -59,11 +65,45 @@ namespace XlSpeedUp
                 return;
             }
 
-            var pane = GetOrCreatePane(hwnd.Value);
-            ApplyStateToPane(pane);
-            pane.Visible = true;
+            var pane = GetOrCreatePane(hwnd.Value, out var isNewPane);
+            if (isNewPane)
+            {
+                ApplyStateToPane(pane);
+            }
+
+            _isShowingPaneForActiveWindow = true;
+            try
+            {
+                pane.Visible = true;
+            }
+            finally
+            {
+                _isShowingPaneForActiveWindow = false;
+            }
+
             AddInContext.PaneStateService.UpdatePaneVisible(true);
             NavigatorRibbon.InvalidateRibbon();
+        }
+
+        internal static bool TryGetPaneWidth(int windowHandle, out int paneWidth)
+        {
+            paneWidth = 0;
+
+            if (!PanesByHwnd.TryGetValue(windowHandle, out var pane))
+            {
+                return false;
+            }
+
+            try
+            {
+                paneWidth = pane.Width;
+                return paneWidth > 0;
+            }
+            catch (Exception)
+            {
+                paneWidth = 0;
+                return false;
+            }
         }
 
         public static void SetVisible(bool isVisible)
@@ -76,32 +116,48 @@ namespace XlSpeedUp
             }
             else
             {
-                foreach (var pane in PanesByHwnd.Values)
+                _isBulkVisibilityUpdate = true;
+
+                try
                 {
-                    try
+                    foreach (var pane in PanesByHwnd.Values)
                     {
-                        pane.Visible = false;
+                        try
+                        {
+                            pane.Visible = false;
+                        }
+                        catch (Exception)
+                        {
+                        }
                     }
-                    catch (Exception)
-                    {
-                    }
+                }
+                finally
+                {
+                    _isBulkVisibilityUpdate = false;
                 }
 
                 NavigatorRibbon.InvalidateRibbon();
             }
         }
 
-        private static ExcelCustomTaskPane GetOrCreatePane(int hwnd)
+        private static ExcelCustomTaskPane GetOrCreatePane(int hwnd, out bool isNewPane)
         {
             if (PanesByHwnd.TryGetValue(hwnd, out var existingPane))
             {
+                isNewPane = false;
                 return existingPane;
             }
 
             var pane = CustomTaskPaneFactory.CreateCustomTaskPane(typeof(TaskPaneHost), PaneTitle);
+            if (pane.ContentControl is TaskPaneHost paneHost)
+            {
+                paneHost.AttachWindowHandle(hwnd);
+            }
+
             pane.VisibleStateChange += OnPaneVisibleStateChange;
             pane.DockPositionStateChange += OnPaneDockPositionStateChange;
             PanesByHwnd[hwnd] = pane;
+            isNewPane = true;
             return pane;
         }
 
@@ -126,30 +182,14 @@ namespace XlSpeedUp
 
         private static void OnPaneVisibleStateChange(ExcelCustomTaskPane customTaskPane)
         {
-            AddInContext.PaneStateService.UpdatePaneVisible(customTaskPane.Visible);
-
-            if (customTaskPane.Visible && customTaskPane.Width > 0)
+            if (_isShowingPaneForActiveWindow)
             {
-                AddInContext.PaneStateService.UpdatePaneWidth(customTaskPane.Width);
+                return;
             }
 
-            if (!customTaskPane.Visible)
+            if (!_isBulkVisibilityUpdate)
             {
-                foreach (var pane in PanesByHwnd.Values)
-                {
-                    if (ReferenceEquals(pane, customTaskPane))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        pane.Visible = false;
-                    }
-                    catch (Exception)
-                    {
-                    }
-                }
+                AddInContext.PaneStateService.UpdatePaneVisible(HasAnyVisiblePane());
             }
 
             NavigatorRibbon.InvalidateRibbon();
@@ -157,35 +197,103 @@ namespace XlSpeedUp
 
         private static void OnPaneDockPositionStateChange(ExcelCustomTaskPane customTaskPane)
         {
+            if (_isApplyingSharedState)
+            {
+                return;
+            }
+
+            var sourceWindowHandle = GetPaneWindowHandle(customTaskPane);
             var position = customTaskPane.DockPosition;
-            AddInContext.PaneStateService.UpdateDockPosition(position);
+            AddInContext.PaneStateService.UpdateDockPosition(position, sourceWindowHandle);
 
             if (customTaskPane.Width > 0 &&
                 (position == ExcelDockPosition.msoCTPDockPositionLeft ||
                  position == ExcelDockPosition.msoCTPDockPositionRight))
             {
-                AddInContext.PaneStateService.UpdatePaneWidth(customTaskPane.Width);
+                AddInContext.PaneStateService.UpdatePaneWidth(customTaskPane.Width, sourceWindowHandle);
+            }
+        }
+
+        private static void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
+        {
+            if (_isApplyingSharedState ||
+                (e.ChangeKind != PaneStateChangeKind.DockPosition &&
+                 e.ChangeKind != PaneStateChangeKind.PaneWidth))
+            {
+                return;
             }
 
+            _isApplyingSharedState = true;
+            try
+            {
+                var state = AddInContext.PaneStateService.CurrentState;
+                foreach (var entry in PanesByHwnd)
+                {
+                    if (e.SourceWindowHandle.HasValue &&
+                        entry.Key == e.SourceWindowHandle.Value)
+                    {
+                        continue;
+                    }
+
+                    var pane = entry.Value;
+                    try
+                    {
+                        if (e.ChangeKind == PaneStateChangeKind.DockPosition &&
+                            pane.DockPosition != state.DockPosition)
+                        {
+                            pane.DockPosition = state.DockPosition;
+                        }
+
+                        if (e.ChangeKind == PaneStateChangeKind.PaneWidth &&
+                            state.PaneWidth > 0 &&
+                            (pane.DockPosition == ExcelDockPosition.msoCTPDockPositionLeft ||
+                             pane.DockPosition == ExcelDockPosition.msoCTPDockPositionRight) &&
+                            pane.Width != state.PaneWidth)
+                        {
+                            pane.Width = state.PaneWidth;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            finally
+            {
+                _isApplyingSharedState = false;
+            }
+        }
+
+        private static int? GetPaneWindowHandle(ExcelCustomTaskPane customTaskPane)
+        {
+            foreach (var entry in PanesByHwnd)
+            {
+                if (ReferenceEquals(entry.Value, customTaskPane))
+                {
+                    return entry.Key;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool HasAnyVisiblePane()
+        {
             foreach (var pane in PanesByHwnd.Values)
             {
-                if (ReferenceEquals(pane, customTaskPane))
-                {
-                    continue;
-                }
-
                 try
                 {
-                    pane.DockPosition = position;
-                    if (customTaskPane.Width > 0)
+                    if (pane.Visible)
                     {
-                        pane.Width = customTaskPane.Width;
+                        return true;
                     }
                 }
                 catch (Exception)
                 {
                 }
             }
+
+            return false;
         }
     }
 }
