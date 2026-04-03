@@ -79,6 +79,17 @@ namespace XlSpeedUp.UI.Controls
             }
         }
 
+        private void ScopeMenuButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (ScopeMenuButton.ContextMenu == null)
+            {
+                return;
+            }
+
+            ScopeMenuButton.ContextMenu.PlacementTarget = ScopeMenuButton;
+            ScopeMenuButton.ContextMenu.IsOpen = true;
+        }
+
         private void ResultListViewItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (FindAncestor<SearchHighlightTextBlock>(e.OriginalSource as DependencyObject) is

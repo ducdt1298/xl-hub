@@ -352,7 +352,14 @@ namespace XlSpeedUp.Services
                 }
 
                 var results = FindMatches(options);
-                onCompleted?.Invoke(results);
+                try
+                {
+                    onCompleted?.Invoke(results);
+                }
+                catch (Exception exception)
+                {
+                    TraceComError(nameof(SearchCells), exception);
+                }
             });
         }
 
@@ -466,9 +473,9 @@ namespace XlSpeedUp.Services
                     }
                 }
 
-                WorkbookCatalogChanged?.Invoke(this, EventArgs.Empty);
-                SheetCatalogChanged?.Invoke(this, EventArgs.Empty);
-                ActiveWindowChanged?.Invoke(this, EventArgs.Empty);
+                RaiseEventSafely(WorkbookCatalogChanged, nameof(WorkbookCatalogChanged));
+                RaiseEventSafely(SheetCatalogChanged, nameof(SheetCatalogChanged));
+                RaiseEventSafely(ActiveWindowChanged, nameof(ActiveWindowChanged));
             });
         }
 
@@ -621,6 +628,26 @@ namespace XlSpeedUp.Services
         private static void TraceComError(string operation, Exception exception)
         {
             Debug.WriteLine($"[XL SpeedUp] {operation} failed: {exception}");
+        }
+
+        private void RaiseEventSafely(EventHandler eventHandler, string eventName)
+        {
+            if (eventHandler == null)
+            {
+                return;
+            }
+
+            foreach (EventHandler handler in eventHandler.GetInvocationList())
+            {
+                try
+                {
+                    handler(this, EventArgs.Empty);
+                }
+                catch (Exception exception)
+                {
+                    TraceComError(eventName, exception);
+                }
+            }
         }
 
         private IReadOnlyList<SearchResultItem> FindMatches(SearchMatchOptions options)

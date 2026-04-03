@@ -41,6 +41,8 @@ namespace XlSpeedUp.ViewModels
             ReplaceAllCommand = new RelayCommand(
                 _ => ReplaceAllResults(),
                 _ => Results.Count > 0 && !string.IsNullOrEmpty(SearchText));
+            SelectSheetScopeCommand = new RelayCommand(_ => IsSheetScope = true);
+            SelectWorkbookScopeCommand = new RelayCommand(_ => IsWorkbookScope = true);
 
             _searchDebounceTimer = new DispatcherTimer(
                 TimeSpan.FromMilliseconds(200),
@@ -60,6 +62,10 @@ namespace XlSpeedUp.ViewModels
         public RelayCommand ReplaceSelectedCommand { get; }
 
         public RelayCommand ReplaceAllCommand { get; }
+
+        public RelayCommand SelectSheetScopeCommand { get; }
+
+        public RelayCommand SelectWorkbookScopeCommand { get; }
 
         public string SearchText
         {
@@ -107,6 +113,7 @@ namespace XlSpeedUp.ViewModels
                     _scope = SearchScope.Sheet;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsWorkbookScope));
+                    OnPropertyChanged(nameof(ScopeLabel));
                     QueueSearch();
                 }
             }
@@ -122,10 +129,13 @@ namespace XlSpeedUp.ViewModels
                     _scope = SearchScope.Workbook;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsSheetScope));
+                    OnPropertyChanged(nameof(ScopeLabel));
                     QueueSearch();
                 }
             }
         }
+
+        public string ScopeLabel => _scope == SearchScope.Workbook ? "Workbook" : "Sheet";
 
         public SearchResultItem SelectedResult
         {
