@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Threading;
@@ -15,6 +16,8 @@ namespace XlSpeedUp.ViewModels
         private readonly PaneStateService _paneStateService;
         private readonly Dispatcher _dispatcher;
         private WorkbookItem _activeWorkbook;
+        private WorkbookItem _dragSourceWorkbook;
+        private WorkbookItem _dropTargetWorkbook;
         private SheetItem _activeSheet;
         private SheetItem _editingSheet;
         private SheetItem _dragSourceSheet;
@@ -122,9 +125,11 @@ namespace XlSpeedUp.ViewModels
                 return;
             }
 
-            var items = _excelService.GetAllWorkbooks();
+            var items = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
             RunOnDispatcher(() =>
             {
+                ClearWorkbookDragState();
+
                 Workbooks.Clear();
                 foreach (var item in items)
                 {
@@ -132,6 +137,7 @@ namespace XlSpeedUp.ViewModels
                 }
 
                 ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
+                SaveWorkbookOrder();
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
             });
@@ -168,10 +174,99 @@ namespace XlSpeedUp.ViewModels
             });
         }
 
-        public void MoveSheet(int oldIndex, int newIndex)
+        public void MoveWorkbook(WorkbookItem sourceWorkbook, WorkbookItem targetWorkbook, bool insertAfterTarget)
+        {
+            if (sourceWorkbook == null || targetWorkbook == null || ReferenceEquals(sourceWorkbook, targetWorkbook))
+            {
+                ClearWorkbookDragState();
+                return;
+            }
+
+            RunOnDispatcher(() =>
+            {
+                var oldIndex = Workbooks.IndexOf(sourceWorkbook);
+                var targetIndex = Workbooks.IndexOf(targetWorkbook);
+                if (oldIndex < 0 || targetIndex < 0)
+                {
+                    ClearWorkbookDragState();
+                    return;
+                }
+
+                var insertIndex = insertAfterTarget ? targetIndex + 1 : targetIndex;
+                if (oldIndex < insertIndex)
+                {
+                    insertIndex--;
+                }
+
+                if (insertIndex >= 0 && insertIndex < Workbooks.Count && oldIndex != insertIndex)
+                {
+                    Workbooks.Move(oldIndex, insertIndex);
+                    ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
+                    SaveWorkbookOrder();
+                }
+
+                ClearWorkbookDragState();
+            });
+        }
+
+        public void BeginWorkbookDrag(WorkbookItem workbook)
+        {
+            ClearWorkbookDragState();
+
+            if (workbook == null)
+            {
+                return;
+            }
+
+            _dragSourceWorkbook = workbook;
+            workbook.IsDragSource = true;
+        }
+
+        public void UpdateWorkbookDropTarget(WorkbookItem workbook, bool insertAfterTarget)
+        {
+            if (ReferenceEquals(_dropTargetWorkbook, workbook) &&
+                workbook != null &&
+                workbook.IsDropInsertAfter == insertAfterTarget &&
+                workbook.IsDropInsertBefore != insertAfterTarget)
+            {
+                return;
+            }
+
+            if (_dropTargetWorkbook != null)
+            {
+                _dropTargetWorkbook.IsDropInsertBefore = false;
+                _dropTargetWorkbook.IsDropInsertAfter = false;
+            }
+
+            _dropTargetWorkbook = workbook;
+
+            if (_dropTargetWorkbook != null && !ReferenceEquals(_dropTargetWorkbook, _dragSourceWorkbook))
+            {
+                _dropTargetWorkbook.IsDropInsertBefore = !insertAfterTarget;
+                _dropTargetWorkbook.IsDropInsertAfter = insertAfterTarget;
+            }
+        }
+
+        public void ClearWorkbookDragState()
+        {
+            if (_dragSourceWorkbook != null)
+            {
+                _dragSourceWorkbook.IsDragSource = false;
+                _dragSourceWorkbook = null;
+            }
+
+            if (_dropTargetWorkbook != null)
+            {
+                _dropTargetWorkbook.IsDropInsertBefore = false;
+                _dropTargetWorkbook.IsDropInsertAfter = false;
+                _dropTargetWorkbook = null;
+            }
+        }
+
+        public void MoveSheet(int oldIndex, int newIndex, bool insertAfterTarget)
         {
             ClearSheetDragState();
-            _excelService.MoveSheet(oldIndex, newIndex);
+            _excelService.MoveSheet(oldIndex, newIndex, insertAfterTarget);
         }
 
         public void BeginRenameSheet(SheetItem sheet)
@@ -279,9 +374,12 @@ namespace XlSpeedUp.ViewModels
             sheet.IsDragSource = true;
         }
 
-        public void UpdateSheetDropTarget(SheetItem sheet)
+        public void UpdateSheetDropTarget(SheetItem sheet, bool insertAfterTarget)
         {
-            if (ReferenceEquals(_dropTargetSheet, sheet))
+            if (ReferenceEquals(_dropTargetSheet, sheet) &&
+                sheet != null &&
+                sheet.IsDropInsertAfter == insertAfterTarget &&
+                sheet.IsDropInsertBefore != insertAfterTarget)
             {
                 return;
             }
@@ -289,6 +387,8 @@ namespace XlSpeedUp.ViewModels
             if (_dropTargetSheet != null)
             {
                 _dropTargetSheet.IsDropTarget = false;
+                _dropTargetSheet.IsDropInsertBefore = false;
+                _dropTargetSheet.IsDropInsertAfter = false;
             }
 
             _dropTargetSheet = sheet;
@@ -296,6 +396,8 @@ namespace XlSpeedUp.ViewModels
             if (_dropTargetSheet != null && !ReferenceEquals(_dropTargetSheet, _dragSourceSheet))
             {
                 _dropTargetSheet.IsDropTarget = true;
+                _dropTargetSheet.IsDropInsertBefore = !insertAfterTarget;
+                _dropTargetSheet.IsDropInsertAfter = insertAfterTarget;
             }
         }
 
@@ -310,6 +412,8 @@ namespace XlSpeedUp.ViewModels
             if (_dropTargetSheet != null)
             {
                 _dropTargetSheet.IsDropTarget = false;
+                _dropTargetSheet.IsDropInsertBefore = false;
+                _dropTargetSheet.IsDropInsertAfter = false;
                 _dropTargetSheet = null;
             }
         }
@@ -409,6 +513,12 @@ namespace XlSpeedUp.ViewModels
 
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookOrder)
+            {
+                RefreshWorkbooks();
+                return;
+            }
+
             if (e.ChangeKind != PaneStateChangeKind.ShowHiddenSheets)
             {
                 return;
@@ -435,6 +545,58 @@ namespace XlSpeedUp.ViewModels
             }
 
             _dispatcher.BeginInvoke(action);
+        }
+
+        private IReadOnlyList<WorkbookItem> ApplyWorkbookOrder(IReadOnlyList<WorkbookItem> items)
+        {
+            var savedOrder = _paneStateService.CurrentState.WorkbookOrder ?? Array.Empty<string>();
+            if (savedOrder.Length == 0)
+            {
+                return items;
+            }
+
+            var orderIndexByKey = savedOrder
+                .Select((key, index) => new { Key = key, Index = index })
+                .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.First().Index,
+                    StringComparer.OrdinalIgnoreCase);
+
+            return items
+                .Select((item, index) => new
+                {
+                    Item = item,
+                    OriginalIndex = index,
+                    OrderIndex = orderIndexByKey.TryGetValue(GetWorkbookOrderKey(item), out var orderIndex)
+                        ? orderIndex
+                        : int.MaxValue
+                })
+                .OrderBy(item => item.OrderIndex)
+                .ThenBy(item => item.OriginalIndex)
+                .Select(item => item.Item)
+                .ToList();
+        }
+
+        private void SaveWorkbookOrder()
+        {
+            _paneStateService.UpdateWorkbookOrder(
+                Workbooks
+                    .Select(GetWorkbookOrderKey)
+                    .Where(key => !string.IsNullOrWhiteSpace(key))
+                    .ToArray());
+        }
+
+        private static string GetWorkbookOrderKey(WorkbookItem workbook)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            return string.IsNullOrWhiteSpace(workbook.FullPath)
+                ? workbook.Name
+                : workbook.FullPath;
         }
     }
 }

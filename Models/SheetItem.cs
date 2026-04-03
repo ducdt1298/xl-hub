@@ -19,6 +19,8 @@ namespace XlSpeedUp.Models
         private bool _isEditing;
         private bool _isDragSource;
         private bool _isDropTarget;
+        private bool _isDropInsertBefore;
+        private bool _isDropInsertAfter;
         private bool _isContextTarget;
         private string _renameError;
         private SheetType _type;
@@ -75,6 +77,18 @@ namespace XlSpeedUp.Models
         {
             get => _isDropTarget;
             set => SetProperty(ref _isDropTarget, value);
+        }
+
+        public bool IsDropInsertBefore
+        {
+            get => _isDropInsertBefore;
+            set => SetProperty(ref _isDropInsertBefore, value);
+        }
+
+        public bool IsDropInsertAfter
+        {
+            get => _isDropInsertAfter;
+            set => SetProperty(ref _isDropInsertAfter, value);
         }
 
         public bool IsContextTarget

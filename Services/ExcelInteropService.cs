@@ -184,7 +184,7 @@ namespace XlSpeedUp.Services
             });
         }
 
-        public void MoveSheet(int fromIndex, int toIndex)
+        public void MoveSheet(int fromIndex, int toIndex, bool insertAfterTarget)
         {
             if (fromIndex <= 0 || toIndex <= 0 || fromIndex == toIndex)
             {
@@ -210,7 +210,7 @@ namespace XlSpeedUp.Services
                     dynamic sourceSheet = sheets[fromIndex];
                     dynamic targetSheet = sheets[toIndex];
 
-                    if (fromIndex < toIndex)
+                    if (insertAfterTarget)
                     {
                         sourceSheet.Move(After: targetSheet);
                     }

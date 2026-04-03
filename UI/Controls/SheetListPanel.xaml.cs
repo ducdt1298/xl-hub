@@ -64,7 +64,10 @@ namespace XlSpeedUp.UI.Controls
             }
 
             var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
-            viewModel.UpdateSheetDropTarget(targetItem?.DataContext as SheetItem);
+            var targetSheet = targetItem?.DataContext as SheetItem;
+            var insertAfterTarget = targetItem != null &&
+                                    e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
+            viewModel.UpdateSheetDropTarget(targetSheet, insertAfterTarget);
 
             e.Effects = DragDropEffects.Move;
             e.Handled = true;
@@ -75,7 +78,7 @@ namespace XlSpeedUp.UI.Controls
             if (DataContext is NavigatorViewModel viewModel &&
                 !SheetListBox.IsMouseOver)
             {
-                viewModel.UpdateSheetDropTarget(null);
+                viewModel.UpdateSheetDropTarget(null, false);
             }
         }
 
@@ -90,10 +93,12 @@ namespace XlSpeedUp.UI.Controls
             var sourceSheet = (SheetItem)e.Data.GetData(typeof(SheetItem));
             var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetSheet = targetItem?.DataContext as SheetItem;
+            var insertAfterTarget = targetItem != null &&
+                                    e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
 
             if (sourceSheet != null && targetSheet != null && sourceSheet.Index != targetSheet.Index)
             {
-                viewModel.MoveSheet(sourceSheet.Index, targetSheet.Index);
+                viewModel.MoveSheet(sourceSheet.Index, targetSheet.Index, insertAfterTarget);
             }
 
             viewModel.ClearSheetDragState();

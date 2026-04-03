@@ -35,24 +35,32 @@
                      Style="{StaticResource NavigatorListBoxStyle}"
                      ItemContainerStyle="{StaticResource WorkbookListBoxItemStyle}"
                      ItemsSource="{Binding Workbooks}"
+                     AllowDrop="True"
+                     DragOver="WorkbookListBox_DragOver"
+                     DragLeave="WorkbookListBox_DragLeave"
+                     Drop="WorkbookListBox_Drop"
                      PreviewMouseLeftButtonUp="WorkbookListBox_PreviewMouseLeftButtonUp">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="18" />
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0"
-                                       Text="▣"
+                                       Text="⠿"
+                                       Cursor="SizeAll"
                                        VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
                                        Margin="0,0,6,0"
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
-                                       FontFamily="Segoe UI"
-                                       FontSize="12" />
+                                       FontFamily="Segoe UI Symbol"
+                                       FontSize="11"
+                                       PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
+                                       MouseMove="DragHandle_MouseMove" />
 
                             <TextBlock Grid.Column="1"
                                        Text="{Binding Name}"
@@ -65,7 +73,7 @@
 
                             <TextBlock Grid.Column="2"
                                        Text="●"
-                                       Margin="6,0,4,0"
+                                       HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
                                        Foreground="{StaticResource NavigatorDirtyBrush}"
                                        FontSize="8"
@@ -75,7 +83,7 @@
                                         <Setter Property="Visibility" Value="Visible" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsSaved}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Setter Property="Visibility" Value="Hidden" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

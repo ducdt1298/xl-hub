@@ -63,14 +63,28 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="ItemBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="4"
-                            BorderBrush="Transparent"
-                            BorderThickness="1"
-                            Padding="6,3">
-                        <ContentPresenter />
-                    </Border>
+                    <Grid SnapsToDevicePixels="True">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                Padding="6,3">
+                            <ContentPresenter />
+                        </Border>
+                        <Border x:Name="DropBeforeLine"
+                                Height="2"
+                                VerticalAlignment="Top"
+                                Background="{StaticResource NavigatorDropBorderBrush}"
+                                CornerRadius="1"
+                                Visibility="Collapsed" />
+                        <Border x:Name="DropAfterLine"
+                                Height="2"
+                                VerticalAlignment="Bottom"
+                                Background="{StaticResource NavigatorDropBorderBrush}"
+                                CornerRadius="1"
+                                Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
@@ -79,6 +93,15 @@
                             <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
                             <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
                             <Setter Property="Foreground" Value="White" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDropInsertBefore}" Value="True">
+                            <Setter TargetName="DropBeforeLine" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDropInsertAfter}" Value="True">
+                            <Setter TargetName="DropAfterLine" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDragSource}" Value="True">
+                            <Setter Property="Opacity" Value="0.65" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -96,14 +119,28 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="ItemBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="4"
-                            BorderBrush="Transparent"
-                            BorderThickness="1"
-                            Padding="6,3">
-                        <ContentPresenter />
-                    </Border>
+                    <Grid SnapsToDevicePixels="True">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                Padding="6,3">
+                            <ContentPresenter />
+                        </Border>
+                        <Border x:Name="DropBeforeLine"
+                                Height="2"
+                                VerticalAlignment="Top"
+                                Background="{StaticResource NavigatorDropBorderBrush}"
+                                CornerRadius="1"
+                                Visibility="Collapsed" />
+                        <Border x:Name="DropAfterLine"
+                                Height="2"
+                                VerticalAlignment="Bottom"
+                                Background="{StaticResource NavigatorDropBorderBrush}"
+                                CornerRadius="1"
+                                Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
@@ -120,9 +157,11 @@
                         <DataTrigger Binding="{Binding IsContextTarget}" Value="True">
                             <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorDropBorderBrush}" />
-                            <Setter TargetName="ItemBorder" Property="BorderThickness" Value="1,1,1,3" />
+                        <DataTrigger Binding="{Binding IsDropInsertBefore}" Value="True">
+                            <Setter TargetName="DropBeforeLine" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDropInsertAfter}" Value="True">
+                            <Setter TargetName="DropAfterLine" Property="Visibility" Value="Visible" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsDragSource}" Value="True">
                             <Setter Property="Opacity" Value="0.65" />
@@ -177,7 +216,7 @@
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Visibility" Value="Collapsed" />
+        <Setter Property="Visibility" Value="Hidden" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">

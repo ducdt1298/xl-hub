@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using ExcelDna.Integration.CustomUI;
 
@@ -66,6 +68,16 @@ namespace XlSpeedUp.Services
                 sourceWindowHandle);
         }
 
+        public void UpdateWorkbookOrder(IReadOnlyList<string> workbookOrder)
+        {
+            UpdateState(
+                state => state.WorkbookOrder = (workbookOrder ?? Array.Empty<string>())
+                    .Where(item => !string.IsNullOrWhiteSpace(item))
+                    .ToArray(),
+                PaneStateChangeKind.WorkbookOrder,
+                null);
+        }
+
         private void UpdateState(
             Action<PaneState> mutator,
             PaneStateChangeKind changeKind,
@@ -95,7 +107,8 @@ namespace XlSpeedUp.Services
         DockPosition,
         PaneWidth,
         ShowHiddenSheets,
-        WorkbookPaneRatio
+        WorkbookPaneRatio,
+        WorkbookOrder
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -123,6 +136,8 @@ namespace XlSpeedUp.Services
 
         public double WorkbookPaneRatio { get; set; } = 0.4;
 
+        public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
+
         public PaneState Clone()
         {
             return new PaneState
@@ -131,7 +146,8 @@ namespace XlSpeedUp.Services
                 ShowHiddenSheets = ShowHiddenSheets,
                 DockPosition = DockPosition,
                 PaneWidth = PaneWidth,
-                WorkbookPaneRatio = WorkbookPaneRatio
+                WorkbookPaneRatio = WorkbookPaneRatio,
+                WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>()
             };
         }
 
@@ -142,7 +158,8 @@ namespace XlSpeedUp.Services
                    ShowHiddenSheets == other.ShowHiddenSheets &&
                    DockPosition == other.DockPosition &&
                    PaneWidth == other.PaneWidth &&
-                   Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001;
+                   Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001 &&
+                   WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         }
 
         public static PaneState Load(string path)
@@ -195,6 +212,14 @@ namespace XlSpeedUp.Services
                 {
                     state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, ratio));
                 }
+                else if (key.Equals(nameof(WorkbookOrder), StringComparison.OrdinalIgnoreCase))
+                {
+                    state.WorkbookOrder = value
+                        .Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(Uri.UnescapeDataString)
+                        .Where(item => !string.IsNullOrWhiteSpace(item))
+                        .ToArray();
+                }
             }
 
             return state;
@@ -208,9 +233,19 @@ namespace XlSpeedUp.Services
                 .AppendLine($"{nameof(DockPosition)}={DockPosition}")
                 .AppendLine($"{nameof(PaneWidth)}={PaneWidth.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);
+        }
+
+        private string SerializeWorkbookOrder()
+        {
+            return string.Join(
+                "|",
+                (WorkbookOrder ?? Array.Empty<string>())
+                .Where(item => !string.IsNullOrWhiteSpace(item))
+                .Select(Uri.EscapeDataString));
         }
     }
 }
