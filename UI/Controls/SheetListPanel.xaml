@@ -61,7 +61,7 @@
                             </Grid.ContextMenu>
 
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
@@ -70,6 +70,7 @@
                                        Margin="0,0,6,0"
                                        Cursor="SizeAll"
                                        VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
                                        FontSize="12"
                                        FontFamily="Segoe UI"
