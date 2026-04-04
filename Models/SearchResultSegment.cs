@@ -1,4 +1,4 @@
-namespace XlSpeedUp.Models
+namespace XlPilot.Models
 {
     public sealed class SearchResultSegment
     {

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Threading;
-using XlSpeedUp.Models;
-using XlSpeedUp.Services;
+using XlPilot.Models;
+using XlPilot.Services;
 
-namespace XlSpeedUp.ViewModels
+namespace XlPilot.ViewModels
 {
     internal sealed class SearchViewModel : BaseViewModel, IDisposable
     {

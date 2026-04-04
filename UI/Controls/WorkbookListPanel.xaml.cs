@@ -3,10 +3,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using XlSpeedUp.Models;
-using XlSpeedUp.ViewModels;
+using XlPilot.Models;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.UI.Controls
+namespace XlPilot.UI.Controls
 {
     public partial class WorkbookListPanel : UserControl
     {

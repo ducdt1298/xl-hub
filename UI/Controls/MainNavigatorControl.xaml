@@ -1,14 +1,14 @@
-<UserControl x:Class="XlSpeedUp.UI.Controls.MainNavigatorControl"
+<UserControl x:Class="XlPilot.UI.Controls.MainNavigatorControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:XlSpeedUp.UI.Controls"
+             xmlns:controls="clr-namespace:XlPilot.UI.Controls"
              MinWidth="240"
              Loaded="MainNavigatorControl_Loaded"
              Unloaded="MainNavigatorControl_Unloaded">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/XlSpeedUp;component/UI/Themes/OfficeTheme.xaml" />
+                <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>

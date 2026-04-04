@@ -3,8 +3,8 @@
     <TargetFramework>net472</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <RootNamespace>XlSpeedUp</RootNamespace>
-    <AssemblyName>XlSpeedUp</AssemblyName>
+    <RootNamespace>XlPilot</RootNamespace>
+    <AssemblyName>XlPilot</AssemblyName>
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>

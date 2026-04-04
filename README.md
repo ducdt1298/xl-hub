@@ -1,6 +1,6 @@
-# XL SpeedUp
+# XL Pilot
 
-XL SpeedUp là Excel add-in dạng Custom Task Pane, hỗ trợ điều hướng nhanh workbook/sheet và tìm kiếm/thay thế nội dung ngay trong Excel.
+XL Pilot là Excel add-in dạng Custom Task Pane, hỗ trợ điều hướng nhanh workbook/sheet và tìm kiếm/thay thế nội dung ngay trong Excel.
 
 ## Tính năng
 
@@ -47,8 +47,8 @@ dotnet build -c Release
 ```
 
 File add-in sau khi build:
-- Excel 64-bit: `bin\Release\net472\publish\XlSpeedUp-AddIn64-packed.xll`
-- Excel 32-bit: `bin\Release\net472\publish\XlSpeedUp-AddIn-packed.xll`
+- Excel 64-bit: `bin\Release\net472\publish\XlPilot-AddIn64-packed.xll`
+- Excel 32-bit: `bin\Release\net472\publish\XlPilot-AddIn-packed.xll`
 
 Nếu chỉ muốn kiểm tra compile mà chưa pack `.xll`:
 
@@ -74,17 +74,17 @@ Trong cửa sổ About Excel sẽ có thông tin `32-bit` hoặc `64-bit`.
 3. Ở `Manage`, chọn `Excel Add-ins`, rồi bấm `Go...`
 4. Bấm `Browse...`
 5. Chọn đúng file `.xll` theo kiến trúc Excel:
-   - Excel 64-bit: `XlSpeedUp-AddIn64-packed.xll`
-   - Excel 32-bit: `XlSpeedUp-AddIn-packed.xll`
+   - Excel 64-bit: `XlPilot-AddIn64-packed.xll`
+   - Excel 32-bit: `XlPilot-AddIn-packed.xll`
 6. Bấm `OK`
-7. Vào tab `XL SpeedUp` trên Ribbon
+7. Vào tab `XL Pilot` trên Ribbon
 8. Bấm `Navigator` để mở/ẩn Task Pane
 
 ### Cách 2: Mở trực tiếp file `.xll`
 1. Đóng Excel nếu đang chạy add-in cũ
 2. Double-click file `.xll` tương ứng 32-bit/64-bit
 3. Nếu Excel hỏi xác nhận, chọn `Enable` hoặc `OK`
-4. Kiểm tra tab `XL SpeedUp` trên Ribbon
+4. Kiểm tra tab `XL Pilot` trên Ribbon
 
 Khuyến nghị dùng Cách 1 nếu muốn Excel ghi nhớ add-in lâu dài.
 
@@ -117,7 +117,7 @@ Khuyến nghị dùng Cách 1 nếu muốn Excel ghi nhớ add-in lâu dài.
 Trạng thái UI được lưu tại:
 
 ```text
-%APPDATA%\XL SpeedUp\pane-state.ini
+%APPDATA%\XL Pilot\pane-state.ini
 ```
 
 File này lưu:
@@ -134,13 +134,13 @@ File này lưu:
 1. Mở Excel
 2. Vào `File -> Options -> Add-ins`
 3. Ở `Manage`, chọn `Excel Add-ins`, rồi bấm `Go...`
-4. Bỏ tick add-in XL SpeedUp
+4. Bỏ tick add-in XL Pilot
 5. Bấm `OK`
 6. Nếu muốn xóa hẳn, đóng Excel rồi xóa file `.xll`
 
 ## Lỗi thường gặp
 
-### Không thấy tab XL SpeedUp trên Ribbon
+### Không thấy tab XL Pilot trên Ribbon
 - Kiểm tra add-in đã được tick trong `Excel Add-ins`
 - Kiểm tra đã chọn đúng file `.xll` theo bản Excel 32-bit/64-bit
 - Đóng Excel rồi mở lại
@@ -157,7 +157,7 @@ File này lưu:
 - Chạy lại `dotnet build -c Release`
 
 ### Task Pane không khôi phục đúng trạng thái
-- Kiểm tra file `%APPDATA%\XL SpeedUp\pane-state.ini`
+- Kiểm tra file `%APPDATA%\XL Pilot\pane-state.ini`
 - Bấm lại nút `Navigator` trên Ribbon
 - Nếu file state bị lỗi, có thể đóng Excel và xóa `pane-state.ini` để add-in tự tạo lại
 

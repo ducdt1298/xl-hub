@@ -1,6 +1,6 @@
-using XlSpeedUp.ViewModels;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.Models
+namespace XlPilot.Models
 {
     public class WorkbookItem : BaseViewModel
     {

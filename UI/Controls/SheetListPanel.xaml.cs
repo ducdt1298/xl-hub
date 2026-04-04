@@ -4,10 +4,10 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using XlSpeedUp.Models;
-using XlSpeedUp.ViewModels;
+using XlPilot.Models;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.UI.Controls
+namespace XlPilot.UI.Controls
 {
     public partial class SheetListPanel : UserControl
     {

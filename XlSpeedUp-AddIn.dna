@@ -1,3 +1,0 @@
-<DnaLibrary Name="XL SpeedUp" RuntimeVersion="v4.0" Language="CS">
-  <ExternalLibrary Path="XlSpeedUp.dll" ExplicitExports="true" LoadFromBytes="true" Pack="true" />
-</DnaLibrary>

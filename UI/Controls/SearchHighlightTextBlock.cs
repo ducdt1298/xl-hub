@@ -5,9 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using XlSpeedUp.Models;
+using XlPilot.Models;
 
-namespace XlSpeedUp.UI.Controls
+namespace XlPilot.UI.Controls
 {
     public sealed class SearchHighlightTextBlock : RichTextBox
     {

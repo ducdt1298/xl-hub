@@ -7,9 +7,9 @@ using System.Linq;
 using System.Text;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
-using XlSpeedUp.Models;
+using XlPilot.Models;
 
-namespace XlSpeedUp.Services
+namespace XlPilot.Services
 {
     internal sealed class ExcelInteropService : IDisposable
     {
@@ -627,7 +627,7 @@ namespace XlSpeedUp.Services
         [Conditional("DEBUG")]
         private static void TraceComError(string operation, Exception exception)
         {
-            Debug.WriteLine($"[XL SpeedUp] {operation} failed: {exception}");
+            Debug.WriteLine($"[XL Pilot] {operation} failed: {exception}");
         }
 
         private void RaiseEventSafely(EventHandler eventHandler, string eventName)

@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using XlSpeedUp.ViewModels;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.Models
+namespace XlPilot.Models
 {
     public sealed class SearchResultItem : BaseViewModel
     {

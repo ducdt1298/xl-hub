@@ -1,9 +1,9 @@
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
-using XlSpeedUp.UI.Controls;
-using XlSpeedUp.ViewModels;
+using XlPilot.UI.Controls;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.UI
+namespace XlPilot.UI
 {
     public sealed class TaskPaneHost : UserControl
     {

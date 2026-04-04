@@ -3,9 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
-using XlSpeedUp.Services;
+using XlPilot.Services;
 
-namespace XlSpeedUp.UI.Controls
+namespace XlPilot.UI.Controls
 {
     public partial class MainNavigatorControl : UserControl
     {

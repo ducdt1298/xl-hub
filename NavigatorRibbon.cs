@@ -8,7 +8,7 @@ using ExcelDna.Integration.CustomUI;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
 
-namespace XlSpeedUp
+namespace XlPilot
 {
     public class NavigatorRibbon : ExcelRibbon
     {
@@ -18,7 +18,7 @@ namespace XlSpeedUp
         public override string GetCustomUI(string ribbonId)
         {
             var assembly = Assembly.GetExecutingAssembly();
-            using (var stream = assembly.GetManifestResourceStream("XlSpeedUp.NavigatorRibbon.xml"))
+            using (var stream = assembly.GetManifestResourceStream("XlPilot.NavigatorRibbon.xml"))
             {
                 if (stream == null)
                 {
@@ -68,8 +68,8 @@ namespace XlSpeedUp
             }
 
             MessageBox.Show(
-                $"XL SpeedUp\r\nVersion: {version}\r\nAuthor: {author}",
-                "About XL SpeedUp",
+                $"XL Pilot\r\nVersion: {version}\r\nAuthor: {author}",
+                "About XL Pilot",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -82,7 +82,7 @@ namespace XlSpeedUp
             }
 
             var assembly = Assembly.GetExecutingAssembly();
-            using (var stream = assembly.GetManifestResourceStream("XlSpeedUp.Assets.Icons.NavigatorRibbon32.png"))
+            using (var stream = assembly.GetManifestResourceStream("XlPilot.Assets.Icons.NavigatorRibbon32.png"))
             {
                 if (stream == null)
                 {

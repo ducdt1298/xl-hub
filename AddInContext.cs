@@ -1,6 +1,6 @@
-using XlSpeedUp.Services;
+using XlPilot.Services;
 
-namespace XlSpeedUp
+namespace XlPilot
 {
     internal static class AddInContext
     {

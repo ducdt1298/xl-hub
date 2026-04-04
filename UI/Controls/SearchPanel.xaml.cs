@@ -5,9 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using XlSpeedUp.ViewModels;
+using XlPilot.ViewModels;
 
-namespace XlSpeedUp.UI.Controls
+namespace XlPilot.UI.Controls
 {
     public partial class SearchPanel : UserControl
     {

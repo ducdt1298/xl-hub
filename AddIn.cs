@@ -1,6 +1,6 @@
 using ExcelDna.Integration;
 
-namespace XlSpeedUp
+namespace XlPilot
 {
     public class AddIn : IExcelAddIn
     {

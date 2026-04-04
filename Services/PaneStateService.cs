@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text;
 using ExcelDna.Integration.CustomUI;
 
-namespace XlSpeedUp.Services
+namespace XlPilot.Services
 {
     internal sealed class PaneStateService
     {
@@ -17,7 +17,7 @@ namespace XlSpeedUp.Services
         {
             var stateDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "XL SpeedUp");
+                "XL Pilot");
 
             Directory.CreateDirectory(stateDirectory);
             _stateFilePath = Path.Combine(stateDirectory, "pane-state.ini");
