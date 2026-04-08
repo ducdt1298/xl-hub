@@ -53,7 +53,7 @@ namespace XlPilot
             var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             if (string.IsNullOrWhiteSpace(version))
             {
-                version = assembly.GetName().Version?.ToString() ?? "1.3.0";
+                version = assembly.GetName().Version?.ToString() ?? "1.3.1";
             }
 
             var author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
