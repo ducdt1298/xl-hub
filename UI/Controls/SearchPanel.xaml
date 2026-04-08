@@ -20,6 +20,14 @@
                     </Trigger>
                 </Style.Triggers>
             </Style>
+            <Style x:Key="SearchFooterActionButtonStyle"
+                   TargetType="Button"
+                   BasedOn="{StaticResource SearchIconButtonStyle}">
+                <Setter Property="MinWidth" Value="54" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -30,7 +38,9 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,6">
+        <Grid Grid.Row="0"
+              Margin="0,0,0,6"
+              IsEnabled="{Binding CanEditSearchInputs}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -109,6 +119,7 @@
         <Border Grid.Row="1"
                 Margin="0,0,0,6"
                 Style="{StaticResource SearchInputBorderStyle}"
+                IsEnabled="{Binding CanEditSearchInputs}"
                 Visibility="{Binding IsReplaceVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -213,7 +224,8 @@
                                             Width="520">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <controls:SearchHighlightTextBlock Segments="{Binding ValueSegments}"
+                                        <controls:SearchHighlightTextBlock ValueText="{Binding ValueText}"
+                                                                           MatchSpans="{Binding MatchSpans}"
                                                                            IsValueTextSelectable="{Binding IsValueTextSelectable, Mode=TwoWay}"
                                                                            Style="{StaticResource SearchResultValueTextStyle}" />
                                     </DataTemplate>
@@ -227,22 +239,37 @@
                         BorderBrush="{StaticResource NavigatorBorderBrush}"
                         BorderThickness="0,1,0,0"
                         Background="{StaticResource NavigatorBackgroundBrush}">
-                    <TextBlock Text="{Binding ResultSummaryText}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock"
-                                   BasedOn="{StaticResource SearchResultSummaryTextStyle}">
-                                <Setter Property="Visibility" Value="Visible" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ResultSummaryText}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding ResultSummaryText}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <Grid Margin="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SearchStatusText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock"
+                                       BasedOn="{StaticResource SearchResultSummaryTextStyle}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SearchStatusText}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding SearchStatusText}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <Button Grid.Column="1"
+                                Margin="0,2,6,2"
+                                Content="Cancel"
+                                Command="{Binding CancelSearchCommand}"
+                                Style="{StaticResource SearchFooterActionButtonStyle}"
+                                Visibility="{Binding CanCancelSearch, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </Grid>
                 </Border>
             </Grid>
         </Border>

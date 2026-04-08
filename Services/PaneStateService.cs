@@ -4,14 +4,21 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using ExcelDna.Integration.CustomUI;
 
 namespace XlPilot.Services
 {
-    internal sealed class PaneStateService
+    internal sealed class PaneStateService : IDisposable
     {
+        private const int SaveThrottleMilliseconds = 250;
+
         private readonly string _stateFilePath;
         private readonly object _syncRoot = new object();
+        private readonly Timer _saveTimer;
+
+        private bool _savePending;
+        private bool _disposed;
 
         public PaneStateService()
         {
@@ -22,6 +29,7 @@ namespace XlPilot.Services
             Directory.CreateDirectory(stateDirectory);
             _stateFilePath = Path.Combine(stateDirectory, "pane-state.ini");
             CurrentState = PaneState.Load(_stateFilePath);
+            _saveTimer = new Timer(_ => FlushPendingSave(), null, Timeout.Infinite, Timeout.Infinite);
         }
 
         public event EventHandler<PaneStateChangedEventArgs> StateChanged;
@@ -86,6 +94,41 @@ namespace XlPilot.Services
                 sourceWindowHandle);
         }
 
+        public void Dispose()
+        {
+            PaneState pendingState = null;
+
+            lock (_syncRoot)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                _saveTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+                if (_savePending)
+                {
+                    pendingState = CurrentState.Clone();
+                    _savePending = false;
+                }
+            }
+
+            _saveTimer.Dispose();
+
+            if (pendingState != null)
+            {
+                try
+                {
+                    pendingState.Save(_stateFilePath);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
         private void UpdateState(
             Action<PaneState> mutator,
             PaneStateChangeKind changeKind,
@@ -93,6 +136,11 @@ namespace XlPilot.Services
         {
             lock (_syncRoot)
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
                 var clone = CurrentState.Clone();
                 mutator(clone);
 
@@ -101,11 +149,36 @@ namespace XlPilot.Services
                     return;
                 }
 
-                clone.Save(_stateFilePath);
                 CurrentState = clone;
+                _savePending = true;
+                _saveTimer.Change(SaveThrottleMilliseconds, Timeout.Infinite);
             }
 
             StateChanged?.Invoke(this, new PaneStateChangedEventArgs(changeKind, sourceWindowHandle));
+        }
+
+        private void FlushPendingSave()
+        {
+            PaneState pendingState = null;
+
+            lock (_syncRoot)
+            {
+                if (_disposed || !_savePending)
+                {
+                    return;
+                }
+
+                pendingState = CurrentState.Clone();
+                _savePending = false;
+            }
+
+            try
+            {
+                pendingState?.Save(_stateFilePath);
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 

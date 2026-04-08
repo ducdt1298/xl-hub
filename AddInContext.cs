@@ -20,6 +20,7 @@ namespace XlPilot
             CTPManager.Shutdown();
             NavigatorRibbon.DisposeResources();
             ExcelService?.Dispose();
+            PaneStateService?.Dispose();
             ExcelService = null;
             PaneStateService = null;
         }

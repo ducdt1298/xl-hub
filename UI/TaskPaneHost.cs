@@ -33,6 +33,7 @@ namespace XlPilot.UI
         internal void AttachWindowHandle(int windowHandle)
         {
             _windowHandle = windowHandle;
+            _viewModel.AttachWindowHandle(windowHandle);
             _navigatorControl.AttachWindowHandle(windowHandle);
         }
 

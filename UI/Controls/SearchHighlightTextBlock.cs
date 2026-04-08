@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -9,14 +11,21 @@ using XlPilot.Models;
 
 namespace XlPilot.UI.Controls
 {
-    public sealed class SearchHighlightTextBlock : RichTextBox
+    public sealed class SearchHighlightTextBlock : UserControl
     {
-        public static readonly DependencyProperty SegmentsProperty =
+        public static readonly DependencyProperty ValueTextProperty =
             DependencyProperty.Register(
-                nameof(Segments),
-                typeof(IEnumerable<SearchResultSegment>),
+                nameof(ValueText),
+                typeof(string),
                 typeof(SearchHighlightTextBlock),
-                new PropertyMetadata(null, OnSegmentsChanged));
+                new PropertyMetadata(string.Empty, OnValueTextChanged));
+
+        public static readonly DependencyProperty MatchSpansProperty =
+            DependencyProperty.Register(
+                nameof(MatchSpans),
+                typeof(IEnumerable<SearchTextSpan>),
+                typeof(SearchHighlightTextBlock),
+                new PropertyMetadata(null, OnMatchSpansChanged));
 
         public static readonly DependencyProperty IsValueTextSelectableProperty =
             DependencyProperty.Register(
@@ -28,33 +37,69 @@ namespace XlPilot.UI.Controls
                     FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
                     OnIsValueTextSelectableChanged));
 
+        private readonly Grid _rootGrid;
+        private readonly TextBlock _displayTextBlock;
+        private readonly TextBox _selectionTextBox;
+
         public SearchHighlightTextBlock()
         {
-            IsReadOnly = true;
-            IsDocumentEnabled = false;
-            IsTabStop = false;
-            AcceptsReturn = false;
-            BorderThickness = new Thickness(0);
-            Background = Brushes.Transparent;
-            Padding = new Thickness(0);
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            Document = new FlowDocument
+            Focusable = false;
+            Cursor = Cursors.Arrow;
+
+            _displayTextBlock = new TextBlock
             {
-                PagePadding = new Thickness(0),
-                PageWidth = 100000,
-                ColumnWidth = 100000
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.None
             };
-            ApplyValueTextSelectableState();
+
+            _selectionTextBox = new TextBox
+            {
+                IsReadOnly = true,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
+                Visibility = Visibility.Collapsed,
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden
+            };
+
+            BindTextElementProperty(_displayTextBlock, TextElement.FontFamilyProperty, nameof(FontFamily));
+            BindTextElementProperty(_displayTextBlock, TextElement.FontSizeProperty, nameof(FontSize));
+            BindTextElementProperty(_displayTextBlock, TextElement.FontWeightProperty, nameof(FontWeight));
+            BindTextElementProperty(_displayTextBlock, TextElement.FontStyleProperty, nameof(FontStyle));
+            BindTextElementProperty(_displayTextBlock, TextElement.ForegroundProperty, nameof(Foreground));
+
+            BindControlProperty(_selectionTextBox, Control.FontFamilyProperty, nameof(FontFamily));
+            BindControlProperty(_selectionTextBox, Control.FontSizeProperty, nameof(FontSize));
+            BindControlProperty(_selectionTextBox, Control.FontWeightProperty, nameof(FontWeight));
+            BindControlProperty(_selectionTextBox, Control.FontStyleProperty, nameof(FontStyle));
+            BindControlProperty(_selectionTextBox, Control.ForegroundProperty, nameof(Foreground));
+
+            _rootGrid = new Grid();
+            _rootGrid.Children.Add(_displayTextBlock);
+            _rootGrid.Children.Add(_selectionTextBox);
+            Content = _rootGrid;
+
             PreviewMouseLeftButtonDown += SearchHighlightTextBlock_PreviewMouseLeftButtonDown;
-            PreviewKeyDown += SearchHighlightTextBlock_PreviewKeyDown;
-            LostKeyboardFocus += SearchHighlightTextBlock_LostKeyboardFocus;
+            _selectionTextBox.LostKeyboardFocus += SelectionTextBox_LostKeyboardFocus;
+            _selectionTextBox.PreviewKeyDown += SelectionTextBox_PreviewKeyDown;
+
+            RenderDisplayText();
+            ApplyValueTextSelectableState();
         }
 
-        public IEnumerable<SearchResultSegment> Segments
+        public string ValueText
         {
-            get => (IEnumerable<SearchResultSegment>)GetValue(SegmentsProperty);
-            set => SetValue(SegmentsProperty, value);
+            get => (string)GetValue(ValueTextProperty);
+            set => SetValue(ValueTextProperty, value);
+        }
+
+        public IEnumerable<SearchTextSpan> MatchSpans
+        {
+            get => (IEnumerable<SearchTextSpan>)GetValue(MatchSpansProperty);
+            set => SetValue(MatchSpansProperty, value);
         }
 
         public bool IsValueTextSelectable
@@ -63,146 +108,188 @@ namespace XlPilot.UI.Controls
             set => SetValue(IsValueTextSelectableProperty, value);
         }
 
-        private static void OnSegmentsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        private static void OnValueTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is SearchHighlightTextBlock textBlock)
+            if (d is SearchHighlightTextBlock control)
             {
-                textBlock.RenderSegments();
+                control.RenderDisplayText();
+            }
+        }
+
+        private static void OnMatchSpansChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is SearchHighlightTextBlock control)
+            {
+                control.RenderDisplayText();
             }
         }
 
         private static void OnIsValueTextSelectableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is SearchHighlightTextBlock textBlock)
+            if (d is SearchHighlightTextBlock control)
             {
-                textBlock.ApplyValueTextSelectableState();
+                control.ApplyValueTextSelectableState();
             }
         }
 
-        private void RenderSegments()
+        private void RenderDisplayText()
         {
-            var paragraph = new Paragraph
-            {
-                Margin = new Thickness(0),
-                TextAlignment = TextAlignment.Left
-            };
+            var text = ValueText ?? string.Empty;
+            _selectionTextBox.Text = text;
+            _displayTextBlock.Inlines.Clear();
 
-            if (Segments == null)
+            var spans = NormalizeSpans(MatchSpans, text.Length);
+            if (spans.Count == 0)
             {
-                Document.Blocks.Clear();
-                Document.Blocks.Add(paragraph);
+                _displayTextBlock.Inlines.Add(new Run(text));
                 return;
             }
 
-            foreach (var segment in Segments)
+            var cursor = 0;
+            foreach (var span in spans)
             {
-                var run = new Run(segment?.Text ?? string.Empty);
-                if (segment?.IsMatch == true)
+                if (span.StartIndex > cursor)
                 {
-                    run.FontWeight = FontWeights.Bold;
+                    _displayTextBlock.Inlines.Add(new Run(text.Substring(cursor, span.StartIndex - cursor)));
                 }
 
-                paragraph.Inlines.Add(run);
+                var highlightedText = text.Substring(span.StartIndex, span.Length);
+                _displayTextBlock.Inlines.Add(new Run(highlightedText)
+                {
+                    FontWeight = FontWeights.Bold
+                });
+
+                cursor = span.StartIndex + span.Length;
             }
 
-            Document.Blocks.Clear();
-            Document.Blocks.Add(paragraph);
-        }
-
-        private void SearchHighlightTextBlock_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (IsValueTextSelectable)
+            if (cursor < text.Length)
             {
-                return;
-            }
-
-            if (e.Key != Key.Up && e.Key != Key.Down)
-            {
-                return;
-            }
-
-            var listView = FindAncestorListView();
-            if (listView == null || listView.Items.Count == 0)
-            {
-                return;
-            }
-
-            var nextIndex = listView.SelectedIndex;
-            if (nextIndex < 0)
-            {
-                nextIndex = e.Key == Key.Down ? 0 : listView.Items.Count - 1;
-            }
-            else if (e.Key == Key.Down)
-            {
-                nextIndex = nextIndex >= listView.Items.Count - 1 ? 0 : nextIndex + 1;
-            }
-            else
-            {
-                nextIndex = nextIndex <= 0 ? listView.Items.Count - 1 : nextIndex - 1;
-            }
-
-            listView.SelectedIndex = nextIndex;
-            listView.ScrollIntoView(listView.SelectedItem);
-
-            if (listView.ItemContainerGenerator.ContainerFromIndex(nextIndex) is ListViewItem item)
-            {
-                item.Focus();
-            }
-
-            e.Handled = true;
-        }
-
-        private void SearchHighlightTextBlock_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (IsValueTextSelectable)
-            {
-                return;
-            }
-
-            if (FindAncestorListView()?.ItemContainerGenerator.ContainerFromItem(DataContext) is ListViewItem item)
-            {
-                item.IsSelected = true;
-                item.Focus();
-            }
-
-            if (e.ClickCount >= 2)
-            {
-                SetCurrentValue(IsValueTextSelectableProperty, true);
-                Focus();
-                Keyboard.Focus(this);
-            }
-
-            e.Handled = true;
-        }
-
-        private void SearchHighlightTextBlock_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (IsValueTextSelectable)
-            {
-                SetCurrentValue(IsValueTextSelectableProperty, false);
+                _displayTextBlock.Inlines.Add(new Run(text.Substring(cursor)));
             }
         }
 
         private void ApplyValueTextSelectableState()
         {
-            Focusable = IsValueTextSelectable;
-            IsTabStop = IsValueTextSelectable;
             Cursor = IsValueTextSelectable ? Cursors.IBeam : Cursors.Arrow;
+            _displayTextBlock.Visibility = IsValueTextSelectable ? Visibility.Collapsed : Visibility.Visible;
+            _selectionTextBox.Visibility = IsValueTextSelectable ? Visibility.Visible : Visibility.Collapsed;
 
             if (!IsValueTextSelectable)
             {
-                Selection.Select(Document.ContentStart, Document.ContentStart);
+                _selectionTextBox.Select(0, 0);
+                return;
+            }
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _selectionTextBox.Focus();
+                _selectionTextBox.SelectAll();
+                Keyboard.Focus(_selectionTextBox);
+            }));
+        }
+
+        private void SearchHighlightTextBlock_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsValueTextSelectable)
+            {
+                if (FindAncestor<ListViewItem>(this) is ListViewItem item)
+                {
+                    item.IsSelected = true;
+                    item.Focus();
+                }
+
+                if (e.ClickCount >= 2)
+                {
+                    SetCurrentValue(IsValueTextSelectableProperty, true);
+                }
+
+                e.Handled = true;
             }
         }
 
-        private ListView FindAncestorListView()
+        private void SelectionTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            DependencyObject current = this;
+            if (!IsKeyboardFocusWithin)
+            {
+                SetCurrentValue(IsValueTextSelectableProperty, false);
+            }
+        }
+
+        private void SelectionTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape)
+            {
+                return;
+            }
+
+            SetCurrentValue(IsValueTextSelectableProperty, false);
+            if (FindAncestor<ListViewItem>(this) is ListViewItem item)
+            {
+                item.Focus();
+                Keyboard.Focus(item);
+            }
+
+            e.Handled = true;
+        }
+
+        private static List<SearchTextSpan> NormalizeSpans(IEnumerable<SearchTextSpan> spans, int textLength)
+        {
+            var normalized = new List<SearchTextSpan>();
+            if (spans == null || textLength <= 0)
+            {
+                return normalized;
+            }
+
+            foreach (var span in spans
+                .Where(item => item != null && item.Length > 0)
+                .OrderBy(item => item.StartIndex))
+            {
+                var startIndex = Math.Max(0, span.StartIndex);
+                if (startIndex >= textLength)
+                {
+                    continue;
+                }
+
+                var length = Math.Min(span.Length, textLength - startIndex);
+                if (length <= 0)
+                {
+                    continue;
+                }
+
+                normalized.Add(new SearchTextSpan(startIndex, length));
+            }
+
+            return normalized;
+        }
+
+        private static void BindTextElementProperty(FrameworkElement target, DependencyProperty targetProperty, string sourceProperty)
+        {
+            target.SetBinding(
+                targetProperty,
+                new Binding(sourceProperty)
+                {
+                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SearchHighlightTextBlock), 1)
+                });
+        }
+
+        private static void BindControlProperty(Control target, DependencyProperty targetProperty, string sourceProperty)
+        {
+            target.SetBinding(
+                targetProperty,
+                new Binding(sourceProperty)
+                {
+                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(SearchHighlightTextBlock), 1)
+                });
+        }
+
+        private static T FindAncestor<T>(DependencyObject current)
+            where T : DependencyObject
+        {
             while (current != null)
             {
-                if (current is ListView listView)
+                if (current is T match)
                 {
-                    return listView;
+                    return match;
                 }
 
                 current = GetParentObject(current);

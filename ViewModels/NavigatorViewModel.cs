@@ -26,6 +26,10 @@ namespace XlPilot.ViewModels
         private bool _showHiddenSheets;
         private bool _disposed;
         private string[] _allSheetNames = Array.Empty<string>();
+        private int? _windowHandle;
+        private bool _isWindowActive = true;
+        private bool _workbooksDirty;
+        private bool _sheetsDirty;
 
         public NavigatorViewModel(ExcelInteropService excelService, PaneStateService paneStateService)
         {
@@ -51,10 +55,9 @@ namespace XlPilot.ViewModels
                              _editingSheet == null &&
                              !(parameter as SheetItem).IsEditing);
 
-            ReloadCommand = new RelayCommand(_ => _excelService.QueueRefresh());
-
             _excelService.WorkbookCatalogChanged += OnWorkbookCatalogChanged;
             _excelService.SheetCatalogChanged += OnSheetCatalogChanged;
+            _excelService.ActiveWindowChanged += OnActiveWindowChanged;
             _paneStateService.StateChanged += OnPaneStateChanged;
 
             _showHiddenSheets = _paneStateService.CurrentState.ShowHiddenSheets;
@@ -71,8 +74,6 @@ namespace XlPilot.ViewModels
         public RelayCommand CloseWorkbookCommand { get; }
 
         public RelayCommand SwitchSheetCommand { get; }
-
-        public RelayCommand ReloadCommand { get; }
 
         public SearchViewModel Search { get; }
 
@@ -103,6 +104,12 @@ namespace XlPilot.ViewModels
 
         public bool CanCloseWorkbook => Workbooks.Count > 1;
 
+        public void AttachWindowHandle(int windowHandle)
+        {
+            _windowHandle = windowHandle;
+            UpdateWindowActivationState(forceRefreshIfActive: true);
+        }
+
         public void RefreshWorkbooks()
         {
             if (_disposed)
@@ -113,15 +120,7 @@ namespace XlPilot.ViewModels
             var items = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
             RunOnDispatcher(() =>
             {
-                ClearWorkbookDragState();
-
-                Workbooks.Clear();
-                foreach (var item in items)
-                {
-                    Workbooks.Add(item);
-                }
-
-                ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
+                SyncWorkbooks(items);
                 SaveWorkbookOrder();
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
@@ -143,19 +142,8 @@ namespace XlPilot.ViewModels
 
             RunOnDispatcher(() =>
             {
-                ClearSheetEditState();
-                ClearSheetDragState();
-                SetContextTargetSheet(null);
-
-                Sheets.Clear();
-                foreach (var item in visibleItems)
-                {
-                    item.EditName = item.Name;
-                    Sheets.Add(item);
-                }
-
+                SyncSheets(visibleItems);
                 _allSheetNames = allSheetNames;
-                ActiveSheet = Sheets.FirstOrDefault(item => item.IsActive);
             });
         }
 
@@ -430,6 +418,7 @@ namespace XlPilot.ViewModels
             _disposed = true;
             _excelService.WorkbookCatalogChanged -= OnWorkbookCatalogChanged;
             _excelService.SheetCatalogChanged -= OnSheetCatalogChanged;
+            _excelService.ActiveWindowChanged -= OnActiveWindowChanged;
             _paneStateService.StateChanged -= OnPaneStateChanged;
             SetContextTargetSheet(null);
             Search.Dispose();
@@ -486,18 +475,41 @@ namespace XlPilot.ViewModels
 
         private void OnWorkbookCatalogChanged(object sender, EventArgs e)
         {
+            if (ShouldDeferNavigatorRefresh())
+            {
+                _workbooksDirty = true;
+                return;
+            }
+
             RefreshWorkbooks();
         }
 
         private void OnSheetCatalogChanged(object sender, EventArgs e)
         {
+            if (ShouldDeferNavigatorRefresh())
+            {
+                _sheetsDirty = true;
+                return;
+            }
+
             RefreshSheets();
+        }
+
+        private void OnActiveWindowChanged(object sender, EventArgs e)
+        {
+            UpdateWindowActivationState(forceRefreshIfActive: false);
         }
 
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
             if (e.ChangeKind == PaneStateChangeKind.WorkbookOrder)
             {
+                if (ShouldDeferNavigatorRefresh())
+                {
+                    _workbooksDirty = true;
+                    return;
+                }
+
                 RefreshWorkbooks();
                 return;
             }
@@ -514,8 +526,172 @@ namespace XlPilot.ViewModels
                 {
                     _showHiddenSheets = showHidden;
                     OnPropertyChanged(nameof(ShowHiddenSheets));
+
+                    if (ShouldDeferNavigatorRefresh())
+                    {
+                        _sheetsDirty = true;
+                        return;
+                    }
+
                     RefreshSheets();
                 });
+            }
+        }
+
+        private bool ShouldDeferNavigatorRefresh()
+        {
+            return _windowHandle.HasValue && !_isWindowActive;
+        }
+
+        private void UpdateWindowActivationState(bool forceRefreshIfActive)
+        {
+            if (!_windowHandle.HasValue)
+            {
+                return;
+            }
+
+            var activeWindowHandle = _excelService.GetActiveWindowHandle();
+            var isWindowActive = activeWindowHandle.HasValue &&
+                                 activeWindowHandle.Value == _windowHandle.Value;
+            var becameActive = !_isWindowActive && isWindowActive;
+            _isWindowActive = isWindowActive;
+
+            if (!_isWindowActive)
+            {
+                return;
+            }
+
+            if (forceRefreshIfActive || becameActive || _workbooksDirty)
+            {
+                RefreshWorkbooks();
+                _workbooksDirty = false;
+            }
+
+            if (forceRefreshIfActive || becameActive || _sheetsDirty)
+            {
+                RefreshSheets();
+                _sheetsDirty = false;
+            }
+        }
+
+        private void SyncWorkbooks(IReadOnlyList<WorkbookItem> items)
+        {
+            if (CanUpdateWorkbooksInPlace(items))
+            {
+                UpdateWorkbooksInPlace(items);
+            }
+            else
+            {
+                RebuildWorkbooks(items);
+            }
+
+            ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
+        }
+
+        private bool CanUpdateWorkbooksInPlace(IReadOnlyList<WorkbookItem> items)
+        {
+            if (items == null || Workbooks.Count != items.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (!string.Equals(
+                        GetWorkbookOrderKey(Workbooks[index]),
+                        GetWorkbookOrderKey(items[index]),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void UpdateWorkbooksInPlace(IReadOnlyList<WorkbookItem> items)
+        {
+            for (var index = 0; index < items.Count; index++)
+            {
+                var existing = Workbooks[index];
+                var next = items[index];
+                existing.Name = next.Name;
+                existing.FullPath = next.FullPath;
+                existing.IsActive = next.IsActive;
+            }
+        }
+
+        private void RebuildWorkbooks(IReadOnlyList<WorkbookItem> items)
+        {
+            ClearWorkbookDragState();
+            Workbooks.Clear();
+
+            foreach (var item in items ?? Array.Empty<WorkbookItem>())
+            {
+                Workbooks.Add(item);
+            }
+        }
+
+        private void SyncSheets(IReadOnlyList<SheetItem> visibleItems)
+        {
+            if (CanUpdateSheetsInPlace(visibleItems))
+            {
+                UpdateSheetsInPlace(visibleItems);
+            }
+            else
+            {
+                RebuildSheets(visibleItems);
+            }
+
+            ActiveSheet = Sheets.FirstOrDefault(item => item.IsActive);
+        }
+
+        private bool CanUpdateSheetsInPlace(IReadOnlyList<SheetItem> items)
+        {
+            if (items == null || Sheets.Count != items.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (!string.Equals(Sheets[index].Name, items[index].Name, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void UpdateSheetsInPlace(IReadOnlyList<SheetItem> items)
+        {
+            for (var index = 0; index < items.Count; index++)
+            {
+                var existing = Sheets[index];
+                var next = items[index];
+                existing.Index = next.Index;
+                existing.IsVisible = next.IsVisible;
+                existing.IsActive = next.IsActive;
+
+                if (!existing.IsEditing)
+                {
+                    existing.EditName = existing.Name;
+                }
+            }
+        }
+
+        private void RebuildSheets(IReadOnlyList<SheetItem> items)
+        {
+            ClearSheetEditState();
+            ClearSheetDragState();
+            SetContextTargetSheet(null);
+            Sheets.Clear();
+
+            foreach (var item in items ?? Array.Empty<SheetItem>())
+            {
+                item.EditName = item.Name;
+                Sheets.Add(item);
             }
         }
 

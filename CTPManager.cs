@@ -217,8 +217,7 @@ namespace XlPilot
         private static void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
             if (_isApplyingSharedState ||
-                (e.ChangeKind != PaneStateChangeKind.DockPosition &&
-                 e.ChangeKind != PaneStateChangeKind.PaneWidth))
+                e.ChangeKind != PaneStateChangeKind.DockPosition)
             {
                 return;
             }
@@ -238,19 +237,9 @@ namespace XlPilot
                     var pane = entry.Value;
                     try
                     {
-                        if (e.ChangeKind == PaneStateChangeKind.DockPosition &&
-                            pane.DockPosition != state.DockPosition)
+                        if (pane.DockPosition != state.DockPosition)
                         {
                             pane.DockPosition = state.DockPosition;
-                        }
-
-                        if (e.ChangeKind == PaneStateChangeKind.PaneWidth &&
-                            state.PaneWidth > 0 &&
-                            (pane.DockPosition == ExcelDockPosition.msoCTPDockPositionLeft ||
-                             pane.DockPosition == ExcelDockPosition.msoCTPDockPositionRight) &&
-                            pane.Width != state.PaneWidth)
-                        {
-                            pane.Width = state.PaneWidth;
                         }
                     }
                     catch (Exception)

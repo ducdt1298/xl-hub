@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+using System;
+using System.Collections.Generic;
 using XlPilot.ViewModels;
 
 namespace XlPilot.Models
@@ -7,6 +8,8 @@ namespace XlPilot.Models
     {
         private bool _isSelected;
         private bool _isValueTextSelectable;
+        private string _valueText = string.Empty;
+        private IReadOnlyList<SearchTextSpan> _matchSpans = Array.Empty<SearchTextSpan>();
 
         public string WorkbookName { get; set; }
 
@@ -16,8 +19,17 @@ namespace XlPilot.Models
 
         public int RowNumber { get; set; }
 
-        public ObservableCollection<SearchResultSegment> ValueSegments { get; } =
-            new ObservableCollection<SearchResultSegment>();
+        public string ValueText
+        {
+            get => _valueText;
+            set => SetProperty(ref _valueText, value ?? string.Empty);
+        }
+
+        public IReadOnlyList<SearchTextSpan> MatchSpans
+        {
+            get => _matchSpans;
+            set => SetProperty(ref _matchSpans, value ?? Array.Empty<SearchTextSpan>());
+        }
 
         public bool IsSelected
         {

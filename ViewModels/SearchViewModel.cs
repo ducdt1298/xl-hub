@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
 using System.Windows.Threading;
 using XlPilot.Models;
 using XlPilot.Services;
@@ -13,20 +10,24 @@ namespace XlPilot.ViewModels
         private readonly ExcelInteropService _excelService;
         private readonly Dispatcher _dispatcher;
         private readonly DispatcherTimer _searchDebounceTimer;
+
         private string _searchText;
         private string _replaceText;
         private bool _isReplaceVisible;
         private bool _isMatchCase;
         private SearchScope _scope = SearchScope.Sheet;
         private SearchResultItem _selectedResult;
-        private string _resultSummaryText = string.Empty;
+        private string _searchStatusText = string.Empty;
+        private int _completedResultCount;
+        private bool _isSearchInProgress;
+        private bool _isReplaceAllInProgress;
         private string _appliedSearchText = string.Empty;
         private bool _appliedIsMatchCase;
         private SearchScope _appliedScope = SearchScope.Sheet;
         private string _appliedWorkbookName;
         private string _appliedSheetName;
         private bool _selectFirstResultWhenApplied;
-        private int _searchRequestVersion;
+        private int _activeSearchRequestId;
         private bool _disposed;
 
         public event EventHandler ResultSelectionAdvanced;
@@ -35,15 +36,24 @@ namespace XlPilot.ViewModels
         {
             _excelService = excelService;
             _dispatcher = Dispatcher.CurrentDispatcher;
-            Results = new ObservableCollection<SearchResultItem>();
+            Results = new RangeObservableCollection<SearchResultItem>();
 
             ToggleReplaceCommand = new RelayCommand(_ => IsReplaceVisible = !IsReplaceVisible);
             ReplaceSelectedCommand = new RelayCommand(
                 _ => ReplaceSelectedResult(),
-                _ => SelectedResult != null && !string.IsNullOrEmpty(SearchText));
+                _ => SelectedResult != null &&
+                    !string.IsNullOrWhiteSpace(SearchText) &&
+                    !IsSearchInProgress &&
+                    !IsReplaceAllInProgress);
             ReplaceAllCommand = new RelayCommand(
                 _ => ReplaceAllResults(),
-                _ => Results.Count > 0 && !string.IsNullOrEmpty(SearchText));
+                _ => Results.Count > 0 &&
+                    !string.IsNullOrWhiteSpace(SearchText) &&
+                    !IsSearchInProgress &&
+                    !IsReplaceAllInProgress);
+            CancelSearchCommand = new RelayCommand(
+                _ => CancelActiveSearch(),
+                _ => CanCancelSearch);
             SelectSheetScopeCommand = new RelayCommand(_ => IsSheetScope = true);
             SelectWorkbookScopeCommand = new RelayCommand(_ => IsWorkbookScope = true);
 
@@ -58,13 +68,15 @@ namespace XlPilot.ViewModels
             _excelService.SheetCatalogChanged += OnSheetCatalogChanged;
         }
 
-        public ObservableCollection<SearchResultItem> Results { get; }
+        public RangeObservableCollection<SearchResultItem> Results { get; }
 
         public RelayCommand ToggleReplaceCommand { get; }
 
         public RelayCommand ReplaceSelectedCommand { get; }
 
         public RelayCommand ReplaceAllCommand { get; }
+
+        public RelayCommand CancelSearchCommand { get; }
 
         public RelayCommand SelectSheetScopeCommand { get; }
 
@@ -140,10 +152,58 @@ namespace XlPilot.ViewModels
 
         public string ScopeLabel => _scope == SearchScope.Workbook ? "Workbook" : "Sheet";
 
-        public string ResultSummaryText
+        public bool IsSearchInProgress
         {
-            get => _resultSummaryText;
-            private set => SetProperty(ref _resultSummaryText, value ?? string.Empty);
+            get => _isSearchInProgress;
+            private set
+            {
+                if (SetProperty(ref _isSearchInProgress, value))
+                {
+                    OnPropertyChanged(nameof(CanCancelSearch));
+                    RaiseCommandStates();
+                }
+            }
+        }
+
+        public bool IsReplaceAllInProgress
+        {
+            get => _isReplaceAllInProgress;
+            private set
+            {
+                if (SetProperty(ref _isReplaceAllInProgress, value))
+                {
+                    OnPropertyChanged(nameof(CanCancelSearch));
+                    OnPropertyChanged(nameof(CanEditSearchInputs));
+                    RaiseCommandStates();
+                }
+            }
+        }
+
+        public bool CanCancelSearch =>
+            IsSearchInProgress &&
+            !IsReplaceAllInProgress &&
+            _activeSearchRequestId > 0;
+
+        public bool CanEditSearchInputs => !IsReplaceAllInProgress;
+
+        public string SearchStatusText
+        {
+            get => _searchStatusText;
+            private set
+            {
+                if (SetProperty(ref _searchStatusText, value ?? string.Empty))
+                {
+                    OnPropertyChanged(nameof(ResultSummaryText));
+                }
+            }
+        }
+
+        public string ResultSummaryText => SearchStatusText;
+
+        public int CompletedResultCount
+        {
+            get => _completedResultCount;
+            private set => SetProperty(ref _completedResultCount, value);
         }
 
         public SearchResultItem SelectedResult
@@ -169,13 +229,13 @@ namespace XlPilot.ViewModels
                 }
 
                 OnPropertyChanged();
-                ReplaceSelectedCommand.RaiseCanExecuteChanged();
+                RaiseCommandStates();
             }
         }
 
         public void ActivateSelectedResult()
         {
-            if (SelectedResult == null)
+            if (SelectedResult == null || _disposed)
             {
                 return;
             }
@@ -190,15 +250,21 @@ namespace XlPilot.ViewModels
                 return;
             }
 
-            if (!AreResultsCurrentForInputs() || _searchDebounceTimer.IsEnabled)
+            if (Results.Count > 0 && AreResultsCurrentForInputs())
             {
-                _selectFirstResultWhenApplied = true;
-                _searchDebounceTimer.Stop();
-                ExecuteSearch();
+                SelectNextResult();
                 return;
             }
 
-            SelectNextResult();
+            _selectFirstResultWhenApplied = true;
+
+            if (IsSearchInProgress && AreResultsCurrentForInputs())
+            {
+                return;
+            }
+
+            _searchDebounceTimer.Stop();
+            ExecuteSearch();
         }
 
         public void MoveResultSelection(int offset)
@@ -246,6 +312,7 @@ namespace XlPilot.ViewModels
             _searchDebounceTimer.Tick -= OnSearchDebounceTick;
             _excelService.WorkbookCatalogChanged -= OnWorkbookCatalogChanged;
             _excelService.SheetCatalogChanged -= OnSheetCatalogChanged;
+            CancelActiveSearch();
             SelectedResult = null;
         }
 
@@ -257,75 +324,125 @@ namespace XlPilot.ViewModels
 
         private void QueueSearch()
         {
-            if (_disposed)
+            if (_disposed || IsReplaceAllInProgress)
             {
                 return;
             }
 
+            CancelActiveSearch();
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
         }
 
         private void ExecuteSearch()
         {
-            if (_disposed)
+            if (_disposed || IsReplaceAllInProgress)
             {
                 return;
             }
 
-            var requestVersion = ++_searchRequestVersion;
+            _searchDebounceTimer.Stop();
+
             var options = BuildSearchOptions();
             if (string.IsNullOrWhiteSpace(options.Query))
             {
-                ApplyResults(Array.Empty<SearchResultItem>(), requestVersion, options);
+                CancelActiveSearch();
+                ApplyEmptySearchState(options);
                 return;
             }
 
-            _excelService.SearchCells(
-                options,
-                results => ApplyResults(results ?? Array.Empty<SearchResultItem>(), requestVersion, options));
+            BeginSearchExecution(options);
+            _activeSearchRequestId = _excelService.SearchCells(options, HandleSearchUpdate);
+            if (_activeSearchRequestId <= 0)
+            {
+                IsSearchInProgress = false;
+                SearchStatusText = "Search service is no longer available.";
+            }
+
+            OnPropertyChanged(nameof(CanCancelSearch));
+            RaiseCommandStates();
         }
 
-        private void ApplyResults(
-            IReadOnlyList<SearchResultItem> results,
-            int requestVersion,
-            SearchMatchOptions appliedOptions)
+        private void HandleSearchUpdate(SearchExecutionUpdate update)
         {
-            RunOnDispatcher(() =>
+            RunOnDispatcher(() => ApplySearchUpdate(update));
+        }
+
+        private void ApplySearchUpdate(SearchExecutionUpdate update)
+        {
+            if (_disposed || update == null || update.RequestId != _activeSearchRequestId)
             {
-                if (_disposed || requestVersion != _searchRequestVersion)
-                {
-                    return;
-                }
+                return;
+            }
 
-                SelectedResult = null;
-                Results.Clear();
-                foreach (var result in results)
-                {
-                    Results.Add(result);
-                }
+            switch (update.Phase)
+            {
+                case SearchExecutionPhase.Started:
+                    IsSearchInProgress = true;
+                    SearchStatusText = update.StatusText;
+                    CompletedResultCount = 0;
+                    break;
 
-                _appliedSearchText = appliedOptions.Query ?? string.Empty;
-                _appliedIsMatchCase = appliedOptions.IsMatchCase;
-                _appliedScope = appliedOptions.Scope;
-                _appliedWorkbookName = _excelService.GetActiveWorkbookName();
-                _appliedSheetName = _excelService.GetActiveSheetName();
-                UpdateResultSummary(results, appliedOptions);
+                case SearchExecutionPhase.Batch:
+                    if (update.ResultsBatch.Count > 0)
+                    {
+                        Results.AddRange(update.ResultsBatch);
+                    }
 
-                if (_selectFirstResultWhenApplied)
-                {
+                    CompletedResultCount = update.TotalResults;
+                    SearchStatusText = update.StatusText;
+
+                    if (_selectFirstResultWhenApplied && Results.Count > 0)
+                    {
+                        _selectFirstResultWhenApplied = false;
+                        SelectedResult = Results[0];
+                        ResultSelectionAdvanced?.Invoke(this, EventArgs.Empty);
+                    }
+                    break;
+
+                case SearchExecutionPhase.Completed:
+                case SearchExecutionPhase.Canceled:
+                case SearchExecutionPhase.Failed:
+                    _activeSearchRequestId = 0;
                     _selectFirstResultWhenApplied = false;
-                    SelectNextResult();
-                }
+                    IsSearchInProgress = false;
+                    CompletedResultCount = update.TotalResults;
+                    SearchStatusText = update.StatusText;
+                    RaiseCommandStates();
+                    break;
+            }
+        }
 
-                ReplaceAllCommand.RaiseCanExecuteChanged();
-                ReplaceSelectedCommand.RaiseCanExecuteChanged();
-            });
+        private void BeginSearchExecution(SearchMatchOptions options)
+        {
+            SelectedResult = null;
+            Results.Clear();
+            CompletedResultCount = 0;
+            SearchStatusText = "Searching...";
+            CaptureAppliedInputs(options);
+            IsSearchInProgress = true;
+            RaiseCommandStates();
+        }
+
+        private void ApplyEmptySearchState(SearchMatchOptions options)
+        {
+            _activeSearchRequestId = 0;
+            _selectFirstResultWhenApplied = false;
+            SelectedResult = null;
+            Results.Clear();
+            CompletedResultCount = 0;
+            SearchStatusText = string.Empty;
+            CaptureAppliedInputs(options);
+            IsSearchInProgress = false;
+            RaiseCommandStates();
         }
 
         private void ReplaceSelectedResult()
         {
-            if (SelectedResult == null || string.IsNullOrEmpty(SearchText))
+            if (SelectedResult == null ||
+                string.IsNullOrWhiteSpace(SearchText) ||
+                IsSearchInProgress ||
+                IsReplaceAllInProgress)
             {
                 return;
             }
@@ -336,13 +453,67 @@ namespace XlPilot.ViewModels
 
         private void ReplaceAllResults()
         {
-            if (Results.Count == 0 || string.IsNullOrEmpty(SearchText))
+            if (Results.Count == 0 ||
+                string.IsNullOrWhiteSpace(SearchText) ||
+                IsSearchInProgress ||
+                IsReplaceAllInProgress)
             {
                 return;
             }
 
-            _excelService.ReplaceAllMatches(BuildSearchOptions(), ReplaceText ?? string.Empty);
-            ExecuteSearch();
+            _searchDebounceTimer.Stop();
+            IsReplaceAllInProgress = true;
+            SearchStatusText = "Replacing...";
+            RaiseCommandStates();
+
+            _excelService.ReplaceAllMatches(
+                BuildSearchOptions(),
+                ReplaceText ?? string.Empty,
+                HandleReplaceAllUpdate);
+        }
+
+        private void HandleReplaceAllUpdate(ReplaceAllExecutionUpdate update)
+        {
+            RunOnDispatcher(() => ApplyReplaceAllUpdate(update));
+        }
+
+        private void ApplyReplaceAllUpdate(ReplaceAllExecutionUpdate update)
+        {
+            if (_disposed || update == null)
+            {
+                return;
+            }
+
+            SearchStatusText = update.StatusText;
+
+            switch (update.Phase)
+            {
+                case ReplaceAllExecutionPhase.Started:
+                case ReplaceAllExecutionPhase.Progress:
+                    IsReplaceAllInProgress = true;
+                    break;
+
+                case ReplaceAllExecutionPhase.Completed:
+                    IsReplaceAllInProgress = false;
+                    RaiseCommandStates();
+                    ExecuteSearch();
+                    break;
+
+                case ReplaceAllExecutionPhase.Failed:
+                    IsReplaceAllInProgress = false;
+                    RaiseCommandStates();
+                    break;
+            }
+        }
+
+        private void CancelActiveSearch()
+        {
+            if (_activeSearchRequestId <= 0)
+            {
+                return;
+            }
+
+            _excelService.CancelSearch(_activeSearchRequestId);
         }
 
         private SearchMatchOptions BuildSearchOptions()
@@ -363,40 +534,40 @@ namespace XlPilot.ViewModels
                 _appliedScope == _scope;
         }
 
+        private void CaptureAppliedInputs(SearchMatchOptions options)
+        {
+            _appliedSearchText = options?.Query ?? string.Empty;
+            _appliedIsMatchCase = options?.IsMatchCase == true;
+            _appliedScope = options?.Scope ?? SearchScope.Sheet;
+            _appliedWorkbookName = _excelService.GetActiveWorkbookName();
+            _appliedSheetName = _excelService.GetActiveSheetName();
+        }
+
         private void SelectNextResult()
         {
             MoveResultSelection(1);
             ResultSelectionAdvanced?.Invoke(this, EventArgs.Empty);
         }
 
-        private void UpdateResultSummary(
-            IReadOnlyList<SearchResultItem> results,
-            SearchMatchOptions appliedOptions)
-        {
-            if (appliedOptions == null || string.IsNullOrWhiteSpace(appliedOptions.Query))
-            {
-                ResultSummaryText = string.Empty;
-                return;
-            }
-
-            var resultCount = results?.Count ?? 0;
-            if (appliedOptions.Scope == SearchScope.Workbook)
-            {
-                var sheetCount = (results ?? Array.Empty<SearchResultItem>())
-                    .Select(item => item.SheetName)
-                    .Where(sheetName => !string.IsNullOrWhiteSpace(sheetName))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Count();
-                ResultSummaryText = $"{resultCount} results in {sheetCount} sheets";
-                return;
-            }
-
-            ResultSummaryText = $"{resultCount} results";
-        }
-
         private void OnWorkbookCatalogChanged(object sender, EventArgs e)
         {
             SyncSelectedResultWithActiveContext();
+
+            if (_disposed ||
+                _scope != SearchScope.Workbook ||
+                string.IsNullOrWhiteSpace(SearchText) ||
+                IsReplaceAllInProgress)
+            {
+                return;
+            }
+
+            var activeWorkbook = _excelService.GetActiveWorkbookName();
+            if (string.Equals(_appliedWorkbookName, activeWorkbook, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            QueueSearch();
         }
 
         private void OnSheetCatalogChanged(object sender, EventArgs e)
@@ -405,7 +576,8 @@ namespace XlPilot.ViewModels
 
             if (_disposed ||
                 _scope != SearchScope.Sheet ||
-                string.IsNullOrWhiteSpace(SearchText))
+                string.IsNullOrWhiteSpace(SearchText) ||
+                IsReplaceAllInProgress)
             {
                 return;
             }
@@ -435,6 +607,13 @@ namespace XlPilot.ViewModels
             {
                 RunOnDispatcher(() => SelectedResult = null);
             }
+        }
+
+        private void RaiseCommandStates()
+        {
+            CancelSearchCommand.RaiseCanExecuteChanged();
+            ReplaceAllCommand.RaiseCanExecuteChanged();
+            ReplaceSelectedCommand.RaiseCanExecuteChanged();
         }
 
         private void RunOnDispatcher(Action action)

@@ -12,7 +12,6 @@ namespace XlPilot.UI.Controls
         private int? _windowHandle;
         private bool _isPaneRatioApplied;
         private bool _isApplyingPaneRatio;
-        private bool _isUserResizingSplitter;
         private bool _isSelectedTabApplied;
         private bool _isApplyingSelectedTab;
 
@@ -59,14 +58,12 @@ namespace XlPilot.UI.Controls
 
         private void PaneSplitter_DragStarted(object sender, DragStartedEventArgs e)
         {
-            _isUserResizingSplitter = true;
         }
 
         private void PaneSplitter_DragCompleted(object sender, DragCompletedEventArgs e)
         {
             if (_isApplyingPaneRatio)
             {
-                _isUserResizingSplitter = false;
                 return;
             }
 
@@ -77,23 +74,16 @@ namespace XlPilot.UI.Controls
 
         private void SaveWorkbookPaneRatio()
         {
-            try
-            {
-                UpdateLayout();
+            UpdateLayout();
 
-                var totalHeight = WorkbookPaneRow.ActualHeight + SheetPaneRow.ActualHeight;
-                if (totalHeight <= 0)
-                {
-                    return;
-                }
-
-                var ratio = WorkbookPaneRow.ActualHeight / totalHeight;
-                AddInContext.PaneStateService?.UpdateWorkbookPaneRatio(ratio, _windowHandle);
-            }
-            finally
+            var totalHeight = WorkbookPaneRow.ActualHeight + SheetPaneRow.ActualHeight;
+            if (totalHeight <= 0)
             {
-                _isUserResizingSplitter = false;
+                return;
             }
+
+            var ratio = WorkbookPaneRow.ActualHeight / totalHeight;
+            AddInContext.PaneStateService?.UpdateWorkbookPaneRatio(ratio, _windowHandle);
         }
 
         private void PaneStateService_StateChanged(object sender, PaneStateChangedEventArgs e)
@@ -106,11 +96,7 @@ namespace XlPilot.UI.Controls
                 return;
             }
 
-            if (e.ChangeKind == PaneStateChangeKind.WorkbookPaneRatio && !_isUserResizingSplitter)
-            {
-                ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
-            }
-            else if (e.ChangeKind == PaneStateChangeKind.SelectedTabIndex)
+            if (e.ChangeKind == PaneStateChangeKind.SelectedTabIndex)
             {
                 ApplySelectedTabIndex(AddInContext.PaneStateService.CurrentState.SelectedTabIndex);
             }

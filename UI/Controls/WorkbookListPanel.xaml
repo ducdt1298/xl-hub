@@ -20,14 +20,6 @@
             <TextBlock Text="WORKBOOKS"
                        Style="{StaticResource NavigatorSectionLabelStyle}"
                        DockPanel.Dock="Left" />
-            <Button DockPanel.Dock="Right"
-                    Style="{StaticResource NavigatorReloadButtonStyle}"
-                    Command="{Binding ReloadCommand}">
-                <Image Source="/XlPilot;component/Assets/Icons/Reload16.png"
-                       Width="14"
-                       Height="14"
-                       Stretch="Uniform" />
-            </Button>
         </DockPanel>
 
         <Border Grid.Row="1" Style="{StaticResource NavigatorPanelBorderStyle}">

@@ -25,8 +25,4 @@
     <EmbeddedResource Include="NavigatorRibbon.xml" />
     <EmbeddedResource Include="Assets\\Icons\\NavigatorRibbon32.png" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Resource Include="Assets\\Icons\\Reload16.png" />
-  </ItemGroup>
 </Project>

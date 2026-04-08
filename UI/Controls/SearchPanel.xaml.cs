@@ -111,7 +111,8 @@ namespace XlPilot.UI.Controls
         private void ResultListViewItem_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (DataContext is not SearchViewModel searchViewModel ||
-                Keyboard.FocusedElement is SearchHighlightTextBlock { IsValueTextSelectable: true })
+                FindAncestor<SearchHighlightTextBlock>(Keyboard.FocusedElement as DependencyObject) is
+                { IsValueTextSelectable: true })
             {
                 return;
             }

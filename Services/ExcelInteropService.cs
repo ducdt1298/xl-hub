@@ -1,10 +1,6 @@
 using System;
-using System.Collections.ObjectModel;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
-using System.Text;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
 using XlPilot.Models;
@@ -15,14 +11,21 @@ namespace XlPilot.Services
     {
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
-        private readonly object _refreshSync = new object();
-        private bool _refreshQueued;
+        private readonly ExcelCatalogSnapshotService _catalogService;
+        private readonly ExcelSearchService _searchService;
+        private readonly object _invalidationSync = new object();
+
+        private CatalogInvalidation _pendingInvalidation;
+        private bool _invalidationQueued;
         private bool _disposed;
+        private int _invalidationBurstCount;
 
         public ExcelInteropService()
         {
             _application = (Excel.Application)ExcelDnaUtil.Application;
             _applicationEvents = (Excel.AppEvents_Event)_application;
+            _catalogService = new ExcelCatalogSnapshotService(_application);
+            _searchService = new ExcelSearchService(_application);
             AttachEvents();
         }
 
@@ -32,113 +35,16 @@ namespace XlPilot.Services
 
         public event EventHandler ActiveWindowChanged;
 
-        public int? GetActiveWindowHandle()
-        {
-            try
-            {
-                return _application?.ActiveWindow?.Hwnd;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
+        public int? GetActiveWindowHandle() => _catalogService.GetActiveWindowHandle();
 
-        public string GetActiveWorkbookName()
-        {
-            try
-            {
-                return _application?.ActiveWorkbook?.Name;
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(GetActiveWorkbookName), exception);
-                return null;
-            }
-        }
+        public string GetActiveWorkbookName() => _catalogService.GetActiveWorkbookName();
 
-        public string GetActiveSheetName()
-        {
-            try
-            {
-                return (_application?.ActiveSheet as dynamic)?.Name as string;
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(GetActiveSheetName), exception);
-                return null;
-            }
-        }
+        public string GetActiveSheetName() => _catalogService.GetActiveSheetName();
 
-        public IReadOnlyList<WorkbookItem> GetAllWorkbooks()
-        {
-            var result = new List<WorkbookItem>();
+        public IReadOnlyList<WorkbookItem> GetAllWorkbooks() => _catalogService.GetAllWorkbooks();
 
-            try
-            {
-                var activeWorkbookName = _application?.ActiveWorkbook?.Name;
-
-                foreach (Excel.Workbook workbook in _application.Workbooks)
-                {
-                    if (workbook == null ||
-                        workbook.Name.Equals("PERSONAL.XLSB", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var fullPath = string.IsNullOrWhiteSpace(workbook.Path)
-                        ? workbook.Name
-                        : workbook.FullName;
-
-                    result.Add(new WorkbookItem
-                    {
-                        Name = workbook.Name,
-                        FullPath = fullPath,
-                        IsActive = workbook.Name.Equals(activeWorkbookName, StringComparison.OrdinalIgnoreCase)
-                    });
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(GetAllWorkbooks), exception);
-            }
-
-            return result;
-        }
-
-        public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets)
-        {
-            var result = new List<SheetItem>();
-
-            try
-            {
-                var workbook = _application?.ActiveWorkbook;
-                if (workbook == null || workbook.Name.Equals("PERSONAL.XLSB", StringComparison.OrdinalIgnoreCase))
-                {
-                    return result;
-                }
-
-                var activeSheetName = (_application.ActiveSheet as dynamic)?.Name as string;
-                var index = 1;
-
-                foreach (object sheetObject in workbook.Sheets)
-                {
-                    var item = CreateSheetItem(sheetObject, index, activeSheetName);
-                    if (item != null && (includeHiddenSheets || item.IsVisible))
-                    {
-                        result.Add(item);
-                    }
-
-                    index++;
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(GetAllSheets), exception);
-            }
-
-            return result;
-        }
+        public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets) =>
+            _catalogService.GetAllSheets(includeHiddenSheets);
 
         public void ActivateWorkbook(string workbookName)
         {
@@ -155,10 +61,8 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(ActivateWorkbook), exception);
+                    ExcelInteropTrace.TraceComError(nameof(ActivateWorkbook), exception);
                 }
-
-                QueueRefresh();
             });
         }
 
@@ -177,10 +81,8 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(CloseWorkbook), exception);
+                    ExcelInteropTrace.TraceComError(nameof(CloseWorkbook), exception);
                 }
-
-                QueueRefresh();
             });
         }
 
@@ -196,25 +98,25 @@ namespace XlPilot.Services
                 try
                 {
                     var workbook = _application?.ActiveWorkbook;
-                    if (workbook != null)
+                    if (workbook == null)
                     {
-                        foreach (object sheetObject in workbook.Sheets)
+                        return;
+                    }
+
+                    foreach (object sheetObject in workbook.Sheets)
+                    {
+                        var name = (sheetObject as dynamic)?.Name as string;
+                        if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
                         {
-                            var name = (sheetObject as dynamic)?.Name as string;
-                            if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                            {
-                                ((dynamic)sheetObject).Activate();
-                                break;
-                            }
+                            ((dynamic)sheetObject).Activate();
+                            break;
                         }
                     }
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(ActivateSheet), exception);
+                    ExcelInteropTrace.TraceComError(nameof(ActivateSheet), exception);
                 }
-
-                QueueRefresh();
             });
         }
 
@@ -255,10 +157,10 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(MoveSheet), exception);
+                    ExcelInteropTrace.TraceComError(nameof(MoveSheet), exception);
                 }
 
-                QueueRefresh();
+                InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
             });
         }
 
@@ -281,10 +183,10 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(RenameSheet), exception);
+                    ExcelInteropTrace.TraceComError(nameof(RenameSheet), exception);
                 }
 
-                QueueRefresh();
+                InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
             });
         }
 
@@ -307,10 +209,10 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(DeleteSheet), exception);
+                    ExcelInteropTrace.TraceComError(nameof(DeleteSheet), exception);
                 }
 
-                QueueRefresh();
+                InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
             });
         }
 
@@ -333,17 +235,43 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(DuplicateSheet), exception);
+                    ExcelInteropTrace.TraceComError(nameof(DuplicateSheet), exception);
                 }
 
-                QueueRefresh();
+                InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
             });
         }
 
-        public void SearchCells(
+        public int SearchCells(
             SearchMatchOptions options,
-            Action<IReadOnlyList<SearchResultItem>> onCompleted)
+            Action<SearchExecutionUpdate> onUpdate)
         {
+            if (_disposed)
+            {
+                PublishSearchUpdateWhenDisposed(onUpdate);
+                return 0;
+            }
+
+            return _searchService.SearchCells(options, onUpdate);
+        }
+
+        public void CancelSearch(int requestId)
+        {
+            if (_disposed || requestId <= 0)
+            {
+                return;
+            }
+
+            _searchService.CancelSearch(requestId);
+        }
+
+        public void ActivateSearchResult(SearchResultItem result)
+        {
+            if (result == null)
+            {
+                return;
+            }
+
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
                 if (_disposed)
@@ -351,50 +279,7 @@ namespace XlPilot.Services
                     return;
                 }
 
-                var results = FindMatches(options);
-                try
-                {
-                    onCompleted?.Invoke(results);
-                }
-                catch (Exception exception)
-                {
-                    TraceComError(nameof(SearchCells), exception);
-                }
-            });
-        }
-
-        public void ActivateSearchResult(SearchResultItem result)
-        {
-            if (result == null ||
-                string.IsNullOrWhiteSpace(result.WorkbookName) ||
-                string.IsNullOrWhiteSpace(result.SheetName) ||
-                string.IsNullOrWhiteSpace(result.CellAddress))
-            {
-                return;
-            }
-
-            ExcelAsyncUtil.QueueAsMacro(() =>
-            {
-                try
-                {
-                    var workbook = FindWorkbook(result.WorkbookName);
-                    var worksheet = FindWorksheet(workbook, result.SheetName);
-                    var cell = worksheet?.Range[result.CellAddress];
-                    if (cell == null)
-                    {
-                        return;
-                    }
-
-                    workbook?.Activate();
-                    worksheet.Activate();
-                    cell.Select();
-                }
-                catch (Exception exception)
-                {
-                    TraceComError(nameof(ActivateSearchResult), exception);
-                }
-
-                QueueRefresh();
+                _searchService.ActivateSearchResult(result);
             });
         }
 
@@ -403,80 +288,34 @@ namespace XlPilot.Services
             SearchMatchOptions options,
             string replacementText)
         {
-            if (result == null ||
-                string.IsNullOrWhiteSpace(result.WorkbookName) ||
-                string.IsNullOrWhiteSpace(result.SheetName) ||
-                string.IsNullOrWhiteSpace(result.CellAddress))
+            if (result == null)
             {
                 return;
             }
 
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
-                try
-                {
-                    var workbook = FindWorkbook(result.WorkbookName);
-                    var worksheet = FindWorksheet(workbook, result.SheetName);
-                    var cell = worksheet?.Range[result.CellAddress];
-                    ReplaceCellText(cell, options, replacementText);
-                }
-                catch (Exception exception)
-                {
-                    TraceComError(nameof(ReplaceMatch), exception);
-                }
-
-                QueueRefresh();
-            });
-        }
-
-        public void ReplaceAllMatches(SearchMatchOptions options, string replacementText)
-        {
-            ExcelAsyncUtil.QueueAsMacro(() =>
-            {
-                try
-                {
-                    foreach (var worksheet in EnumerateSearchWorksheets(options))
-                    {
-                        ReplaceWorksheetMatches(worksheet, options, replacementText);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    TraceComError(nameof(ReplaceAllMatches), exception);
-                }
-
-                QueueRefresh();
-            });
-        }
-
-        public void QueueRefresh()
-        {
-            lock (_refreshSync)
-            {
-                if (_refreshQueued || _disposed)
+                if (_disposed)
                 {
                     return;
                 }
 
-                _refreshQueued = true;
+                _searchService.ReplaceMatch(result, options, replacementText);
+            });
+        }
+
+        public void ReplaceAllMatches(
+            SearchMatchOptions options,
+            string replacementText,
+            Action<ReplaceAllExecutionUpdate> onUpdate)
+        {
+            if (_disposed)
+            {
+                PublishReplaceAllUpdateWhenDisposed(onUpdate);
+                return;
             }
 
-            ExcelAsyncUtil.QueueAsMacro(() =>
-            {
-                lock (_refreshSync)
-                {
-                    _refreshQueued = false;
-
-                    if (_disposed)
-                    {
-                        return;
-                    }
-                }
-
-                RaiseEventSafely(WorkbookCatalogChanged, nameof(WorkbookCatalogChanged));
-                RaiseEventSafely(SheetCatalogChanged, nameof(SheetCatalogChanged));
-                RaiseEventSafely(ActiveWindowChanged, nameof(ActiveWindowChanged));
-            });
+            _searchService.ReplaceAllMatches(options, replacementText, onUpdate);
         }
 
         public void Dispose()
@@ -522,11 +361,56 @@ namespace XlPilot.Services
             }
         }
 
+        private static void PublishSearchUpdateWhenDisposed(Action<SearchExecutionUpdate> onUpdate)
+        {
+            if (onUpdate == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onUpdate(
+                    new SearchExecutionUpdate(
+                        0,
+                        SearchExecutionPhase.Failed,
+                        Array.Empty<SearchResultItem>(),
+                        0,
+                        "Search service is no longer available."));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishSearchUpdateWhenDisposed), exception);
+            }
+        }
+
+        private static void PublishReplaceAllUpdateWhenDisposed(Action<ReplaceAllExecutionUpdate> onUpdate)
+        {
+            if (onUpdate == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onUpdate(
+                    new ReplaceAllExecutionUpdate(
+                        ReplaceAllExecutionPhase.Failed,
+                        0,
+                        "Replace All service is no longer available."));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishReplaceAllUpdateWhenDisposed), exception);
+            }
+        }
+
         private Excel.Workbook FindWorkbook(string workbookName)
         {
             return _application.Workbooks
                 .Cast<Excel.Workbook>()
-                .FirstOrDefault(workbook => workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(workbook =>
+                    workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase));
         }
 
         private object FindSheetByName(string sheetName)
@@ -549,85 +433,74 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(nameof(FindSheetByName), exception);
+                    ExcelInteropTrace.TraceComError(nameof(FindSheetByName), exception);
                 }
             }
 
             return null;
         }
 
-        private Excel.Worksheet FindWorksheet(Excel.Workbook workbook, string sheetName)
+        private void InvalidateCatalog(CatalogInvalidation invalidation)
         {
-            if (workbook == null || string.IsNullOrWhiteSpace(sheetName))
+            lock (_invalidationSync)
             {
-                return null;
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _pendingInvalidation |= invalidation;
+                if (_invalidationQueued)
+                {
+                    return;
+                }
+
+                _invalidationQueued = true;
             }
 
-            foreach (object sheetObject in workbook.Sheets)
-            {
-                try
-                {
-                    if (sheetObject is Excel.Worksheet worksheet &&
-                        sheetName.Equals(worksheet.Name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return worksheet;
-                    }
-                }
-                catch (Exception exception)
-                {
-                    TraceComError(nameof(FindWorksheet), exception);
-                }
-            }
-
-            return null;
+            ExcelAsyncUtil.QueueAsMacro(ProcessPendingInvalidation);
         }
 
-        private static SheetItem CreateSheetItem(object sheetObject, int index, string activeSheetName)
+        private void ProcessPendingInvalidation()
         {
-            if (sheetObject == null)
+            CatalogInvalidation invalidation;
+            lock (_invalidationSync)
             {
-                return null;
-            }
-
-            try
-            {
-                var name = (sheetObject as dynamic)?.Name as string;
-                if (string.IsNullOrWhiteSpace(name))
+                _invalidationQueued = false;
+                if (_disposed)
                 {
-                    return null;
+                    return;
                 }
 
-                var isVisible = true;
-                try
-                {
-                    isVisible = Convert.ToInt32(((dynamic)sheetObject).Visible) ==
-                                (int)Excel.XlSheetVisibility.xlSheetVisible;
-                }
-                catch (Exception)
-                {
-                    isVisible = true;
-                }
-
-                return new SheetItem
-                {
-                    Name = name,
-                    EditName = name,
-                    Index = index,
-                    IsVisible = isVisible,
-                    IsActive = name.Equals(activeSheetName, StringComparison.OrdinalIgnoreCase)
-                };
+                invalidation = _pendingInvalidation;
+                _pendingInvalidation = CatalogInvalidation.None;
             }
-            catch (Exception exception)
+
+            if (invalidation == CatalogInvalidation.None)
             {
-                TraceComError(nameof(CreateSheetItem), exception);
-                return null;
+                return;
             }
-        }
 
-        [Conditional("DEBUG")]
-        private static void TraceComError(string operation, Exception exception)
-        {
-            Debug.WriteLine($"[XL Pilot] {operation} failed: {exception}");
+            _invalidationBurstCount++;
+            ExcelInteropTrace.TraceDebug(
+                $"Catalog invalidation burst #{_invalidationBurstCount}: {invalidation}");
+
+            var refreshResult = _catalogService.Refresh(invalidation);
+
+            if (refreshResult.WorkbookCatalogChanged)
+            {
+                RaiseEventSafely(WorkbookCatalogChanged, nameof(WorkbookCatalogChanged));
+            }
+
+            if (refreshResult.SheetCatalogChanged)
+            {
+                RaiseEventSafely(SheetCatalogChanged, nameof(SheetCatalogChanged));
+            }
+
+            if (refreshResult.ActiveWindowChanged)
+            {
+                RaiseEventSafely(ActiveWindowChanged, nameof(ActiveWindowChanged));
+            }
         }
 
         private void RaiseEventSafely(EventHandler eventHandler, string eventName)
@@ -645,417 +518,36 @@ namespace XlPilot.Services
                 }
                 catch (Exception exception)
                 {
-                    TraceComError(eventName, exception);
+                    ExcelInteropTrace.TraceComError(eventName, exception);
                 }
             }
         }
 
-        private IReadOnlyList<SearchResultItem> FindMatches(SearchMatchOptions options)
-        {
-            var results = new List<SearchResultItem>();
-            if (options == null || string.IsNullOrWhiteSpace(options.Query))
-            {
-                return results;
-            }
+        private void OnWorkbookOpen(Excel.Workbook workbook) =>
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
-            try
-            {
-                foreach (var worksheet in EnumerateSearchWorksheets(options))
-                {
-                    AppendWorksheetMatches(worksheet, options, results);
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(FindMatches), exception);
-            }
+        private void OnNewWorkbook(Excel.Workbook workbook) =>
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
-            return results;
-        }
+        private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel) =>
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
-        private IEnumerable<Excel.Worksheet> EnumerateSearchWorksheets(SearchMatchOptions options)
-        {
-            var workbook = _application?.ActiveWorkbook;
-            if (workbook == null ||
-                workbook.Name.Equals("PERSONAL.XLSB", StringComparison.OrdinalIgnoreCase))
-            {
-                yield break;
-            }
+        private void OnWorkbookActivate(Excel.Workbook workbook) =>
+            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
 
-            if (options?.Scope == SearchScope.Sheet)
-            {
-                if (_application?.ActiveSheet is Excel.Worksheet activeWorksheet)
-                {
-                    yield return activeWorksheet;
-                }
+        private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success) =>
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
-                yield break;
-            }
+        private void OnSheetActivate(object sheet) =>
+            InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
-            foreach (object sheetObject in workbook.Sheets)
-            {
-                if (sheetObject is Excel.Worksheet worksheet)
-                {
-                    yield return worksheet;
-                }
-            }
-        }
+        private void OnSheetDeactivate(object sheet) =>
+            InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
-        private void AppendWorksheetMatches(
-            Excel.Worksheet worksheet,
-            SearchMatchOptions options,
-            IList<SearchResultItem> results)
-        {
-            if (worksheet == null)
-            {
-                return;
-            }
+        private void OnWorkbookNewSheet(Excel.Workbook workbook, object sheet) =>
+            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
 
-            try
-            {
-                var usedRange = worksheet.UsedRange;
-                foreach (Excel.Range cell in usedRange.Cells)
-                {
-                    var cellText = GetCellSearchText(cell);
-                    var spans = FindMatchSpans(cellText, options);
-                    if (spans.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    var result = new SearchResultItem
-                    {
-                        WorkbookName = worksheet.Parent?.Name,
-                        SheetName = worksheet.Name,
-                        CellAddress = cell.Address[RowAbsolute: false, ColumnAbsolute: false],
-                        RowNumber = cell.Row
-                    };
-
-                    foreach (var segment in BuildSearchSegments(cellText, spans))
-                    {
-                        result.ValueSegments.Add(segment);
-                    }
-
-                    results.Add(result);
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(AppendWorksheetMatches), exception);
-            }
-        }
-
-        private void ReplaceWorksheetMatches(
-            Excel.Worksheet worksheet,
-            SearchMatchOptions options,
-            string replacementText)
-        {
-            if (worksheet == null)
-            {
-                return;
-            }
-
-            try
-            {
-                var usedRange = worksheet.UsedRange;
-                foreach (Excel.Range cell in usedRange.Cells)
-                {
-                    ReplaceCellText(cell, options, replacementText);
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(ReplaceWorksheetMatches), exception);
-            }
-        }
-
-        private void ReplaceCellText(
-            Excel.Range cell,
-            SearchMatchOptions options,
-            string replacementText)
-        {
-            if (cell == null || options == null || string.IsNullOrWhiteSpace(options.Query))
-            {
-                return;
-            }
-
-            try
-            {
-                var sourceText = GetCellSearchText(cell);
-                var spans = FindMatchSpans(sourceText, options);
-                if (spans.Count == 0)
-                {
-                    return;
-                }
-
-                var updatedText = ReplaceBySpans(sourceText, spans, replacementText ?? string.Empty);
-                if (!string.Equals(sourceText, updatedText, StringComparison.Ordinal))
-                {
-                    cell.Value2 = updatedText;
-                }
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(ReplaceCellText), exception);
-            }
-        }
-
-        private static string GetCellSearchText(Excel.Range cell)
-        {
-            try
-            {
-                return Convert.ToString(cell?.Text, CultureInfo.CurrentCulture) ?? string.Empty;
-            }
-            catch (Exception exception)
-            {
-                TraceComError(nameof(GetCellSearchText), exception);
-                return string.Empty;
-            }
-        }
-
-        private static string NormalizeResultValueText(string text)
-        {
-            return (text ?? string.Empty)
-                .Replace("\r\n", " ")
-                .Replace('\r', ' ')
-                .Replace('\n', ' ');
-        }
-
-        private static IReadOnlyList<SearchTextSpan> FindMatchSpans(
-            string sourceText,
-            SearchMatchOptions options)
-        {
-            var spans = new List<SearchTextSpan>();
-            if (string.IsNullOrEmpty(sourceText) || options == null || string.IsNullOrWhiteSpace(options.Query))
-            {
-                return spans;
-            }
-
-            var normalizedSource = NormalizeSearchText(
-                sourceText,
-                options.IsMatchCase,
-                options.IsAccentInsensitive,
-                out var sourceIndexMap);
-            var normalizedQuery = NormalizeSearchText(
-                options.Query,
-                options.IsMatchCase,
-                options.IsAccentInsensitive,
-                out _);
-
-            if (string.IsNullOrEmpty(normalizedSource) || string.IsNullOrEmpty(normalizedQuery))
-            {
-                return spans;
-            }
-
-            var searchIndex = 0;
-            while (searchIndex < normalizedSource.Length)
-            {
-                var matchIndex = normalizedSource.IndexOf(normalizedQuery, searchIndex, StringComparison.Ordinal);
-                if (matchIndex < 0)
-                {
-                    break;
-                }
-
-                var sourceStart = sourceIndexMap[matchIndex];
-                var sourceEndExclusive = sourceIndexMap[matchIndex + normalizedQuery.Length - 1] + 1;
-                spans.Add(new SearchTextSpan(sourceStart, sourceEndExclusive - sourceStart));
-                searchIndex = matchIndex + Math.Max(1, normalizedQuery.Length);
-            }
-
-            return spans;
-        }
-
-        private static IReadOnlyList<SearchResultSegment> BuildSearchSegments(
-            string sourceText,
-            IReadOnlyList<SearchTextSpan> spans)
-        {
-            var segments = new Collection<SearchResultSegment>();
-            if (string.IsNullOrEmpty(sourceText) || spans == null || spans.Count == 0)
-            {
-                segments.Add(new SearchResultSegment
-                {
-                    Text = NormalizeResultValueText(sourceText),
-                    IsMatch = false
-                });
-                return segments;
-            }
-
-            var cursor = 0;
-            foreach (var span in spans.OrderBy(item => item.StartIndex))
-            {
-                if (span.StartIndex > cursor)
-                {
-                    segments.Add(new SearchResultSegment
-                    {
-                        Text = NormalizeResultValueText(
-                            sourceText.Substring(cursor, span.StartIndex - cursor)),
-                        IsMatch = false
-                    });
-                }
-
-                if (span.Length > 0 && span.StartIndex + span.Length <= sourceText.Length)
-                {
-                    segments.Add(new SearchResultSegment
-                    {
-                        Text = NormalizeResultValueText(
-                            sourceText.Substring(span.StartIndex, span.Length)),
-                        IsMatch = true
-                    });
-                }
-
-                cursor = Math.Max(cursor, span.StartIndex + span.Length);
-            }
-
-            if (cursor < sourceText.Length)
-            {
-                segments.Add(new SearchResultSegment
-                {
-                    Text = NormalizeResultValueText(sourceText.Substring(cursor)),
-                    IsMatch = false
-                });
-            }
-
-            return segments;
-        }
-
-        private static string ReplaceBySpans(
-            string sourceText,
-            IReadOnlyList<SearchTextSpan> spans,
-            string replacementText)
-        {
-            if (string.IsNullOrEmpty(sourceText) || spans == null || spans.Count == 0)
-            {
-                return sourceText ?? string.Empty;
-            }
-
-            var output = new StringBuilder();
-            var cursor = 0;
-            foreach (var span in spans.OrderBy(item => item.StartIndex))
-            {
-                if (span.StartIndex > cursor)
-                {
-                    output.Append(sourceText, cursor, span.StartIndex - cursor);
-                }
-
-                output.Append(replacementText ?? string.Empty);
-                cursor = Math.Max(cursor, span.StartIndex + span.Length);
-            }
-
-            if (cursor < sourceText.Length)
-            {
-                output.Append(sourceText, cursor, sourceText.Length - cursor);
-            }
-
-            return output.ToString();
-        }
-
-        private static string NormalizeSearchText(
-            string text,
-            bool isMatchCase,
-            bool isAccentInsensitive,
-            out int[] sourceIndexMap)
-        {
-            if (string.IsNullOrEmpty(text))
-            {
-                sourceIndexMap = Array.Empty<int>();
-                return string.Empty;
-            }
-
-            var normalizedBuilder = new StringBuilder();
-            var indexMap = new List<int>();
-
-            for (var sourceIndex = 0; sourceIndex < text.Length; sourceIndex++)
-            {
-                var characterText = NormalizeCharacter(
-                    text[sourceIndex],
-                    isMatchCase,
-                    isAccentInsensitive);
-
-                for (var index = 0; index < characterText.Length; index++)
-                {
-                    normalizedBuilder.Append(characterText[index]);
-                    indexMap.Add(sourceIndex);
-                }
-            }
-
-            sourceIndexMap = indexMap.ToArray();
-            return normalizedBuilder.ToString();
-        }
-
-        private static string NormalizeCharacter(
-            char character,
-            bool isMatchCase,
-            bool isAccentInsensitive)
-        {
-            if (isAccentInsensitive && character == '\u0111')
-            {
-                return isMatchCase ? "d" : "D";
-            }
-
-            if (isAccentInsensitive && character == '\u0110')
-            {
-                return "D";
-            }
-
-            var text = character.ToString();
-            if (isAccentInsensitive)
-            {
-                if (character == 'đ')
-                {
-                    text = "d";
-                }
-                else if (character == 'Đ')
-                {
-                    text = "D";
-                }
-                else
-                {
-                    var decomposed = text.Normalize(NormalizationForm.FormD);
-                    var strippedBuilder = new StringBuilder();
-                    foreach (var decomposedChar in decomposed)
-                    {
-                        if (CharUnicodeInfo.GetUnicodeCategory(decomposedChar) != UnicodeCategory.NonSpacingMark)
-                        {
-                            strippedBuilder.Append(decomposedChar);
-                        }
-                    }
-
-                    text = strippedBuilder.ToString().Normalize(NormalizationForm.FormC);
-                }
-            }
-
-            return isMatchCase ? text : text.ToUpperInvariant();
-        }
-
-        private readonly struct SearchTextSpan
-        {
-            public SearchTextSpan(int startIndex, int length)
-            {
-                StartIndex = startIndex;
-                Length = length;
-            }
-
-            public int StartIndex { get; }
-
-            public int Length { get; }
-        }
-
-        private void OnWorkbookOpen(Excel.Workbook workbook) => QueueRefresh();
-
-        private void OnNewWorkbook(Excel.Workbook workbook) => QueueRefresh();
-
-        private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel) => QueueRefresh();
-
-        private void OnWorkbookActivate(Excel.Workbook workbook) => QueueRefresh();
-
-        private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success) => QueueRefresh();
-
-        private void OnSheetActivate(object sheet) => QueueRefresh();
-
-        private void OnSheetDeactivate(object sheet) => QueueRefresh();
-
-        private void OnWorkbookNewSheet(Excel.Workbook workbook, object sheet) => QueueRefresh();
-
-        private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) => QueueRefresh();
+        private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
+            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
     }
 }

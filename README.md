@@ -99,7 +99,6 @@ Khuyến nghị dùng Cách 1 nếu muốn Excel ghi nhớ add-in lâu dài.
 - Double-click tên sheet để đổi tên trực tiếp
 - Chuột phải vào sheet để `Rename`, `Delete`, `Duplicate`
 - Dùng checkbox `Show hidden sheets` để hiện/ẩn sheet đang bị ẩn
-- Bấm icon reload ở vùng Workbooks để refresh lại trạng thái workbook/sheet
 
 ### Search
 - Nhập nội dung vào ô `Search`

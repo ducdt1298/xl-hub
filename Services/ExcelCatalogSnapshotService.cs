@@ -1,0 +1,499 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Excel = Microsoft.Office.Interop.Excel;
+using XlPilot.Models;
+
+namespace XlPilot.Services
+{
+    [Flags]
+    internal enum CatalogInvalidation
+    {
+        None = 0,
+        WorkbookCatalog = 1,
+        SheetCatalog = 2,
+        ActiveContext = 4
+    }
+
+    internal sealed class CatalogRefreshResult
+    {
+        public CatalogInvalidation AppliedInvalidation { get; set; }
+
+        public bool WorkbookCatalogChanged { get; set; }
+
+        public bool SheetCatalogChanged { get; set; }
+
+        public bool ActiveWindowChanged { get; set; }
+    }
+
+    internal sealed class ExcelCatalogSnapshotService
+    {
+        private const string PersonalWorkbookName = "PERSONAL.XLSB";
+
+        private readonly Excel.Application _application;
+        private ExcelCatalogSnapshot _snapshot = ExcelCatalogSnapshot.Empty;
+        private int _refreshCount;
+
+        public ExcelCatalogSnapshotService(Excel.Application application)
+        {
+            _application = application ?? throw new ArgumentNullException(nameof(application));
+            Refresh(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
+        }
+
+        public int? GetActiveWindowHandle() => _snapshot.ActiveWindowHandle;
+
+        public string GetActiveWorkbookName() => _snapshot.ActiveWorkbookName;
+
+        public string GetActiveSheetName() => _snapshot.ActiveSheetName;
+
+        public IReadOnlyList<WorkbookItem> GetAllWorkbooks()
+        {
+            return _snapshot.Workbooks
+                .Select(item => new WorkbookItem
+                {
+                    Name = item.Name,
+                    FullPath = item.FullPath,
+                    IsActive = item.IsActive
+                })
+                .ToList();
+        }
+
+        public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets)
+        {
+            return _snapshot.Sheets
+                .Where(item => includeHiddenSheets || item.IsVisible)
+                .Select(item => new SheetItem
+                {
+                    Name = item.Name,
+                    EditName = item.Name,
+                    Index = item.Index,
+                    IsVisible = item.IsVisible,
+                    IsActive = item.IsActive
+                })
+                .ToList();
+        }
+
+        public CatalogRefreshResult Refresh(CatalogInvalidation invalidation)
+        {
+            if (invalidation == CatalogInvalidation.None)
+            {
+                return new CatalogRefreshResult
+                {
+                    AppliedInvalidation = CatalogInvalidation.None
+                };
+            }
+
+            var previous = _snapshot;
+            var activeContext = ReadActiveContext();
+
+            var shouldRebuildWorkbooks =
+                (invalidation & CatalogInvalidation.WorkbookCatalog) != 0 ||
+                previous.IsEmpty;
+
+            var activeWorkbookChanged = !StringEquals(previous.ActiveWorkbookKey, activeContext.ActiveWorkbookKey);
+            var shouldRebuildSheets =
+                (invalidation & CatalogInvalidation.SheetCatalog) != 0 ||
+                previous.IsEmpty ||
+                activeWorkbookChanged;
+
+            var workbooks = shouldRebuildWorkbooks
+                ? ReadWorkbooks(activeContext.ActiveWorkbookKey)
+                : UpdateWorkbookActivity(previous.Workbooks, activeContext.ActiveWorkbookKey);
+
+            var sheets = shouldRebuildSheets
+                ? ReadSheets(activeContext.ActiveWorkbookName, activeContext.ActiveSheetName)
+                : UpdateSheetActivity(previous.Sheets, activeContext.ActiveSheetName);
+
+            var next = new ExcelCatalogSnapshot(activeContext, workbooks, sheets);
+            _snapshot = next;
+
+            _refreshCount++;
+            ExcelInteropTrace.TraceDebug(
+                $"Snapshot refresh #{_refreshCount}: invalidation={invalidation}, " +
+                $"rebuildWorkbooks={shouldRebuildWorkbooks}, rebuildSheets={shouldRebuildSheets}, " +
+                $"activeWorkbook='{activeContext.ActiveWorkbookName ?? "<none>"}', " +
+                $"activeSheet='{activeContext.ActiveSheetName ?? "<none>"}'.");
+
+            return new CatalogRefreshResult
+            {
+                AppliedInvalidation = invalidation,
+                WorkbookCatalogChanged = !WorkbookListsEqual(previous.Workbooks, next.Workbooks),
+                SheetCatalogChanged =
+                    !StringEquals(previous.ActiveWorkbookKey, next.ActiveWorkbookKey) ||
+                    !SheetListsEqual(previous.Sheets, next.Sheets),
+                ActiveWindowChanged = previous.ActiveWindowHandle != next.ActiveWindowHandle
+            };
+        }
+
+        private ActiveContextSnapshot ReadActiveContext()
+        {
+            try
+            {
+                var activeWindowHandle = _application?.ActiveWindow?.Hwnd;
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new ActiveContextSnapshot(activeWindowHandle, null, null, null);
+                }
+
+                var activeWorkbookName = workbook.Name;
+                var fullPath = string.IsNullOrWhiteSpace(workbook.Path)
+                    ? workbook.Name
+                    : workbook.FullName;
+
+                string activeSheetName = null;
+                try
+                {
+                    activeSheetName = (_application.ActiveSheet as dynamic)?.Name as string;
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ReadActiveContext), exception);
+                }
+
+                return new ActiveContextSnapshot(
+                    activeWindowHandle,
+                    activeWorkbookName,
+                    BuildWorkbookKey(activeWorkbookName, fullPath),
+                    activeSheetName);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadActiveContext), exception);
+                return new ActiveContextSnapshot(null, null, null, null);
+            }
+        }
+
+        private IReadOnlyList<WorkbookSnapshot> ReadWorkbooks(string activeWorkbookKey)
+        {
+            var result = new List<WorkbookSnapshot>();
+
+            try
+            {
+                foreach (Excel.Workbook workbook in _application.Workbooks)
+                {
+                    if (workbook == null ||
+                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var fullPath = string.IsNullOrWhiteSpace(workbook.Path)
+                        ? workbook.Name
+                        : workbook.FullName;
+                    var key = BuildWorkbookKey(workbook.Name, fullPath);
+
+                    result.Add(new WorkbookSnapshot(
+                        workbook.Name,
+                        fullPath,
+                        key,
+                        StringEquals(key, activeWorkbookKey)));
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadWorkbooks), exception);
+            }
+
+            return result;
+        }
+
+        private IReadOnlyList<SheetSnapshot> ReadSheets(string activeWorkbookName, string activeSheetName)
+        {
+            var result = new List<SheetSnapshot>();
+
+            try
+            {
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    string.IsNullOrWhiteSpace(activeWorkbookName) ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return result;
+                }
+
+                var index = 1;
+                foreach (object sheetObject in workbook.Sheets)
+                {
+                    var item = CreateSheetSnapshot(sheetObject, index, activeSheetName);
+                    if (item != null)
+                    {
+                        result.Add(item);
+                    }
+
+                    index++;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadSheets), exception);
+            }
+
+            return result;
+        }
+
+        private static IReadOnlyList<WorkbookSnapshot> UpdateWorkbookActivity(
+            IReadOnlyList<WorkbookSnapshot> source,
+            string activeWorkbookKey)
+        {
+            if (source == null || source.Count == 0)
+            {
+                return Array.Empty<WorkbookSnapshot>();
+            }
+
+            return source
+                .Select(item => item.WithIsActive(StringEquals(item.Key, activeWorkbookKey)))
+                .ToList();
+        }
+
+        private static IReadOnlyList<SheetSnapshot> UpdateSheetActivity(
+            IReadOnlyList<SheetSnapshot> source,
+            string activeSheetName)
+        {
+            if (source == null || source.Count == 0)
+            {
+                return Array.Empty<SheetSnapshot>();
+            }
+
+            return source
+                .Select(item => item.WithIsActive(
+                    string.Equals(item.Name, activeSheetName, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+
+        private static SheetSnapshot CreateSheetSnapshot(object sheetObject, int index, string activeSheetName)
+        {
+            if (sheetObject == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var name = (sheetObject as dynamic)?.Name as string;
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return null;
+                }
+
+                var isVisible = true;
+                try
+                {
+                    isVisible = Convert.ToInt32(((dynamic)sheetObject).Visible) ==
+                                (int)Excel.XlSheetVisibility.xlSheetVisible;
+                }
+                catch (Exception)
+                {
+                    isVisible = true;
+                }
+
+                return new SheetSnapshot(
+                    name,
+                    index,
+                    isVisible,
+                    string.Equals(name, activeSheetName, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CreateSheetSnapshot), exception);
+                return null;
+            }
+        }
+
+        private static bool WorkbookListsEqual(
+            IReadOnlyList<WorkbookSnapshot> left,
+            IReadOnlyList<WorkbookSnapshot> right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left == null || right == null || left.Count != right.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < left.Count; index++)
+            {
+                if (!left[index].EqualsSnapshot(right[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SheetListsEqual(
+            IReadOnlyList<SheetSnapshot> left,
+            IReadOnlyList<SheetSnapshot> right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left == null || right == null || left.Count != right.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < left.Count; index++)
+            {
+                if (!left[index].EqualsSnapshot(right[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static string BuildWorkbookKey(string workbookName, string fullPath)
+        {
+            return string.IsNullOrWhiteSpace(fullPath)
+                ? workbookName
+                : fullPath;
+        }
+
+        private static bool StringEquals(string left, string right)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    internal sealed class ExcelCatalogSnapshot
+    {
+        public static readonly ExcelCatalogSnapshot Empty = new ExcelCatalogSnapshot(
+            new ActiveContextSnapshot(null, null, null, null),
+            Array.Empty<WorkbookSnapshot>(),
+            Array.Empty<SheetSnapshot>());
+
+        public ExcelCatalogSnapshot(
+            ActiveContextSnapshot activeContext,
+            IReadOnlyList<WorkbookSnapshot> workbooks,
+            IReadOnlyList<SheetSnapshot> sheets)
+        {
+            ActiveContext = activeContext ?? new ActiveContextSnapshot(null, null, null, null);
+            Workbooks = workbooks ?? Array.Empty<WorkbookSnapshot>();
+            Sheets = sheets ?? Array.Empty<SheetSnapshot>();
+        }
+
+        public ActiveContextSnapshot ActiveContext { get; }
+
+        public IReadOnlyList<WorkbookSnapshot> Workbooks { get; }
+
+        public IReadOnlyList<SheetSnapshot> Sheets { get; }
+
+        public int? ActiveWindowHandle => ActiveContext.ActiveWindowHandle;
+
+        public string ActiveWorkbookName => ActiveContext.ActiveWorkbookName;
+
+        public string ActiveWorkbookKey => ActiveContext.ActiveWorkbookKey;
+
+        public string ActiveSheetName => ActiveContext.ActiveSheetName;
+
+        public bool IsEmpty => Workbooks.Count == 0 && Sheets.Count == 0 && !ActiveWindowHandle.HasValue;
+    }
+
+    internal sealed class ActiveContextSnapshot
+    {
+        public ActiveContextSnapshot(
+            int? activeWindowHandle,
+            string activeWorkbookName,
+            string activeWorkbookKey,
+            string activeSheetName)
+        {
+            ActiveWindowHandle = activeWindowHandle;
+            ActiveWorkbookName = activeWorkbookName;
+            ActiveWorkbookKey = activeWorkbookKey;
+            ActiveSheetName = activeSheetName;
+        }
+
+        public int? ActiveWindowHandle { get; }
+
+        public string ActiveWorkbookName { get; }
+
+        public string ActiveWorkbookKey { get; }
+
+        public string ActiveSheetName { get; }
+    }
+
+    internal sealed class WorkbookSnapshot
+    {
+        public WorkbookSnapshot(string name, string fullPath, string key, bool isActive)
+        {
+            Name = name;
+            FullPath = fullPath;
+            Key = key;
+            IsActive = isActive;
+        }
+
+        public string Name { get; }
+
+        public string FullPath { get; }
+
+        public string Key { get; }
+
+        public bool IsActive { get; }
+
+        public WorkbookSnapshot WithIsActive(bool isActive)
+        {
+            if (IsActive == isActive)
+            {
+                return this;
+            }
+
+            return new WorkbookSnapshot(Name, FullPath, Key, isActive);
+        }
+
+        public bool EqualsSnapshot(WorkbookSnapshot other)
+        {
+            return other != null &&
+                   string.Equals(Name, other.Name, StringComparison.Ordinal) &&
+                   string.Equals(FullPath, other.FullPath, StringComparison.Ordinal) &&
+                   string.Equals(Key, other.Key, StringComparison.OrdinalIgnoreCase) &&
+                   IsActive == other.IsActive;
+        }
+    }
+
+    internal sealed class SheetSnapshot
+    {
+        public SheetSnapshot(string name, int index, bool isVisible, bool isActive)
+        {
+            Name = name;
+            Index = index;
+            IsVisible = isVisible;
+            IsActive = isActive;
+        }
+
+        public string Name { get; }
+
+        public int Index { get; }
+
+        public bool IsVisible { get; }
+
+        public bool IsActive { get; }
+
+        public SheetSnapshot WithIsActive(bool isActive)
+        {
+            if (IsActive == isActive)
+            {
+                return this;
+            }
+
+            return new SheetSnapshot(Name, Index, IsVisible, isActive);
+        }
+
+        public bool EqualsSnapshot(SheetSnapshot other)
+        {
+            return other != null &&
+                   string.Equals(Name, other.Name, StringComparison.Ordinal) &&
+                   Index == other.Index &&
+                   IsVisible == other.IsVisible &&
+                   IsActive == other.IsActive;
+        }
+    }
+}

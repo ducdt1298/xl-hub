@@ -2,3 +2,6 @@ bin/
 obj/
 .vs/
 *.user
+node_modules/
+slides/**/node_modules/
+dist/
