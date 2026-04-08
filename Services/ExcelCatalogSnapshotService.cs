@@ -53,6 +53,7 @@ namespace XlPilot.Services
                 {
                     Name = item.Name,
                     FullPath = item.FullPath,
+                    Key = item.Key,
                     IsActive = item.IsActive
                 })
                 .ToList();
@@ -66,6 +67,7 @@ namespace XlPilot.Services
                 {
                     Name = item.Name,
                     EditName = item.Name,
+                    WorkbookKey = item.WorkbookKey,
                     Index = item.Index,
                     IsVisible = item.IsVisible,
                     IsActive = item.IsActive
@@ -101,7 +103,7 @@ namespace XlPilot.Services
                 : UpdateWorkbookActivity(previous.Workbooks, activeContext.ActiveWorkbookKey);
 
             var sheets = shouldRebuildSheets
-                ? ReadSheets(activeContext.ActiveWorkbookName, activeContext.ActiveSheetName)
+                ? ReadSheets(activeContext.ActiveWorkbookKey, activeContext.ActiveSheetName)
                 : UpdateSheetActivity(previous.Sheets, activeContext.ActiveSheetName);
 
             var next = new ExcelCatalogSnapshot(activeContext, workbooks, sheets);
@@ -138,9 +140,7 @@ namespace XlPilot.Services
                 }
 
                 var activeWorkbookName = workbook.Name;
-                var fullPath = string.IsNullOrWhiteSpace(workbook.Path)
-                    ? workbook.Name
-                    : workbook.FullName;
+                var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
 
                 string activeSheetName = null;
                 try
@@ -155,7 +155,7 @@ namespace XlPilot.Services
                 return new ActiveContextSnapshot(
                     activeWindowHandle,
                     activeWorkbookName,
-                    BuildWorkbookKey(activeWorkbookName, fullPath),
+                    ExcelWorkbookIdentity.BuildKey(activeWorkbookName, fullPath),
                     activeSheetName);
             }
             catch (Exception exception)
@@ -179,10 +179,8 @@ namespace XlPilot.Services
                         continue;
                     }
 
-                    var fullPath = string.IsNullOrWhiteSpace(workbook.Path)
-                        ? workbook.Name
-                        : workbook.FullName;
-                    var key = BuildWorkbookKey(workbook.Name, fullPath);
+                    var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
+                    var key = ExcelWorkbookIdentity.BuildKey(workbook.Name, fullPath);
 
                     result.Add(new WorkbookSnapshot(
                         workbook.Name,
@@ -199,7 +197,7 @@ namespace XlPilot.Services
             return result;
         }
 
-        private IReadOnlyList<SheetSnapshot> ReadSheets(string activeWorkbookName, string activeSheetName)
+        private IReadOnlyList<SheetSnapshot> ReadSheets(string activeWorkbookKey, string activeSheetName)
         {
             var result = new List<SheetSnapshot>();
 
@@ -207,7 +205,7 @@ namespace XlPilot.Services
             {
                 var workbook = _application?.ActiveWorkbook;
                 if (workbook == null ||
-                    string.IsNullOrWhiteSpace(activeWorkbookName) ||
+                    string.IsNullOrWhiteSpace(activeWorkbookKey) ||
                     workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                 {
                     return result;
@@ -216,7 +214,7 @@ namespace XlPilot.Services
                 var index = 1;
                 foreach (object sheetObject in workbook.Sheets)
                 {
-                    var item = CreateSheetSnapshot(sheetObject, index, activeSheetName);
+                    var item = CreateSheetSnapshot(sheetObject, activeWorkbookKey, index, activeSheetName);
                     if (item != null)
                     {
                         result.Add(item);
@@ -262,7 +260,11 @@ namespace XlPilot.Services
                 .ToList();
         }
 
-        private static SheetSnapshot CreateSheetSnapshot(object sheetObject, int index, string activeSheetName)
+        private static SheetSnapshot CreateSheetSnapshot(
+            object sheetObject,
+            string workbookKey,
+            int index,
+            string activeSheetName)
         {
             if (sheetObject == null)
             {
@@ -289,6 +291,7 @@ namespace XlPilot.Services
                 }
 
                 return new SheetSnapshot(
+                    workbookKey,
                     name,
                     index,
                     isVisible,
@@ -349,13 +352,6 @@ namespace XlPilot.Services
             }
 
             return true;
-        }
-
-        private static string BuildWorkbookKey(string workbookName, string fullPath)
-        {
-            return string.IsNullOrWhiteSpace(fullPath)
-                ? workbookName
-                : fullPath;
         }
 
         private static bool StringEquals(string left, string right)
@@ -461,13 +457,16 @@ namespace XlPilot.Services
 
     internal sealed class SheetSnapshot
     {
-        public SheetSnapshot(string name, int index, bool isVisible, bool isActive)
+        public SheetSnapshot(string workbookKey, string name, int index, bool isVisible, bool isActive)
         {
+            WorkbookKey = workbookKey;
             Name = name;
             Index = index;
             IsVisible = isVisible;
             IsActive = isActive;
         }
+
+        public string WorkbookKey { get; }
 
         public string Name { get; }
 
@@ -484,12 +483,13 @@ namespace XlPilot.Services
                 return this;
             }
 
-            return new SheetSnapshot(Name, Index, IsVisible, isActive);
+            return new SheetSnapshot(WorkbookKey, Name, Index, IsVisible, isActive);
         }
 
         public bool EqualsSnapshot(SheetSnapshot other)
         {
             return other != null &&
+                   string.Equals(WorkbookKey, other.WorkbookKey, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(Name, other.Name, StringComparison.Ordinal) &&
                    Index == other.Index &&
                    IsVisible == other.IsVisible &&

@@ -6,6 +6,7 @@ namespace XlPilot.Models
     {
         private string _name;
         private string _editName;
+        private string _workbookKey;
         private int _index;
         private bool _isActive;
         private bool _isVisible;
@@ -32,6 +33,12 @@ namespace XlPilot.Models
         {
             get => _editName;
             set => SetProperty(ref _editName, value);
+        }
+
+        public string WorkbookKey
+        {
+            get => _workbookKey;
+            set => SetProperty(ref _workbookKey, value);
         }
 
         public int Index

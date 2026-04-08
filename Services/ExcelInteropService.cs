@@ -46,9 +46,9 @@ namespace XlPilot.Services
         public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets) =>
             _catalogService.GetAllSheets(includeHiddenSheets);
 
-        public void ActivateWorkbook(string workbookName)
+        public void ActivateWorkbook(string workbookKey)
         {
-            if (string.IsNullOrWhiteSpace(workbookName))
+            if (string.IsNullOrWhiteSpace(workbookKey))
             {
                 return;
             }
@@ -57,7 +57,7 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    FindWorkbook(workbookName)?.Activate();
+                    FindWorkbookByKey(workbookKey)?.Activate();
                 }
                 catch (Exception exception)
                 {
@@ -66,9 +66,9 @@ namespace XlPilot.Services
             });
         }
 
-        public void CloseWorkbook(string workbookName)
+        public void CloseWorkbook(string workbookKey)
         {
-            if (string.IsNullOrWhiteSpace(workbookName))
+            if (string.IsNullOrWhiteSpace(workbookKey))
             {
                 return;
             }
@@ -77,7 +77,7 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    FindWorkbook(workbookName)?.Close();
+                    FindWorkbookByKey(workbookKey)?.Close();
                 }
                 catch (Exception exception)
                 {
@@ -86,9 +86,10 @@ namespace XlPilot.Services
             });
         }
 
-        public void ActivateSheet(string sheetName)
+        public void ActivateSheet(string workbookKey, string sheetName, int sheetIndex)
         {
-            if (string.IsNullOrWhiteSpace(sheetName))
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                (string.IsNullOrWhiteSpace(sheetName) && sheetIndex <= 0))
             {
                 return;
             }
@@ -97,20 +98,18 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    var workbook = _application?.ActiveWorkbook;
+                    var workbook = FindWorkbookByKey(workbookKey);
                     if (workbook == null)
                     {
                         return;
                     }
 
-                    foreach (object sheetObject in workbook.Sheets)
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var sheet = FindSheet(workbook, sheetName, sheetIndex);
+                    if (sheet != null)
                     {
-                        var name = (sheetObject as dynamic)?.Name as string;
-                        if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                        {
-                            ((dynamic)sheetObject).Activate();
-                            break;
-                        }
+                        ((dynamic)sheet).Activate();
                     }
                 }
                 catch (Exception exception)
@@ -120,9 +119,12 @@ namespace XlPilot.Services
             });
         }
 
-        public void MoveSheet(int fromIndex, int toIndex, bool insertAfterTarget)
+        public void MoveSheet(string workbookKey, int fromIndex, int toIndex, bool insertAfterTarget)
         {
-            if (fromIndex <= 0 || toIndex <= 0 || fromIndex == toIndex)
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                fromIndex <= 0 ||
+                toIndex <= 0 ||
+                fromIndex == toIndex)
             {
                 return;
             }
@@ -131,11 +133,13 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    var workbook = _application?.ActiveWorkbook;
+                    var workbook = FindWorkbookByKey(workbookKey);
                     if (workbook == null)
                     {
                         return;
                     }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
 
                     var sheets = workbook.Sheets;
                     if (fromIndex > sheets.Count || toIndex > sheets.Count)
@@ -164,9 +168,11 @@ namespace XlPilot.Services
             });
         }
 
-        public void RenameSheet(string oldName, string newName)
+        public void RenameSheet(string workbookKey, string oldName, string newName)
         {
-            if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName))
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                string.IsNullOrWhiteSpace(oldName) ||
+                string.IsNullOrWhiteSpace(newName))
             {
                 return;
             }
@@ -175,7 +181,15 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    var sheet = FindSheetByName(oldName);
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var sheet = FindSheet(workbook, oldName);
                     if (sheet != null)
                     {
                         ((dynamic)sheet).Name = newName.Trim();
@@ -190,9 +204,9 @@ namespace XlPilot.Services
             });
         }
 
-        public void DeleteSheet(string sheetName)
+        public void DeleteSheet(string workbookKey, string sheetName)
         {
-            if (string.IsNullOrWhiteSpace(sheetName))
+            if (string.IsNullOrWhiteSpace(workbookKey) || string.IsNullOrWhiteSpace(sheetName))
             {
                 return;
             }
@@ -201,7 +215,15 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    var sheet = FindSheetByName(sheetName);
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var sheet = FindSheet(workbook, sheetName);
                     if (sheet != null)
                     {
                         ((dynamic)sheet).Delete();
@@ -216,9 +238,9 @@ namespace XlPilot.Services
             });
         }
 
-        public void DuplicateSheet(string sheetName)
+        public void DuplicateSheet(string workbookKey, string sheetName)
         {
-            if (string.IsNullOrWhiteSpace(sheetName))
+            if (string.IsNullOrWhiteSpace(workbookKey) || string.IsNullOrWhiteSpace(sheetName))
             {
                 return;
             }
@@ -227,7 +249,15 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    var sheet = FindSheetByName(sheetName);
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var sheet = FindSheet(workbook, sheetName);
                     if (sheet != null)
                     {
                         ((dynamic)sheet).Copy(After: sheet);
@@ -433,39 +463,91 @@ namespace XlPilot.Services
             }
         }
 
-        private Excel.Workbook FindWorkbook(string workbookName)
+        private void ActivateWorkbookIfNeeded(Excel.Workbook workbook, string workbookKey)
         {
-            return _application.Workbooks
-                .Cast<Excel.Workbook>()
-                .FirstOrDefault(workbook =>
-                    workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase));
+            if (workbook == null || string.IsNullOrWhiteSpace(workbookKey))
+            {
+                return;
+            }
+
+            var activeWorkbookKey = ExcelWorkbookIdentity.ResolveKey(_application?.ActiveWorkbook);
+            if (!string.Equals(activeWorkbookKey, workbookKey, StringComparison.OrdinalIgnoreCase))
+            {
+                workbook.Activate();
+            }
         }
 
-        private object FindSheetByName(string sheetName)
+        private Excel.Workbook FindWorkbookByKey(string workbookKey)
         {
-            var workbook = _application?.ActiveWorkbook;
+            if (_application == null || string.IsNullOrWhiteSpace(workbookKey))
+            {
+                return null;
+            }
+
+            foreach (Excel.Workbook workbook in _application.Workbooks)
+            {
+                try
+                {
+                    if (string.Equals(
+                            ExcelWorkbookIdentity.ResolveKey(workbook),
+                            workbookKey,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        return workbook;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(FindWorkbookByKey), exception);
+                }
+            }
+
+            return null;
+        }
+
+        private object FindSheet(Excel.Workbook workbook, string sheetName, int sheetIndex = 0)
+        {
             if (workbook == null)
             {
                 return null;
             }
 
-            foreach (object sheetObject in workbook.Sheets)
+            if (!string.IsNullOrWhiteSpace(sheetName))
             {
-                try
+                foreach (object sheetObject in workbook.Sheets)
                 {
-                    var name = (sheetObject as dynamic)?.Name as string;
-                    if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        return sheetObject;
+                        var name = (sheetObject as dynamic)?.Name as string;
+                        if (sheetName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return sheetObject;
+                        }
                     }
-                }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(FindSheetByName), exception);
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(FindSheet), exception);
+                    }
                 }
             }
 
-            return null;
+            if (sheetIndex <= 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var sheets = workbook.Sheets;
+                return sheetIndex <= sheets.Count
+                    ? sheets[sheetIndex]
+                    : null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(FindSheet), exception);
+                return null;
+            }
         }
 
         private void InvalidateCatalog(CatalogInvalidation invalidation)

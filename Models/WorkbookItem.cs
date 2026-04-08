@@ -6,6 +6,7 @@ namespace XlPilot.Models
     {
         private string _name;
         private string _fullPath;
+        private string _key;
         private bool _isActive;
         private bool _isDragSource;
         private bool _isDropInsertBefore;
@@ -21,6 +22,12 @@ namespace XlPilot.Models
         {
             get => _fullPath;
             set => SetProperty(ref _fullPath, value);
+        }
+
+        public string Key
+        {
+            get => _key;
+            set => SetProperty(ref _key, value);
         }
 
         public bool IsActive

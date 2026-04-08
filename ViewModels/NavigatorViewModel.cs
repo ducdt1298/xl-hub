@@ -42,15 +42,19 @@ namespace XlPilot.ViewModels
             Search = new SearchViewModel(_excelService);
 
             SwitchWorkbookCommand = new RelayCommand(
-                parameter => _excelService.ActivateWorkbook((parameter as WorkbookItem)?.Name),
+                parameter => _excelService.ActivateWorkbook((parameter as WorkbookItem)?.Key),
                 parameter => parameter is WorkbookItem);
 
             CloseWorkbookCommand = new RelayCommand(
-                parameter => _excelService.CloseWorkbook((parameter as WorkbookItem)?.Name),
+                parameter => _excelService.CloseWorkbook((parameter as WorkbookItem)?.Key),
                 parameter => parameter is WorkbookItem && CanCloseWorkbook);
 
             SwitchSheetCommand = new RelayCommand(
-                parameter => _excelService.ActivateSheet((parameter as SheetItem)?.Name),
+                parameter =>
+                {
+                    var sheet = parameter as SheetItem;
+                    _excelService.ActivateSheet(sheet?.WorkbookKey, sheet?.Name, sheet?.Index ?? 0);
+                },
                 parameter => parameter is SheetItem &&
                              _editingSheet == null &&
                              !(parameter as SheetItem).IsEditing);
@@ -239,7 +243,7 @@ namespace XlPilot.ViewModels
         public void MoveSheet(int oldIndex, int newIndex, bool insertAfterTarget)
         {
             ClearSheetDragState();
-            _excelService.MoveSheet(oldIndex, newIndex, insertAfterTarget);
+            _excelService.MoveSheet(ActiveWorkbook?.Key, oldIndex, newIndex, insertAfterTarget);
         }
 
         public void BeginRenameSheet(SheetItem sheet)
@@ -283,7 +287,7 @@ namespace XlPilot.ViewModels
 
             if (!string.Equals(sheet.Name, nextName, StringComparison.Ordinal))
             {
-                _excelService.RenameSheet(sheet.Name, nextName);
+                _excelService.RenameSheet(sheet.WorkbookKey, sheet.Name, nextName);
             }
 
             return true;
@@ -318,7 +322,7 @@ namespace XlPilot.ViewModels
             ClearSheetEditState();
             ClearSheetDragState();
             SetContextTargetSheet(null);
-            _excelService.DeleteSheet(sheet.Name);
+            _excelService.DeleteSheet(sheet.WorkbookKey, sheet.Name);
         }
 
         public void DuplicateSheet(SheetItem sheet)
@@ -331,7 +335,7 @@ namespace XlPilot.ViewModels
             ClearSheetEditState();
             ClearSheetDragState();
             SetContextTargetSheet(null);
-            _excelService.DuplicateSheet(sheet.Name);
+            _excelService.DuplicateSheet(sheet.WorkbookKey, sheet.Name);
         }
 
         public void BeginSheetDrag(SheetItem sheet)
@@ -617,6 +621,7 @@ namespace XlPilot.ViewModels
                 var next = items[index];
                 existing.Name = next.Name;
                 existing.FullPath = next.FullPath;
+                existing.Key = next.Key;
                 existing.IsActive = next.IsActive;
             }
         }
@@ -655,7 +660,8 @@ namespace XlPilot.ViewModels
 
             for (var index = 0; index < items.Count; index++)
             {
-                if (!string.Equals(Sheets[index].Name, items[index].Name, StringComparison.Ordinal))
+                if (!string.Equals(Sheets[index].WorkbookKey, items[index].WorkbookKey, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Sheets[index].Name, items[index].Name, StringComparison.Ordinal))
                 {
                     return false;
                 }
@@ -670,6 +676,7 @@ namespace XlPilot.ViewModels
             {
                 var existing = Sheets[index];
                 var next = items[index];
+                existing.WorkbookKey = next.WorkbookKey;
                 existing.Index = next.Index;
                 existing.IsVisible = next.IsVisible;
                 existing.IsActive = next.IsActive;
@@ -753,9 +760,11 @@ namespace XlPilot.ViewModels
                 return null;
             }
 
-            return string.IsNullOrWhiteSpace(workbook.FullPath)
-                ? workbook.Name
-                : workbook.FullPath;
+            return !string.IsNullOrWhiteSpace(workbook.Key)
+                ? workbook.Key
+                : (string.IsNullOrWhiteSpace(workbook.FullPath)
+                    ? workbook.Name
+                    : workbook.FullPath);
         }
     }
 }
