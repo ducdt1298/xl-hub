@@ -233,14 +233,22 @@ namespace XlPilot.ViewModels
             }
         }
 
-        public void ActivateSelectedResult()
+        public void ActivateSelectedResult(
+            SearchActivationRequest request = null,
+            Action<SearchActivationCompletion> onCompleted = null)
         {
             if (SelectedResult == null || _disposed)
             {
+                onCompleted?.Invoke(
+                    new SearchActivationCompletion(
+                        request?.ActivationId ?? 0,
+                        request?.Source ?? SearchActivationSource.Programmatic,
+                        SearchActivationStatus.Failed,
+                        new InvalidOperationException("Search result is no longer selected.")));
                 return;
             }
 
-            _excelService.ActivateSearchResult(SelectedResult);
+            _excelService.ActivateSearchResult(SelectedResult, request, onCompleted);
         }
 
         public void AdvanceResultSelection()

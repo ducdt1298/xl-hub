@@ -265,22 +265,24 @@ namespace XlPilot.Services
             _searchService.CancelSearch(requestId);
         }
 
-        public void ActivateSearchResult(SearchResultItem result)
+        public void ActivateSearchResult(
+            SearchResultItem result,
+            SearchActivationRequest request = null,
+            Action<SearchActivationCompletion> onCompleted = null)
         {
             if (result == null)
             {
+                PublishSearchActivationCompletionWhenUnavailable(request, onCompleted);
                 return;
             }
 
-            ExcelAsyncUtil.QueueAsMacro(() =>
+            if (_disposed)
             {
-                if (_disposed)
-                {
-                    return;
-                }
+                PublishSearchActivationCompletionWhenUnavailable(request, onCompleted);
+                return;
+            }
 
-                _searchService.ActivateSearchResult(result);
-            });
+            _searchService.ActivateSearchResult(result, request, onCompleted);
         }
 
         public void ReplaceMatch(
@@ -402,6 +404,32 @@ namespace XlPilot.Services
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(PublishReplaceAllUpdateWhenDisposed), exception);
+            }
+        }
+
+        private static void PublishSearchActivationCompletionWhenUnavailable(
+            SearchActivationRequest request,
+            Action<SearchActivationCompletion> onCompleted)
+        {
+            if (onCompleted == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onCompleted(
+                    new SearchActivationCompletion(
+                        request?.ActivationId ?? 0,
+                        request?.Source ?? SearchActivationSource.Programmatic,
+                        SearchActivationStatus.Failed,
+                        new InvalidOperationException("Search activation service is no longer available.")));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(
+                    nameof(PublishSearchActivationCompletionWhenUnavailable),
+                    exception);
             }
         }
 

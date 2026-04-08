@@ -13,6 +13,58 @@ namespace XlPilot.Services
         Failed
     }
 
+    internal enum SearchActivationSource
+    {
+        Mouse,
+        KeyboardNavigation,
+        Programmatic
+    }
+
+    internal enum SearchActivationStatus
+    {
+        Applied,
+        Skipped,
+        Failed
+    }
+
+    internal sealed class SearchActivationRequest
+    {
+        public SearchActivationRequest(int activationId, SearchActivationSource source)
+        {
+            ActivationId = activationId;
+            Source = source;
+        }
+
+        public int ActivationId { get; }
+
+        public SearchActivationSource Source { get; }
+
+        public bool AllowsCoalescing => Source == SearchActivationSource.KeyboardNavigation;
+    }
+
+    internal sealed class SearchActivationCompletion
+    {
+        public SearchActivationCompletion(
+            int activationId,
+            SearchActivationSource source,
+            SearchActivationStatus status,
+            Exception error = null)
+        {
+            ActivationId = activationId;
+            Source = source;
+            Status = status;
+            Error = error;
+        }
+
+        public int ActivationId { get; }
+
+        public SearchActivationSource Source { get; }
+
+        public SearchActivationStatus Status { get; }
+
+        public Exception Error { get; }
+    }
+
     internal sealed class SearchExecutionUpdate
     {
         public SearchExecutionUpdate(

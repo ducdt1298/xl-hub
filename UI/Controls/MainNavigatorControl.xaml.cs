@@ -2,6 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using XlPilot.Services;
 
@@ -12,6 +14,11 @@ namespace XlPilot.UI.Controls
         private int? _windowHandle;
         private bool _isPaneRatioApplied;
         private bool _isApplyingPaneRatio;
+        private bool _hasPendingSharedPaneRatio;
+        private bool _isUserDraggingPaneRatio;
+        private bool _hasPendingInteractionRestore;
+        private bool _pendingInteractionFocusRestore;
+        private int _interactionRestoreVersion;
         private bool _isSelectedTabApplied;
         private bool _isApplyingSelectedTab;
 
@@ -25,6 +32,48 @@ namespace XlPilot.UI.Controls
             _windowHandle = windowHandle;
         }
 
+        internal void MarkSharedPaneRatioDirty()
+        {
+            _hasPendingSharedPaneRatio = true;
+        }
+
+        internal void ApplySharedPaneRatioIfNeeded()
+        {
+            if (AddInContext.PaneStateService == null)
+            {
+                return;
+            }
+
+            if (!_isPaneRatioApplied)
+            {
+                ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+                _isPaneRatioApplied = true;
+                _hasPendingSharedPaneRatio = false;
+                return;
+            }
+
+            if (!_hasPendingSharedPaneRatio || !IsCurrentWindowActive())
+            {
+                return;
+            }
+
+            ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+            _hasPendingSharedPaneRatio = false;
+            RestoreTabInteractionAfterResize();
+        }
+
+        internal void RestoreTabInteractionAfterResize(bool restoreFocus = false)
+        {
+            ScheduleInteractionRestore(restoreFocus);
+        }
+
+        internal void CancelPendingInteractionRestore()
+        {
+            _interactionRestoreVersion++;
+            _hasPendingInteractionRestore = false;
+            _pendingInteractionFocusRestore = false;
+        }
+
         private void MainNavigatorControl_Loaded(object sender, RoutedEventArgs e)
         {
             if (AddInContext.PaneStateService == null)
@@ -35,11 +84,7 @@ namespace XlPilot.UI.Controls
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
             AddInContext.PaneStateService.StateChanged += PaneStateService_StateChanged;
 
-            if (!_isPaneRatioApplied)
-            {
-                ApplyPaneRatio(AddInContext.PaneStateService?.CurrentState.WorkbookPaneRatio ?? 0.4);
-                _isPaneRatioApplied = true;
-            }
+            ApplySharedPaneRatioIfNeeded();
 
             if (!_isSelectedTabApplied)
             {
@@ -58,18 +103,28 @@ namespace XlPilot.UI.Controls
 
         private void PaneSplitter_DragStarted(object sender, DragStartedEventArgs e)
         {
+            _isUserDraggingPaneRatio = true;
         }
 
         private void PaneSplitter_DragCompleted(object sender, DragCompletedEventArgs e)
         {
+            _isUserDraggingPaneRatio = false;
+
+            if (Mouse.Captured != null)
+            {
+                Mouse.Capture(null);
+            }
+
             if (_isApplyingPaneRatio)
             {
+                RestoreTabInteractionAfterResize(restoreFocus: true);
                 return;
             }
 
             Dispatcher.BeginInvoke(
                 new Action(SaveWorkbookPaneRatio),
                 DispatcherPriority.Background);
+            RestoreTabInteractionAfterResize(restoreFocus: true);
         }
 
         private void SaveWorkbookPaneRatio()
@@ -99,7 +154,34 @@ namespace XlPilot.UI.Controls
             if (e.ChangeKind == PaneStateChangeKind.SelectedTabIndex)
             {
                 ApplySelectedTabIndex(AddInContext.PaneStateService.CurrentState.SelectedTabIndex);
+                return;
             }
+
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookPaneRatio)
+            {
+                if (IsCurrentWindowActive())
+                {
+                    _hasPendingSharedPaneRatio = false;
+                    ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+                    RestoreTabInteractionAfterResize();
+                }
+                else
+                {
+                    MarkSharedPaneRatioDirty();
+                }
+            }
+        }
+
+        private void RootTabControl_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            CancelPendingInteractionRestore();
+            ClearStaleInteractionState();
+        }
+
+        private void NavigatorRoot_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            CancelPendingInteractionRestore();
+            ClearStaleInteractionState();
         }
 
         private void RootTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -131,6 +213,82 @@ namespace XlPilot.UI.Controls
             }
         }
 
+        private void ScheduleInteractionRestore(bool restoreFocus)
+        {
+            _hasPendingInteractionRestore = true;
+            _pendingInteractionFocusRestore = _pendingInteractionFocusRestore || restoreFocus;
+            var scheduledVersion = ++_interactionRestoreVersion;
+
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    if (!_hasPendingInteractionRestore ||
+                        scheduledVersion != _interactionRestoreVersion)
+                    {
+                        return;
+                    }
+
+                    var shouldRestoreFocus = _pendingInteractionFocusRestore;
+                    _hasPendingInteractionRestore = false;
+                    _pendingInteractionFocusRestore = false;
+
+                    ClearStaleInteractionState();
+
+                    if (!shouldRestoreFocus ||
+                        RootTabControl == null ||
+                        !IsLoaded ||
+                        !IsVisible ||
+                        Mouse.LeftButton == MouseButtonState.Pressed ||
+                        HasMeaningfulFocusWithinNavigator())
+                    {
+                        return;
+                    }
+
+                    RootTabControl.Focus();
+                    Keyboard.Focus(RootTabControl);
+                }),
+                DispatcherPriority.Background);
+        }
+
+        private void ClearStaleInteractionState()
+        {
+            var hadActivePaneRatioDrag = _isUserDraggingPaneRatio;
+            _isUserDraggingPaneRatio = false;
+
+            if (!hadActivePaneRatioDrag && Mouse.Captured == null)
+            {
+                return;
+            }
+
+            if (Mouse.Captured != null)
+            {
+                Mouse.Capture(null);
+            }
+        }
+
+        private bool HasMeaningfulFocusWithinNavigator()
+        {
+            if (Keyboard.FocusedElement is not DependencyObject focusedElement)
+            {
+                return false;
+            }
+
+            return IsDescendantOf(RootTabControl, focusedElement) &&
+                   FindAncestor<GridSplitter>(focusedElement) == null;
+        }
+
+        private bool IsCurrentWindowActive()
+        {
+            if (!_windowHandle.HasValue)
+            {
+                return false;
+            }
+
+            var activeWindowHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+            return activeWindowHandle.HasValue &&
+                   activeWindowHandle.Value == _windowHandle.Value;
+        }
+
         private void ApplySelectedTabIndex(int selectedTabIndex)
         {
             if (RootTabControl == null || RootTabControl.Items.Count == 0)
@@ -149,6 +307,59 @@ namespace XlPilot.UI.Controls
             {
                 _isApplyingSelectedTab = false;
             }
+        }
+
+        private static T FindAncestor<T>(DependencyObject current)
+            where T : DependencyObject
+        {
+            while (current != null)
+            {
+                if (current is T match)
+                {
+                    return match;
+                }
+
+                current = GetParentObject(current);
+            }
+
+            return null;
+        }
+
+        private static DependencyObject GetParentObject(DependencyObject current)
+        {
+            if (current == null)
+            {
+                return null;
+            }
+
+            if (current is FrameworkContentElement contentElement)
+            {
+                return contentElement.Parent;
+            }
+
+            try
+            {
+                return VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
+            }
+            catch (InvalidOperationException)
+            {
+                return LogicalTreeHelper.GetParent(current);
+            }
+        }
+
+        private static bool IsDescendantOf(DependencyObject ancestor, DependencyObject current)
+        {
+            while (current != null)
+            {
+                if (ReferenceEquals(current, ancestor))
+                {
+                    return true;
+                }
+
+                current = GetParentObject(current);
+            }
+
+            return false;
         }
     }
 }

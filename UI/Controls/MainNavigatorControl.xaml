@@ -13,9 +13,11 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border Background="{StaticResource NavigatorBackgroundBrush}">
+    <Border Background="{StaticResource NavigatorBackgroundBrush}"
+            PreviewMouseLeftButtonDown="NavigatorRoot_PreviewMouseLeftButtonDown">
         <TabControl x:Name="RootTabControl"
                     Style="{StaticResource NavigatorRootTabControlStyle}"
+                    PreviewMouseLeftButtonDown="RootTabControl_PreviewMouseLeftButtonDown"
                     SelectionChanged="RootTabControl_SelectionChanged">
             <TabItem Header="Navigator" Style="{StaticResource NavigatorRootTabItemStyle}">
                 <Grid Margin="6">

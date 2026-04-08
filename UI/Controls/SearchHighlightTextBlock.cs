@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using XlPilot.Models;
 
 namespace XlPilot.UI.Controls
@@ -40,6 +41,7 @@ namespace XlPilot.UI.Controls
         private readonly Grid _rootGrid;
         private readonly TextBlock _displayTextBlock;
         private readonly TextBox _selectionTextBox;
+        private int _focusActivationVersion;
 
         public SearchHighlightTextBlock()
         {
@@ -176,16 +178,29 @@ namespace XlPilot.UI.Controls
 
             if (!IsValueTextSelectable)
             {
+                _focusActivationVersion++;
                 _selectionTextBox.Select(0, 0);
                 return;
             }
 
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                _selectionTextBox.Focus();
-                _selectionTextBox.SelectAll();
-                Keyboard.Focus(_selectionTextBox);
-            }));
+            var scheduledVersion = ++_focusActivationVersion;
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    if (scheduledVersion != _focusActivationVersion ||
+                        !IsValueTextSelectable ||
+                        !IsLoaded ||
+                        !IsVisible ||
+                        (!IsMouseOver && !_selectionTextBox.IsMouseOver && !IsKeyboardFocusWithin))
+                    {
+                        return;
+                    }
+
+                    _selectionTextBox.Focus();
+                    _selectionTextBox.SelectAll();
+                    Keyboard.Focus(_selectionTextBox);
+                }),
+                DispatcherPriority.Background);
         }
 
         private void SearchHighlightTextBlock_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

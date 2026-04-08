@@ -81,6 +81,7 @@ namespace XlPilot
                 _isShowingPaneForActiveWindow = false;
             }
 
+            ApplyPendingSharedLayout(pane);
             AddInContext.PaneStateService.UpdatePaneVisible(true);
             NavigatorRibbon.InvalidateRibbon();
         }
@@ -103,6 +104,40 @@ namespace XlPilot
             {
                 paneWidth = 0;
                 return false;
+            }
+        }
+
+        internal static void ApplySharedWidthForWindow(int windowHandle)
+        {
+            if (!PanesByHwnd.TryGetValue(windowHandle, out var pane))
+            {
+                return;
+            }
+
+            var paneWidth = AddInContext.PaneStateService.CurrentState.PaneWidth;
+            if (paneWidth <= 0)
+            {
+                return;
+            }
+
+            var host = GetPaneHost(pane);
+            try
+            {
+                if (pane.Width == paneWidth)
+                {
+                    host?.ClearPendingSharedWidthSync();
+                    host?.NotifyResizeInteractionCompleted();
+                    return;
+                }
+
+                host?.BeginSharedWidthApply(paneWidth);
+                pane.Width = paneWidth;
+                host?.EndSharedWidthApply(true);
+                host?.NotifyResizeInteractionCompleted();
+            }
+            catch (Exception)
+            {
+                host?.EndSharedWidthApply(false);
             }
         }
 
@@ -168,7 +203,7 @@ namespace XlPilot
 
             if (state.PaneWidth > 0)
             {
-                pane.Width = state.PaneWidth;
+                ApplySharedWidthToPane(pane, state.PaneWidth);
             }
         }
 
@@ -216,12 +251,25 @@ namespace XlPilot
 
         private static void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
-            if (_isApplyingSharedState ||
-                e.ChangeKind != PaneStateChangeKind.DockPosition)
+            if (_isApplyingSharedState)
             {
                 return;
             }
 
+            if (e.ChangeKind == PaneStateChangeKind.DockPosition)
+            {
+                ApplySharedDockPosition(e);
+                return;
+            }
+
+            if (e.ChangeKind == PaneStateChangeKind.PaneWidth)
+            {
+                ApplySharedPaneWidth(e);
+            }
+        }
+
+        private static void ApplySharedDockPosition(PaneStateChangedEventArgs e)
+        {
             _isApplyingSharedState = true;
             try
             {
@@ -253,6 +301,28 @@ namespace XlPilot
             }
         }
 
+        private static void ApplySharedPaneWidth(PaneStateChangedEventArgs e)
+        {
+            var activeWindowHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+            foreach (var entry in PanesByHwnd)
+            {
+                if (e.SourceWindowHandle.HasValue &&
+                    entry.Key == e.SourceWindowHandle.Value)
+                {
+                    continue;
+                }
+
+                if (activeWindowHandle.HasValue &&
+                    entry.Key == activeWindowHandle.Value)
+                {
+                    ApplySharedWidthForWindow(entry.Key);
+                    continue;
+                }
+
+                GetPaneHost(entry.Value)?.MarkSharedWidthDirty();
+            }
+        }
+
         private static int? GetPaneWindowHandle(ExcelCustomTaskPane customTaskPane)
         {
             foreach (var entry in PanesByHwnd)
@@ -264,6 +334,44 @@ namespace XlPilot
             }
 
             return null;
+        }
+
+        private static void ApplyPendingSharedLayout(ExcelCustomTaskPane pane)
+        {
+            GetPaneHost(pane)?.ApplySharedLayoutIfNeeded();
+        }
+
+        private static void ApplySharedWidthToPane(ExcelCustomTaskPane pane, int paneWidth)
+        {
+            if (pane == null || paneWidth <= 0)
+            {
+                return;
+            }
+
+            var host = GetPaneHost(pane);
+            try
+            {
+                if (pane.Width == paneWidth)
+                {
+                    host?.ClearPendingSharedWidthSync();
+                    host?.NotifyResizeInteractionCompleted();
+                    return;
+                }
+
+                host?.BeginSharedWidthApply(paneWidth);
+                pane.Width = paneWidth;
+                host?.EndSharedWidthApply(true);
+                host?.NotifyResizeInteractionCompleted();
+            }
+            catch (Exception)
+            {
+                host?.EndSharedWidthApply(false);
+            }
+        }
+
+        private static TaskPaneHost GetPaneHost(ExcelCustomTaskPane pane)
+        {
+            return pane?.ContentControl as TaskPaneHost;
         }
 
         private static bool HasAnyVisiblePane()

@@ -19,6 +19,7 @@ namespace XlPilot.Services
         private readonly object _syncRoot = new object();
 
         private SearchSession _currentSearchSession;
+        private PendingSearchActivation _pendingKeyboardActivation;
         private int _nextSearchRequestId = 1;
         private bool _isReplaceAllRunning;
 
@@ -77,31 +78,45 @@ namespace XlPilot.Services
             }
         }
 
-        public void ActivateSearchResult(SearchResultItem result)
+        public void ActivateSearchResult(
+            SearchResultItem result,
+            SearchActivationRequest request = null,
+            Action<SearchActivationCompletion> onCompleted = null)
         {
             if (result == null ||
                 string.IsNullOrWhiteSpace(result.WorkbookName) ||
                 string.IsNullOrWhiteSpace(result.SheetName) ||
                 string.IsNullOrWhiteSpace(result.CellAddress))
             {
+                PublishSearchActivationCompletion(
+                    onCompleted,
+                    request,
+                    SearchActivationStatus.Failed,
+                    new InvalidOperationException("Search result is no longer available."));
                 return;
             }
 
-            try
-            {
-                var workbook = FindWorkbook(result.WorkbookName);
-                workbook?.Activate();
+            var activationRequest = request ?? new SearchActivationRequest(0, SearchActivationSource.Programmatic);
+            var activation = new PendingSearchActivation(
+                activationRequest,
+                result.WorkbookName,
+                result.SheetName,
+                result.CellAddress,
+                onCompleted);
 
-                var worksheet = FindWorksheet(workbook, result.SheetName);
-                worksheet?.Activate();
-
-                var cell = worksheet?.Range[result.CellAddress] as Excel.Range;
-                cell?.Activate();
-            }
-            catch (Exception exception)
+            if (activationRequest.AllowsCoalescing)
             {
-                ExcelInteropTrace.TraceComError(nameof(ActivateSearchResult), exception);
+                lock (_syncRoot)
+                {
+                    _pendingKeyboardActivation = activation;
+                }
+
+                ExcelAsyncUtil.QueueAsMacro(
+                    () => ProcessPendingKeyboardActivation(activationRequest.ActivationId));
+                return;
             }
+
+            ExcelAsyncUtil.QueueAsMacro(() => ExecuteSearchActivation(activation));
         }
 
         public void ReplaceMatch(
@@ -420,6 +435,61 @@ namespace XlPilot.Services
         private void QueueNextSearchBlock(int requestId)
         {
             ExcelAsyncUtil.QueueAsMacro(() => ProcessSearchBlock(requestId));
+        }
+
+        private void ProcessPendingKeyboardActivation(int activationId)
+        {
+            PendingSearchActivation activation;
+            lock (_syncRoot)
+            {
+                if (_pendingKeyboardActivation == null ||
+                    _pendingKeyboardActivation.Request.ActivationId != activationId)
+                {
+                    return;
+                }
+
+                activation = _pendingKeyboardActivation;
+                _pendingKeyboardActivation = null;
+            }
+
+            ExecuteSearchActivation(activation);
+        }
+
+        private void ExecuteSearchActivation(PendingSearchActivation activation)
+        {
+            if (activation == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var workbook = FindWorkbook(activation.WorkbookName);
+                workbook?.Activate();
+
+                var worksheet = FindWorksheet(workbook, activation.SheetName);
+                worksheet?.Activate();
+
+                var cell = worksheet?.Range[activation.CellAddress] as Excel.Range;
+                cell?.Activate();
+
+                PublishSearchActivationCompletion(
+                    activation.OnCompleted,
+                    activation.Request,
+                    cell == null ? SearchActivationStatus.Failed : SearchActivationStatus.Applied,
+                    cell == null
+                        ? new InvalidOperationException("Search result cell is no longer available.")
+                        : null);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ExecuteSearchActivation), exception);
+                PublishSearchActivationCompletion(
+                    activation.OnCompleted,
+                    activation.Request,
+                    SearchActivationStatus.Failed,
+                    exception);
+            }
         }
 
         private void QueueNextReplaceAllBlock(ReplaceAllOperation operation)
@@ -847,6 +917,32 @@ namespace XlPilot.Services
             };
         }
 
+        private static void PublishSearchActivationCompletion(
+            Action<SearchActivationCompletion> onCompleted,
+            SearchActivationRequest request,
+            SearchActivationStatus status,
+            Exception error = null)
+        {
+            if (onCompleted == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onCompleted(
+                    new SearchActivationCompletion(
+                        request?.ActivationId ?? 0,
+                        request?.Source ?? SearchActivationSource.Programmatic,
+                        status,
+                        error));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishSearchActivationCompletion), exception);
+            }
+        }
+
         private static void PublishSearchUpdate(Action<SearchExecutionUpdate> onUpdate, SearchExecutionUpdate update)
         {
             try
@@ -1219,6 +1315,33 @@ namespace XlPilot.Services
             {
                 IsCancellationRequested = true;
             }
+        }
+
+        private sealed class PendingSearchActivation
+        {
+            public PendingSearchActivation(
+                SearchActivationRequest request,
+                string workbookName,
+                string sheetName,
+                string cellAddress,
+                Action<SearchActivationCompletion> onCompleted)
+            {
+                Request = request ?? new SearchActivationRequest(0, SearchActivationSource.Programmatic);
+                WorkbookName = workbookName ?? string.Empty;
+                SheetName = sheetName ?? string.Empty;
+                CellAddress = cellAddress ?? string.Empty;
+                OnCompleted = onCompleted;
+            }
+
+            public SearchActivationRequest Request { get; }
+
+            public string WorkbookName { get; }
+
+            public string SheetName { get; }
+
+            public string CellAddress { get; }
+
+            public Action<SearchActivationCompletion> OnCompleted { get; }
         }
 
         private sealed class ReplaceAllOperation

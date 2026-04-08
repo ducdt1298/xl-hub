@@ -7,10 +7,17 @@ namespace XlPilot.UI
 {
     public sealed class TaskPaneHost : UserControl
     {
+        private const int PaneWidthCommitDelayMilliseconds = 120;
+
         private readonly ElementHost _elementHost;
         private readonly MainNavigatorControl _navigatorControl;
         private readonly NavigatorViewModel _viewModel;
+        private readonly Timer _paneWidthCommitTimer;
         private int? _windowHandle;
+        private bool _isApplyingSharedWidth;
+        private int? _pendingSharedWidthEcho;
+        private int? _pendingPaneWidth;
+        private bool _hasPendingSharedWidthSync;
 
         public TaskPaneHost()
         {
@@ -26,6 +33,12 @@ namespace XlPilot.UI
                 Child = _navigatorControl
             };
 
+            _paneWidthCommitTimer = new Timer
+            {
+                Interval = PaneWidthCommitDelayMilliseconds
+            };
+            _paneWidthCommitTimer.Tick += PaneWidthCommitTimer_Tick;
+
             Controls.Add(_elementHost);
             SizeChanged += TaskPaneHost_SizeChanged;
         }
@@ -37,11 +50,56 @@ namespace XlPilot.UI
             _navigatorControl.AttachWindowHandle(windowHandle);
         }
 
+        internal void MarkSharedWidthDirty()
+        {
+            _hasPendingSharedWidthSync = true;
+        }
+
+        internal void ClearPendingSharedWidthSync()
+        {
+            _hasPendingSharedWidthSync = false;
+        }
+
+        internal void BeginSharedWidthApply(int paneWidth)
+        {
+            _isApplyingSharedWidth = true;
+            _pendingSharedWidthEcho = paneWidth;
+        }
+
+        internal void EndSharedWidthApply(bool applied)
+        {
+            _isApplyingSharedWidth = false;
+            if (applied)
+            {
+                _hasPendingSharedWidthSync = false;
+            }
+        }
+
+        internal void ApplySharedLayoutIfNeeded()
+        {
+            if (_windowHandle.HasValue && _hasPendingSharedWidthSync)
+            {
+                CTPManager.ApplySharedWidthForWindow(_windowHandle.Value);
+            }
+
+            _navigatorControl.ApplySharedPaneRatioIfNeeded();
+        }
+
+        internal void NotifyResizeInteractionCompleted()
+        {
+            Capture = false;
+            _elementHost.Capture = false;
+            _navigatorControl.RestoreTabInteractionAfterResize();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
                 SizeChanged -= TaskPaneHost_SizeChanged;
+                _paneWidthCommitTimer.Stop();
+                _paneWidthCommitTimer.Tick -= PaneWidthCommitTimer_Tick;
+                _paneWidthCommitTimer.Dispose();
                 _viewModel?.Dispose();
                 _elementHost?.Dispose();
             }
@@ -51,17 +109,76 @@ namespace XlPilot.UI
 
         private void TaskPaneHost_SizeChanged(object sender, System.EventArgs e)
         {
+            if (TryGetCurrentPaneWidthForSync(out var paneWidth))
+            {
+                if (_isApplyingSharedWidth)
+                {
+                    return;
+                }
+
+                if (_pendingSharedWidthEcho.HasValue &&
+                    _pendingSharedWidthEcho.Value == paneWidth)
+                {
+                    _pendingSharedWidthEcho = null;
+                    return;
+                }
+
+                _pendingSharedWidthEcho = null;
+                SchedulePaneWidthCommit(paneWidth);
+            }
+        }
+
+        private void PaneWidthCommitTimer_Tick(object sender, System.EventArgs e)
+        {
+            CommitPaneWidthIfNeeded();
+        }
+
+        private void SchedulePaneWidthCommit(int paneWidth)
+        {
+            if (paneWidth <= 0)
+            {
+                return;
+            }
+
+            _pendingPaneWidth = paneWidth;
+            _paneWidthCommitTimer.Stop();
+            _paneWidthCommitTimer.Start();
+        }
+
+        private void CommitPaneWidthIfNeeded()
+        {
+            _paneWidthCommitTimer.Stop();
+
+            if (!_pendingPaneWidth.HasValue ||
+                !_windowHandle.HasValue)
+            {
+                return;
+            }
+
+            if (_isApplyingSharedWidth)
+            {
+                _paneWidthCommitTimer.Start();
+                return;
+            }
+
+            var paneWidth = _pendingPaneWidth.Value;
+            _pendingPaneWidth = null;
+            AddInContext.PaneStateService?.UpdatePaneWidth(paneWidth, _windowHandle);
+            NotifyResizeInteractionCompleted();
+        }
+
+        private bool TryGetCurrentPaneWidthForSync(out int paneWidth)
+        {
+            paneWidth = 0;
+
             var activeWindowHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
             var dockPosition = AddInContext.PaneStateService?.CurrentState.DockPosition;
-            if (_windowHandle.HasValue &&
-                activeWindowHandle.HasValue &&
-                _windowHandle.Value == activeWindowHandle.Value &&
-                CTPManager.TryGetPaneWidth(_windowHandle.Value, out var paneWidth) &&
-                (dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                 dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionRight))
-            {
-                AddInContext.PaneStateService?.UpdatePaneWidth(paneWidth, _windowHandle);
-            }
+            return _windowHandle.HasValue &&
+                   activeWindowHandle.HasValue &&
+                   _windowHandle.Value == activeWindowHandle.Value &&
+                   CTPManager.TryGetPaneWidth(_windowHandle.Value, out paneWidth) &&
+                   (dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionLeft ||
+                    dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionRight);
         }
     }
 }
