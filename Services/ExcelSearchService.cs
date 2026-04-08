@@ -13,7 +13,7 @@ namespace XlPilot.Services
     internal sealed class ExcelSearchService
     {
         private const string PersonalWorkbookName = "PERSONAL.XLSB";
-        private const int SearchRowsPerBlock = 64;
+        private const int SearchMaxCellsPerBlock = 4096;
 
         private readonly Excel.Application _application;
         private readonly object _syncRoot = new object();
@@ -137,7 +137,10 @@ namespace XlPilot.Services
                 var workbook = FindWorkbook(result.WorkbookName);
                 var worksheet = FindWorksheet(workbook, result.SheetName);
                 var cell = worksheet?.Range[result.CellAddress] as Excel.Range;
-                ReplaceCellText(cell, CloneOptions(options), replacementText);
+                ReplaceCellText(
+                    cell,
+                    PrepareSearchOptions(CloneOptions(options)),
+                    replacementText);
             }
             catch (Exception exception)
             {
@@ -187,7 +190,9 @@ namespace XlPilot.Services
 
             try
             {
-                session.Initialize(BuildSearchPlan(session.Options));
+                session.Initialize(
+                    BuildSearchPlan(session.Options),
+                    PrepareSearchOptions(session.Options));
                 if (!IsCurrentSearchSession(session))
                 {
                     return;
@@ -257,7 +262,9 @@ namespace XlPilot.Services
                     return;
                 }
 
-                var rowsInBlock = Math.Min(SearchRowsPerBlock, plan.RowCount - session.NextRowOffset);
+                var rowsInBlock = CalculateRowsPerBlock(
+                    plan.RowCount - session.NextRowOffset,
+                    plan.ColumnCount);
                 var firstRow = plan.FirstRow + session.NextRowOffset;
                 var lastRow = firstRow + rowsInBlock - 1;
                 var lastColumn = plan.FirstColumn + plan.ColumnCount - 1;
@@ -268,9 +275,8 @@ namespace XlPilot.Services
                     worksheet.Cells[lastRow, lastColumn]];
                 var blockValues = blockRange.Value2;
                 var blockResults = ScanSearchBlock(
-                    worksheet,
                     plan,
-                    session.Options,
+                    session.PreparedOptions,
                     blockValues,
                     firstRow,
                     rowsInBlock,
@@ -333,7 +339,9 @@ namespace XlPilot.Services
 
             try
             {
-                operation.Initialize(BuildSearchPlan(operation.Options));
+                operation.Initialize(
+                    BuildSearchPlan(operation.Options),
+                    PrepareSearchOptions(operation.Options));
                 PublishReplaceAllUpdate(
                     operation.OnUpdate,
                     new ReplaceAllExecutionUpdate(
@@ -387,7 +395,9 @@ namespace XlPilot.Services
                     return;
                 }
 
-                var rowsInBlock = Math.Min(SearchRowsPerBlock, plan.RowCount - operation.NextRowOffset);
+                var rowsInBlock = CalculateRowsPerBlock(
+                    plan.RowCount - operation.NextRowOffset,
+                    plan.ColumnCount);
                 var firstRow = plan.FirstRow + operation.NextRowOffset;
                 var lastRow = firstRow + rowsInBlock - 1;
                 var lastColumn = plan.FirstColumn + plan.ColumnCount - 1;
@@ -399,7 +409,7 @@ namespace XlPilot.Services
                 var blockValues = blockRange.Value2;
                 var updatedInBlock = ReplaceAllInBlock(
                     worksheet,
-                    operation.Options,
+                    operation.PreparedOptions,
                     operation.ReplacementText,
                     blockValues,
                     firstRow,
@@ -568,9 +578,8 @@ namespace XlPilot.Services
         }
 
         private List<SearchResultItem> ScanSearchBlock(
-            Excel.Worksheet worksheet,
             WorksheetScanPlan plan,
-            SearchMatchOptions options,
+            PreparedSearchOptions preparedOptions,
             object blockValues,
             int firstRow,
             int rowCount,
@@ -590,13 +599,13 @@ namespace XlPilot.Services
                     }
 
                     var absoluteColumn = plan.FirstColumn + columnOffset;
-                    var cellText = GetCellSearchText(worksheet, absoluteRow, absoluteColumn, rawValue);
+                    var cellText = GetCellSearchText(rawValue);
                     if (string.IsNullOrEmpty(cellText))
                     {
                         continue;
                     }
 
-                    var spans = FindMatchSpans(cellText, options);
+                    var spans = FindMatchSpans(cellText, preparedOptions);
                     if (spans.Count == 0)
                     {
                         continue;
@@ -619,7 +628,7 @@ namespace XlPilot.Services
 
         private int ReplaceAllInBlock(
             Excel.Worksheet worksheet,
-            SearchMatchOptions options,
+            PreparedSearchOptions preparedOptions,
             string replacementText,
             object blockValues,
             int firstRow,
@@ -641,9 +650,13 @@ namespace XlPilot.Services
                     }
 
                     var absoluteColumn = firstColumn + columnOffset;
-                    var sourceText = GetCellSearchText(worksheet, absoluteRow, absoluteColumn, rawValue);
+                    var sourceText = GetCellSearchText(rawValue);
                     string updatedText;
-                    if (!TryBuildReplacementText(sourceText, options, replacementText, out updatedText))
+                    if (!TryBuildReplacementText(
+                            sourceText,
+                            preparedOptions,
+                            replacementText,
+                            out updatedText))
                     {
                         continue;
                     }
@@ -671,10 +684,12 @@ namespace XlPilot.Services
 
         private bool ReplaceCellText(
             Excel.Range cell,
-            SearchMatchOptions options,
+            PreparedSearchOptions preparedOptions,
             string replacementText)
         {
-            if (cell == null || options == null || string.IsNullOrWhiteSpace(options.Query))
+            if (cell == null ||
+                preparedOptions == null ||
+                !preparedOptions.HasQuery)
             {
                 return false;
             }
@@ -687,9 +702,13 @@ namespace XlPilot.Services
                     return false;
                 }
 
-                var sourceText = GetCellSearchText(cell, rawValue);
+                var sourceText = GetCellSearchText(rawValue);
                 string updatedText;
-                if (!TryBuildReplacementText(sourceText, options, replacementText, out updatedText))
+                if (!TryBuildReplacementText(
+                        sourceText,
+                        preparedOptions,
+                        replacementText,
+                        out updatedText))
                 {
                     return false;
                 }
@@ -706,7 +725,7 @@ namespace XlPilot.Services
 
         private static bool TryBuildReplacementText(
             string sourceText,
-            SearchMatchOptions options,
+            PreparedSearchOptions preparedOptions,
             string replacementText,
             out string updatedText)
         {
@@ -716,7 +735,7 @@ namespace XlPilot.Services
                 return false;
             }
 
-            var spans = FindMatchSpans(sourceText, options);
+            var spans = FindMatchSpans(sourceText, preparedOptions);
             if (spans.Count == 0)
             {
                 return false;
@@ -984,11 +1003,19 @@ namespace XlPilot.Services
                 : null;
         }
 
-        private static string GetCellSearchText(
-            Excel.Worksheet worksheet,
-            int row,
-            int column,
-            object rawValue)
+        private static int CalculateRowsPerBlock(int remainingRows, int columnCount)
+        {
+            if (remainingRows <= 0)
+            {
+                return 0;
+            }
+
+            var safeColumnCount = Math.Max(1, columnCount);
+            var rowsPerBlock = Math.Max(1, SearchMaxCellsPerBlock / safeColumnCount);
+            return Math.Min(remainingRows, rowsPerBlock);
+        }
+
+        private static string GetCellSearchText(object rawValue)
         {
             if (rawValue == null)
             {
@@ -1000,36 +1027,7 @@ namespace XlPilot.Services
                 return textValue;
             }
 
-            try
-            {
-                var cell = worksheet.Cells[row, column] as Excel.Range;
-                return GetCellSearchText(cell, rawValue);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(GetCellSearchText), exception);
-                return Convert.ToString(rawValue, CultureInfo.CurrentCulture) ?? string.Empty;
-            }
-        }
-
-        private static string GetCellSearchText(Excel.Range cell, object rawValue)
-        {
-            try
-            {
-                if (rawValue is string textValue)
-                {
-                    return textValue;
-                }
-
-                return Convert.ToString(cell?.Text, CultureInfo.CurrentCulture) ??
-                       Convert.ToString(rawValue, CultureInfo.CurrentCulture) ??
-                       string.Empty;
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(GetCellSearchText), exception);
-                return Convert.ToString(rawValue, CultureInfo.CurrentCulture) ?? string.Empty;
-            }
+            return Convert.ToString(rawValue, CultureInfo.CurrentCulture) ?? string.Empty;
         }
 
         private static string BuildCellAddress(int rowNumber, int columnNumber)
@@ -1058,24 +1056,22 @@ namespace XlPilot.Services
 
         private static IReadOnlyList<SearchTextSpan> FindMatchSpans(
             string sourceText,
-            SearchMatchOptions options)
+            PreparedSearchOptions preparedOptions)
         {
             var spans = new List<SearchTextSpan>();
-            if (string.IsNullOrEmpty(sourceText) || options == null || string.IsNullOrWhiteSpace(options.Query))
+            if (string.IsNullOrEmpty(sourceText) ||
+                preparedOptions == null ||
+                !preparedOptions.HasQuery)
             {
                 return spans;
             }
 
             var normalizedSource = NormalizeSearchText(
                 sourceText,
-                options.IsMatchCase,
-                options.IsAccentInsensitive,
+                preparedOptions.IsMatchCase,
+                preparedOptions.IsAccentInsensitive,
                 out var sourceIndexMap);
-            var normalizedQuery = NormalizeSearchText(
-                options.Query,
-                options.IsMatchCase,
-                options.IsAccentInsensitive,
-                out _);
+            var normalizedQuery = preparedOptions.NormalizedQuery;
 
             if (string.IsNullOrEmpty(normalizedSource) || string.IsNullOrEmpty(normalizedQuery))
             {
@@ -1112,7 +1108,7 @@ namespace XlPilot.Services
 
             var output = new StringBuilder();
             var cursor = 0;
-            foreach (var span in spans.OrderBy(item => item.StartIndex))
+            foreach (var span in spans)
             {
                 if (span.StartIndex > cursor)
                 {
@@ -1234,6 +1230,21 @@ namespace XlPilot.Services
             return $"Replacing in {currentSheetName} ({currentSheetIndex + 1}/{operation.WorksheetPlans.Count}), {operation.UpdatedCellCount} cells updated.";
         }
 
+        private static PreparedSearchOptions PrepareSearchOptions(SearchMatchOptions options)
+        {
+            options ??= new SearchMatchOptions();
+            var normalizedQuery = NormalizeSearchText(
+                options.Query ?? string.Empty,
+                options.IsMatchCase,
+                options.IsAccentInsensitive,
+                out _);
+
+            return new PreparedSearchOptions(
+                options.IsMatchCase,
+                options.IsAccentInsensitive,
+                normalizedQuery);
+        }
+
         private sealed class WorksheetScanPlan
         {
             public WorksheetScanPlan(
@@ -1265,6 +1276,27 @@ namespace XlPilot.Services
             public int ColumnCount { get; }
         }
 
+        private sealed class PreparedSearchOptions
+        {
+            public PreparedSearchOptions(
+                bool isMatchCase,
+                bool isAccentInsensitive,
+                string normalizedQuery)
+            {
+                IsMatchCase = isMatchCase;
+                IsAccentInsensitive = isAccentInsensitive;
+                NormalizedQuery = normalizedQuery ?? string.Empty;
+            }
+
+            public bool IsMatchCase { get; }
+
+            public bool IsAccentInsensitive { get; }
+
+            public string NormalizedQuery { get; }
+
+            public bool HasQuery => !string.IsNullOrWhiteSpace(NormalizedQuery);
+        }
+
         private sealed class SearchSession
         {
             public SearchSession(
@@ -1286,6 +1318,8 @@ namespace XlPilot.Services
 
             public IReadOnlyList<WorksheetScanPlan> WorksheetPlans { get; private set; }
 
+            public PreparedSearchOptions PreparedOptions { get; private set; }
+
             public int CurrentSheetIndex { get; private set; }
 
             public int NextRowOffset { get; set; }
@@ -1296,9 +1330,12 @@ namespace XlPilot.Services
 
             public bool IsCancellationRequested { get; private set; }
 
-            public void Initialize(IReadOnlyList<WorksheetScanPlan> worksheetPlans)
+            public void Initialize(
+                IReadOnlyList<WorksheetScanPlan> worksheetPlans,
+                PreparedSearchOptions preparedOptions)
             {
                 WorksheetPlans = worksheetPlans ?? Array.Empty<WorksheetScanPlan>();
+                PreparedOptions = preparedOptions ?? new PreparedSearchOptions(false, true, string.Empty);
                 CurrentSheetIndex = 0;
                 NextRowOffset = 0;
                 TotalResults = 0;
@@ -1365,6 +1402,8 @@ namespace XlPilot.Services
 
             public IReadOnlyList<WorksheetScanPlan> WorksheetPlans { get; private set; }
 
+            public PreparedSearchOptions PreparedOptions { get; private set; }
+
             public int CurrentSheetIndex { get; private set; }
 
             public int NextRowOffset { get; set; }
@@ -1373,9 +1412,12 @@ namespace XlPilot.Services
 
             public int BlocksProcessed { get; set; }
 
-            public void Initialize(IReadOnlyList<WorksheetScanPlan> worksheetPlans)
+            public void Initialize(
+                IReadOnlyList<WorksheetScanPlan> worksheetPlans,
+                PreparedSearchOptions preparedOptions)
             {
                 WorksheetPlans = worksheetPlans ?? Array.Empty<WorksheetScanPlan>();
+                PreparedOptions = preparedOptions ?? new PreparedSearchOptions(false, true, string.Empty);
                 CurrentSheetIndex = 0;
                 NextRowOffset = 0;
                 UpdatedCellCount = 0;

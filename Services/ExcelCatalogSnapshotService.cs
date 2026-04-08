@@ -108,6 +108,14 @@ namespace XlPilot.Services
                 ? ReadSheets(activeContext.ActiveWorkbookKey, activeContext.ActiveSheetName)
                 : UpdateSheetActivity(previous.Sheets, activeContext.ActiveSheetName);
 
+            if (invalidation == CatalogInvalidation.ActiveContext &&
+                ReferenceEquals(workbooks, previous.Workbooks) &&
+                ReferenceEquals(sheets, previous.Sheets))
+            {
+                ExcelInteropTrace.TraceDebug(
+                    "Snapshot refresh reused workbook and sheet lists for active context only.");
+            }
+
             var next = new ExcelCatalogSnapshot(activeContext, workbooks, sheets);
             _snapshot = next;
 
@@ -242,9 +250,29 @@ namespace XlPilot.Services
                 return Array.Empty<WorkbookSnapshot>();
             }
 
-            return source
-                .Select(item => item.WithIsActive(ExcelWorkbookIdentity.EqualsKey(item.Key, activeWorkbookKey)))
-                .ToList();
+            List<WorkbookSnapshot> updated = null;
+            for (var index = 0; index < source.Count; index++)
+            {
+                var item = source[index];
+                var isActive = ExcelWorkbookIdentity.EqualsKey(item.Key, activeWorkbookKey);
+                if (updated == null)
+                {
+                    if (item.IsActive == isActive)
+                    {
+                        continue;
+                    }
+
+                    updated = new List<WorkbookSnapshot>(source.Count);
+                    for (var copyIndex = 0; copyIndex < index; copyIndex++)
+                    {
+                        updated.Add(source[copyIndex]);
+                    }
+                }
+
+                updated.Add(item.WithIsActive(isActive));
+            }
+
+            return updated ?? source;
         }
 
         private static IReadOnlyList<SheetSnapshot> UpdateSheetActivity(
@@ -256,10 +284,29 @@ namespace XlPilot.Services
                 return Array.Empty<SheetSnapshot>();
             }
 
-            return source
-                .Select(item => item.WithIsActive(
-                    string.Equals(item.Name, activeSheetName, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
+            List<SheetSnapshot> updated = null;
+            for (var index = 0; index < source.Count; index++)
+            {
+                var item = source[index];
+                var isActive = string.Equals(item.Name, activeSheetName, StringComparison.OrdinalIgnoreCase);
+                if (updated == null)
+                {
+                    if (item.IsActive == isActive)
+                    {
+                        continue;
+                    }
+
+                    updated = new List<SheetSnapshot>(source.Count);
+                    for (var copyIndex = 0; copyIndex < index; copyIndex++)
+                    {
+                        updated.Add(source[copyIndex]);
+                    }
+                }
+
+                updated.Add(item.WithIsActive(isActive));
+            }
+
+            return updated ?? source;
         }
 
         private static SheetSnapshot CreateSheetSnapshot(

@@ -654,7 +654,7 @@ namespace XlPilot.Services
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
         private void OnWorkbookActivate(Excel.Workbook workbook) =>
-            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
+            InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
         private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
@@ -669,6 +669,6 @@ namespace XlPilot.Services
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
-            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
+            InvalidateCatalog(CatalogInvalidation.ActiveContext);
     }
 }

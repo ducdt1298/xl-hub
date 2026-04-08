@@ -124,8 +124,12 @@ namespace XlPilot.ViewModels
             var items = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
             RunOnDispatcher(() =>
             {
-                SyncWorkbooks(items);
-                SaveWorkbookOrder();
+                var workbookSequenceChanged = SyncWorkbooks(items);
+                if (workbookSequenceChanged)
+                {
+                    PersistWorkbookOrderIfChanged("workbook catalog refresh");
+                }
+
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
             });
@@ -179,7 +183,7 @@ namespace XlPilot.ViewModels
                 {
                     Workbooks.Move(oldIndex, insertIndex);
                     ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
-                    SaveWorkbookOrder();
+                    PersistWorkbookOrderIfChanged("navigator workbook reorder");
                 }
 
                 ClearWorkbookDragState();
@@ -578,9 +582,10 @@ namespace XlPilot.ViewModels
             }
         }
 
-        private void SyncWorkbooks(IReadOnlyList<WorkbookItem> items)
+        private bool SyncWorkbooks(IReadOnlyList<WorkbookItem> items)
         {
-            if (CanUpdateWorkbooksInPlace(items))
+            var canUpdateInPlace = CanUpdateWorkbooksInPlace(items);
+            if (canUpdateInPlace)
             {
                 UpdateWorkbooksInPlace(items);
             }
@@ -590,6 +595,7 @@ namespace XlPilot.ViewModels
             }
 
             ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
+            return !canUpdateInPlace;
         }
 
         private bool CanUpdateWorkbooksInPlace(IReadOnlyList<WorkbookItem> items)
@@ -747,13 +753,60 @@ namespace XlPilot.ViewModels
                 .ToList();
         }
 
-        private void SaveWorkbookOrder()
+        private void PersistWorkbookOrderIfChanged(string reason)
         {
-            _paneStateService.UpdateWorkbookOrder(
-                Workbooks
-                    .Select(GetWorkbookOrderKey)
-                    .Where(key => !string.IsNullOrWhiteSpace(key))
-                    .ToArray());
+            if (!TryGetWorkbookOrderSnapshotIfChanged(out var workbookOrder))
+            {
+                return;
+            }
+
+            ExcelInteropTrace.TraceDebug(
+                $"Persisting workbook order after {reason}. count={workbookOrder.Length}.");
+            _paneStateService.UpdateWorkbookOrder(workbookOrder);
+        }
+
+        private bool TryGetWorkbookOrderSnapshotIfChanged(out string[] workbookOrder)
+        {
+            var currentOrder = Workbooks
+                .Select(GetWorkbookOrderKey)
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .ToList();
+            var savedOrder = _paneStateService.CurrentState.WorkbookOrder ?? Array.Empty<string>();
+
+            if (WorkbookOrderMatchesState(currentOrder, savedOrder))
+            {
+                workbookOrder = null;
+                return false;
+            }
+
+            workbookOrder = currentOrder.ToArray();
+            return true;
+        }
+
+        private static bool WorkbookOrderMatchesState(
+            IReadOnlyList<string> currentOrder,
+            IReadOnlyList<string> savedOrder)
+        {
+            var currentCount = currentOrder?.Count ?? 0;
+            var currentIndex = 0;
+
+            foreach (var savedKey in savedOrder ?? Array.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(savedKey))
+                {
+                    continue;
+                }
+
+                if (currentIndex >= currentCount ||
+                    !ExcelWorkbookIdentity.EqualsKey(currentOrder[currentIndex], savedKey))
+                {
+                    return false;
+                }
+
+                currentIndex++;
+            }
+
+            return currentIndex == currentCount;
         }
 
         private static string GetWorkbookOrderKey(WorkbookItem workbook)
