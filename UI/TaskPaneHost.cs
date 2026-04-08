@@ -1,5 +1,6 @@
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
+using XlPilot.Services;
 using XlPilot.UI.Controls;
 using XlPilot.ViewModels;
 
@@ -79,7 +80,12 @@ namespace XlPilot.UI
         {
             if (_windowHandle.HasValue && _hasPendingSharedWidthSync)
             {
-                CTPManager.ApplySharedWidthForWindow(_windowHandle.Value);
+                if (!CTPManager.TryApplySharedWidthForWindow(_windowHandle.Value))
+                {
+                    CancelPendingPaneWidthCommit();
+                    _hasPendingSharedWidthSync = false;
+                    ExcelInteropTrace.TraceDebug($"Skipping shared width apply for retired task pane on hwnd {_windowHandle.Value}.");
+                }
             }
 
             _navigatorControl.ApplySharedPaneRatioIfNeeded();
@@ -161,10 +167,22 @@ namespace XlPilot.UI
                 return;
             }
 
-            var paneWidth = _pendingPaneWidth.Value;
+            if (!TryGetCurrentPaneWidthForSync(out var paneWidth))
+            {
+                ExcelInteropTrace.TraceDebug($"Skipping pane width commit for retired or inactive task pane on hwnd {_windowHandle.Value}.");
+                CancelPendingPaneWidthCommit();
+                return;
+            }
+
             _pendingPaneWidth = null;
             AddInContext.PaneStateService?.UpdatePaneWidth(paneWidth, _windowHandle);
             NotifyResizeInteractionCompleted();
+        }
+
+        private void CancelPendingPaneWidthCommit()
+        {
+            _paneWidthCommitTimer.Stop();
+            _pendingPaneWidth = null;
         }
 
         private bool TryGetCurrentPaneWidthForSync(out int paneWidth)
@@ -176,7 +194,7 @@ namespace XlPilot.UI
             return _windowHandle.HasValue &&
                    activeWindowHandle.HasValue &&
                    _windowHandle.Value == activeWindowHandle.Value &&
-                   CTPManager.TryGetPaneWidth(_windowHandle.Value, out paneWidth) &&
+                   CTPManager.TryGetPaneWidthForWindow(_windowHandle.Value, out paneWidth) &&
                    (dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionLeft ||
                     dockPosition == ExcelDna.Integration.CustomUI.MsoCTPDockPosition.msoCTPDockPositionRight);
         }

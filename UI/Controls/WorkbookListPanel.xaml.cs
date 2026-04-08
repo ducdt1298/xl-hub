@@ -2,8 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using XlPilot.Models;
+using XlPilot.Services;
 using XlPilot.ViewModels;
 
 namespace XlPilot.UI.Controls
@@ -63,7 +63,7 @@ namespace XlPilot.UI.Controls
                 return;
             }
 
-            var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var targetItem = UiTreeHelper.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetWorkbook = targetItem?.DataContext as WorkbookItem;
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
@@ -91,7 +91,7 @@ namespace XlPilot.UI.Controls
             }
 
             var sourceWorkbook = (WorkbookItem)e.Data.GetData(typeof(WorkbookItem));
-            var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var targetItem = UiTreeHelper.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetWorkbook = targetItem?.DataContext as WorkbookItem;
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
@@ -114,32 +114,24 @@ namespace XlPilot.UI.Controls
                 return;
             }
 
-            if (FindAncestor<Button>(e.OriginalSource as DependencyObject) != null)
+            var originalSource = e.OriginalSource as DependencyObject;
+            if (UiTreeHelper.FindAncestor<Button>(originalSource) != null)
             {
                 return;
             }
 
-            var listBoxItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var listBoxItem = UiTreeHelper.FindAncestor<ListBoxItem>(originalSource);
+            if (listBoxItem == null)
+            {
+                ExcelInteropTrace.TraceDebug("Workbook panel click did not resolve a workbook row.");
+                return;
+            }
+
             if (listBoxItem?.DataContext is WorkbookItem workbookItem &&
                 viewModel.SwitchWorkbookCommand.CanExecute(workbookItem))
             {
                 viewModel.SwitchWorkbookCommand.Execute(workbookItem);
             }
-        }
-
-        private static T FindAncestor<T>(DependencyObject current) where T : DependencyObject
-        {
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            return null;
         }
     }
 }

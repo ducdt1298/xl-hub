@@ -601,10 +601,9 @@ namespace XlPilot.ViewModels
 
             for (var index = 0; index < items.Count; index++)
             {
-                if (!string.Equals(
+                if (!ExcelWorkbookIdentity.EqualsKey(
                         GetWorkbookOrderKey(Workbooks[index]),
-                        GetWorkbookOrderKey(items[index]),
-                        StringComparison.OrdinalIgnoreCase))
+                        GetWorkbookOrderKey(items[index])))
                 {
                     return false;
                 }
@@ -660,7 +659,7 @@ namespace XlPilot.ViewModels
 
             for (var index = 0; index < items.Count; index++)
             {
-                if (!string.Equals(Sheets[index].WorkbookKey, items[index].WorkbookKey, StringComparison.OrdinalIgnoreCase) ||
+                if (!ExcelWorkbookIdentity.EqualsKey(Sheets[index].WorkbookKey, items[index].WorkbookKey) ||
                     !string.Equals(Sheets[index].Name, items[index].Name, StringComparison.Ordinal))
                 {
                     return false;
@@ -722,7 +721,11 @@ namespace XlPilot.ViewModels
             }
 
             var orderIndexByKey = savedOrder
-                .Select((key, index) => new { Key = key, Index = index })
+                .Select((key, index) => new
+                {
+                    Key = ExcelWorkbookIdentity.NormalizeKey(key),
+                    Index = index
+                })
                 .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(
                     group => group.Key,
@@ -760,11 +763,12 @@ namespace XlPilot.ViewModels
                 return null;
             }
 
-            return !string.IsNullOrWhiteSpace(workbook.Key)
+            return ExcelWorkbookIdentity.NormalizeKey(
+                !string.IsNullOrWhiteSpace(workbook.Key)
                 ? workbook.Key
                 : (string.IsNullOrWhiteSpace(workbook.FullPath)
                     ? workbook.Name
-                    : workbook.FullPath);
+                    : workbook.FullPath));
         }
     }
 }

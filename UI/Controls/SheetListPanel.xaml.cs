@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using XlPilot.Models;
+using XlPilot.Services;
 using XlPilot.ViewModels;
 
 namespace XlPilot.UI.Controls
@@ -63,7 +64,7 @@ namespace XlPilot.UI.Controls
                 return;
             }
 
-            var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var targetItem = UiTreeHelper.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetSheet = targetItem?.DataContext as SheetItem;
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
@@ -91,7 +92,7 @@ namespace XlPilot.UI.Controls
             }
 
             var sourceSheet = (SheetItem)e.Data.GetData(typeof(SheetItem));
-            var targetItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var targetItem = UiTreeHelper.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetSheet = targetItem?.DataContext as SheetItem;
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
@@ -107,14 +108,21 @@ namespace XlPilot.UI.Controls
 
         private void SheetListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            var originalSource = e.OriginalSource as DependencyObject;
             if (_dragInProgress ||
                 !(DataContext is NavigatorViewModel viewModel) ||
-                FindAncestor<TextBox>(e.OriginalSource as DependencyObject) != null)
+                UiTreeHelper.FindAncestor<TextBox>(originalSource) != null)
             {
                 return;
             }
 
-            var listBoxItem = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            var listBoxItem = UiTreeHelper.FindAncestor<ListBoxItem>(originalSource);
+            if (listBoxItem == null)
+            {
+                ExcelInteropTrace.TraceDebug("Sheet panel click did not resolve a sheet row.");
+                return;
+            }
+
             if (listBoxItem?.DataContext is SheetItem sheetItem &&
                 viewModel.SwitchSheetCommand.CanExecute(sheetItem))
             {
@@ -263,21 +271,6 @@ namespace XlPilot.UI.Controls
 
             textBox.Focus();
             textBox.SelectAll();
-        }
-
-        private static T FindAncestor<T>(DependencyObject current) where T : DependencyObject
-        {
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            return null;
         }
 
         private static T FindDescendant<T>(DependencyObject current) where T : DependencyObject

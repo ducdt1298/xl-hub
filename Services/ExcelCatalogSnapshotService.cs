@@ -92,7 +92,9 @@ namespace XlPilot.Services
                 (invalidation & CatalogInvalidation.WorkbookCatalog) != 0 ||
                 previous.IsEmpty;
 
-            var activeWorkbookChanged = !StringEquals(previous.ActiveWorkbookKey, activeContext.ActiveWorkbookKey);
+            var activeWorkbookChanged = !ExcelWorkbookIdentity.EqualsKey(
+                previous.ActiveWorkbookKey,
+                activeContext.ActiveWorkbookKey);
             var shouldRebuildSheets =
                 (invalidation & CatalogInvalidation.SheetCatalog) != 0 ||
                 previous.IsEmpty ||
@@ -121,7 +123,7 @@ namespace XlPilot.Services
                 AppliedInvalidation = invalidation,
                 WorkbookCatalogChanged = !WorkbookListsEqual(previous.Workbooks, next.Workbooks),
                 SheetCatalogChanged =
-                    !StringEquals(previous.ActiveWorkbookKey, next.ActiveWorkbookKey) ||
+                    !ExcelWorkbookIdentity.EqualsKey(previous.ActiveWorkbookKey, next.ActiveWorkbookKey) ||
                     !SheetListsEqual(previous.Sheets, next.Sheets),
                 ActiveWindowChanged = previous.ActiveWindowHandle != next.ActiveWindowHandle
             };
@@ -186,7 +188,7 @@ namespace XlPilot.Services
                         workbook.Name,
                         fullPath,
                         key,
-                        StringEquals(key, activeWorkbookKey)));
+                        ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey)));
                 }
             }
             catch (Exception exception)
@@ -241,7 +243,7 @@ namespace XlPilot.Services
             }
 
             return source
-                .Select(item => item.WithIsActive(StringEquals(item.Key, activeWorkbookKey)))
+                .Select(item => item.WithIsActive(ExcelWorkbookIdentity.EqualsKey(item.Key, activeWorkbookKey)))
                 .ToList();
         }
 
@@ -450,7 +452,7 @@ namespace XlPilot.Services
             return other != null &&
                    string.Equals(Name, other.Name, StringComparison.Ordinal) &&
                    string.Equals(FullPath, other.FullPath, StringComparison.Ordinal) &&
-                   string.Equals(Key, other.Key, StringComparison.OrdinalIgnoreCase) &&
+                   ExcelWorkbookIdentity.EqualsKey(Key, other.Key) &&
                    IsActive == other.IsActive;
         }
     }
@@ -489,7 +491,7 @@ namespace XlPilot.Services
         public bool EqualsSnapshot(SheetSnapshot other)
         {
             return other != null &&
-                   string.Equals(WorkbookKey, other.WorkbookKey, StringComparison.OrdinalIgnoreCase) &&
+                   ExcelWorkbookIdentity.EqualsKey(WorkbookKey, other.WorkbookKey) &&
                    string.Equals(Name, other.Name, StringComparison.Ordinal) &&
                    Index == other.Index &&
                    IsVisible == other.IsVisible &&

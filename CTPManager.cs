@@ -39,18 +39,9 @@ namespace XlPilot
             AddInContext.ExcelService.ActiveWindowChanged -= OnActiveWindowChanged;
             AddInContext.PaneStateService.StateChanged -= OnPaneStateChanged;
 
-            foreach (var pane in PanesByHwnd.Values)
+            foreach (var entry in SnapshotPanes())
             {
-                try
-                {
-                    pane.VisibleStateChange -= OnPaneVisibleStateChange;
-                    pane.DockPositionStateChange -= OnPaneDockPositionStateChange;
-                    pane.Visible = false;
-                    pane.Delete();
-                }
-                catch (Exception)
-                {
-                }
+                RetirePane(entry.Key, entry.Value, "Shutdown");
             }
 
             PanesByHwnd.Clear();
@@ -65,79 +56,129 @@ namespace XlPilot
                 return;
             }
 
+            CleanupInvalidPanes();
             var pane = GetOrCreatePane(hwnd.Value, out var isNewPane);
             if (isNewPane)
             {
-                ApplyStateToPane(pane);
+                ApplyStateToPane(hwnd.Value, pane);
             }
 
             _isShowingPaneForActiveWindow = true;
             try
             {
-                pane.Visible = true;
+                if (!TrySetPaneVisible(hwnd.Value, pane, true, "Show active pane"))
+                {
+                    return;
+                }
             }
             finally
             {
                 _isShowingPaneForActiveWindow = false;
             }
 
-            ApplyPendingSharedLayout(pane);
+            ApplyPendingSharedLayout(hwnd.Value, pane);
             AddInContext.PaneStateService.UpdatePaneVisible(true);
             NavigatorRibbon.InvalidateRibbon();
         }
 
-        internal static bool TryGetPaneWidth(int windowHandle, out int paneWidth)
+        internal static bool TryGetPaneWidthForWindow(int windowHandle, out int paneWidth)
         {
             paneWidth = 0;
 
-            if (!PanesByHwnd.TryGetValue(windowHandle, out var pane))
+            if (!TryGetLivePane(windowHandle, out var pane))
             {
                 return false;
             }
 
-            try
-            {
-                paneWidth = pane.Width;
-                return paneWidth > 0;
-            }
-            catch (Exception)
-            {
-                paneWidth = 0;
-                return false;
-            }
+            return TryGetPaneValue(windowHandle, pane, "Read pane width", candidate => candidate.Width, out paneWidth) &&
+                   paneWidth > 0;
         }
 
-        internal static void ApplySharedWidthForWindow(int windowHandle)
+        internal static bool TryGetPaneWidth(int windowHandle, out int paneWidth)
         {
-            if (!PanesByHwnd.TryGetValue(windowHandle, out var pane))
+            return TryGetPaneWidthForWindow(windowHandle, out paneWidth);
+        }
+
+        internal static bool TryApplySharedWidthForWindow(int windowHandle)
+        {
+            if (!TryGetLivePane(windowHandle, out var pane))
             {
-                return;
+                return false;
             }
 
             var paneWidth = AddInContext.PaneStateService.CurrentState.PaneWidth;
             if (paneWidth <= 0)
             {
-                return;
+                return false;
             }
 
-            var host = GetPaneHost(pane);
+            return ApplySharedWidthToPane(windowHandle, pane, paneWidth);
+        }
+
+        internal static void ApplySharedWidthForWindow(int windowHandle)
+        {
+            TryApplySharedWidthForWindow(windowHandle);
+        }
+
+        internal static bool TryGetPaneHost(int windowHandle, out TaskPaneHost host)
+        {
+            host = null;
+
+            if (!TryGetLivePane(windowHandle, out var pane))
+            {
+                return false;
+            }
+
+            return TryGetPaneHost(windowHandle, pane, out host);
+        }
+
+        internal static void RetirePane(int windowHandle, ExcelCustomTaskPane pane, string reason)
+        {
+            var removed = false;
+            if (PanesByHwnd.TryGetValue(windowHandle, out var trackedPane) &&
+                ReferenceEquals(trackedPane, pane))
+            {
+                PanesByHwnd.Remove(windowHandle);
+                removed = true;
+            }
+
+            if (!removed)
+            {
+                foreach (var entry in SnapshotPanes())
+                {
+                    if (ReferenceEquals(entry.Value, pane))
+                    {
+                        PanesByHwnd.Remove(entry.Key);
+                        removed = true;
+                        break;
+                    }
+                }
+            }
+
+            ExcelInteropTrace.TraceDebug($"Retiring task pane for hwnd {windowHandle}: {reason}");
+
             try
             {
-                if (pane.Width == paneWidth)
-                {
-                    host?.ClearPendingSharedWidthSync();
-                    host?.NotifyResizeInteractionCompleted();
-                    return;
-                }
-
-                host?.BeginSharedWidthApply(paneWidth);
-                pane.Width = paneWidth;
-                host?.EndSharedWidthApply(true);
-                host?.NotifyResizeInteractionCompleted();
+                pane.VisibleStateChange -= OnPaneVisibleStateChange;
             }
             catch (Exception)
             {
-                host?.EndSharedWidthApply(false);
+            }
+
+            try
+            {
+                pane.DockPositionStateChange -= OnPaneDockPositionStateChange;
+            }
+            catch (Exception)
+            {
+            }
+
+            try
+            {
+                pane.Delete();
+            }
+            catch (Exception)
+            {
             }
         }
 
@@ -155,15 +196,9 @@ namespace XlPilot
 
                 try
                 {
-                    foreach (var pane in PanesByHwnd.Values)
+                    foreach (var entry in SnapshotPanes())
                     {
-                        try
-                        {
-                            pane.Visible = false;
-                        }
-                        catch (Exception)
-                        {
-                        }
+                        TrySetPaneVisible(entry.Key, entry.Value, false, "Hide task pane");
                     }
                 }
                 finally
@@ -177,7 +212,7 @@ namespace XlPilot
 
         private static ExcelCustomTaskPane GetOrCreatePane(int hwnd, out bool isNewPane)
         {
-            if (PanesByHwnd.TryGetValue(hwnd, out var existingPane))
+            if (TryGetLivePane(hwnd, out var existingPane))
             {
                 isNewPane = false;
                 return existingPane;
@@ -196,14 +231,19 @@ namespace XlPilot
             return pane;
         }
 
-        private static void ApplyStateToPane(ExcelCustomTaskPane pane)
+        private static void ApplyStateToPane(int windowHandle, ExcelCustomTaskPane pane)
         {
             var state = AddInContext.PaneStateService.CurrentState;
-            pane.DockPosition = state.DockPosition;
+
+            if (TryGetPaneValue(windowHandle, pane, "Read pane dock position", candidate => candidate.DockPosition, out var dockPosition) &&
+                dockPosition != state.DockPosition)
+            {
+                TryUsePane(windowHandle, pane, "Apply pane dock position", candidate => candidate.DockPosition = state.DockPosition);
+            }
 
             if (state.PaneWidth > 0)
             {
-                ApplySharedWidthToPane(pane, state.PaneWidth);
+                ApplySharedWidthToPane(windowHandle, pane, state.PaneWidth);
             }
         }
 
@@ -238,14 +278,36 @@ namespace XlPilot
             }
 
             var sourceWindowHandle = GetPaneWindowHandle(customTaskPane);
-            var position = customTaskPane.DockPosition;
-            AddInContext.PaneStateService.UpdateDockPosition(position, sourceWindowHandle);
-
-            if (customTaskPane.Width > 0 &&
-                (position == ExcelDockPosition.msoCTPDockPositionLeft ||
-                 position == ExcelDockPosition.msoCTPDockPositionRight))
+            if (!sourceWindowHandle.HasValue)
             {
-                AddInContext.PaneStateService.UpdatePaneWidth(customTaskPane.Width, sourceWindowHandle);
+                ExcelInteropTrace.TraceDebug("Ignoring dock position change for orphan task pane.");
+                return;
+            }
+
+            if (!TryGetPaneValue(
+                    sourceWindowHandle.Value,
+                    customTaskPane,
+                    "Read pane dock position during state change",
+                    pane => pane.DockPosition,
+                    out var position))
+            {
+                return;
+            }
+
+            var sourceHandle = sourceWindowHandle.Value;
+            AddInContext.PaneStateService.UpdateDockPosition(position, sourceHandle);
+
+            if ((position == ExcelDockPosition.msoCTPDockPositionLeft ||
+                 position == ExcelDockPosition.msoCTPDockPositionRight) &&
+                TryGetPaneValue(
+                    sourceHandle,
+                    customTaskPane,
+                    "Read pane width during dock position change",
+                    pane => pane.Width,
+                    out var paneWidth) &&
+                paneWidth > 0)
+            {
+                AddInContext.PaneStateService.UpdatePaneWidth(paneWidth, sourceHandle);
             }
         }
 
@@ -274,7 +336,7 @@ namespace XlPilot
             try
             {
                 var state = AddInContext.PaneStateService.CurrentState;
-                foreach (var entry in PanesByHwnd)
+                foreach (var entry in SnapshotPanes())
                 {
                     if (e.SourceWindowHandle.HasValue &&
                         entry.Key == e.SourceWindowHandle.Value)
@@ -283,15 +345,15 @@ namespace XlPilot
                     }
 
                     var pane = entry.Value;
-                    try
+                    if (TryGetPaneValue(
+                            entry.Key,
+                            pane,
+                            "Read pane dock position for shared sync",
+                            candidate => candidate.DockPosition,
+                            out var dockPosition) &&
+                        dockPosition != state.DockPosition)
                     {
-                        if (pane.DockPosition != state.DockPosition)
-                        {
-                            pane.DockPosition = state.DockPosition;
-                        }
-                    }
-                    catch (Exception)
-                    {
+                        TryUsePane(entry.Key, pane, "Apply shared dock position", candidate => candidate.DockPosition = state.DockPosition);
                     }
                 }
             }
@@ -304,7 +366,7 @@ namespace XlPilot
         private static void ApplySharedPaneWidth(PaneStateChangedEventArgs e)
         {
             var activeWindowHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
-            foreach (var entry in PanesByHwnd)
+            foreach (var entry in SnapshotPanes())
             {
                 if (e.SourceWindowHandle.HasValue &&
                     entry.Key == e.SourceWindowHandle.Value)
@@ -315,11 +377,14 @@ namespace XlPilot
                 if (activeWindowHandle.HasValue &&
                     entry.Key == activeWindowHandle.Value)
                 {
-                    ApplySharedWidthForWindow(entry.Key);
+                    TryApplySharedWidthForWindow(entry.Key);
                     continue;
                 }
 
-                GetPaneHost(entry.Value)?.MarkSharedWidthDirty();
+                if (TryGetPaneHost(entry.Key, entry.Value, out var host))
+                {
+                    host.MarkSharedWidthDirty();
+                }
             }
         }
 
@@ -336,61 +401,185 @@ namespace XlPilot
             return null;
         }
 
-        private static void ApplyPendingSharedLayout(ExcelCustomTaskPane pane)
+        private static void ApplyPendingSharedLayout(int windowHandle, ExcelCustomTaskPane pane)
         {
-            GetPaneHost(pane)?.ApplySharedLayoutIfNeeded();
-        }
-
-        private static void ApplySharedWidthToPane(ExcelCustomTaskPane pane, int paneWidth)
-        {
-            if (pane == null || paneWidth <= 0)
+            if (!TryGetPaneHost(windowHandle, pane, out var host))
             {
                 return;
             }
 
-            var host = GetPaneHost(pane);
             try
             {
-                if (pane.Width == paneWidth)
-                {
-                    host?.ClearPendingSharedWidthSync();
-                    host?.NotifyResizeInteractionCompleted();
-                    return;
-                }
-
-                host?.BeginSharedWidthApply(paneWidth);
-                pane.Width = paneWidth;
-                host?.EndSharedWidthApply(true);
-                host?.NotifyResizeInteractionCompleted();
+                host.ApplySharedLayoutIfNeeded();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                host?.EndSharedWidthApply(false);
+                ExcelInteropTrace.TraceComError("ApplyPendingSharedLayout", ex);
             }
         }
 
-        private static TaskPaneHost GetPaneHost(ExcelCustomTaskPane pane)
+        private static bool ApplySharedWidthToPane(int windowHandle, ExcelCustomTaskPane pane, int paneWidth)
         {
-            return pane?.ContentControl as TaskPaneHost;
+            if (pane == null || paneWidth <= 0)
+            {
+                return false;
+            }
+
+            TryGetPaneHost(windowHandle, pane, out var host);
+            if (TryGetPaneValue(windowHandle, pane, "Read pane width for shared sync", candidate => candidate.Width, out var currentWidth) &&
+                currentWidth == paneWidth)
+            {
+                host?.ClearPendingSharedWidthSync();
+                host?.NotifyResizeInteractionCompleted();
+                return true;
+            }
+
+            host?.BeginSharedWidthApply(paneWidth);
+            if (!TryUsePane(windowHandle, pane, "Apply shared pane width", candidate => candidate.Width = paneWidth))
+            {
+                host?.EndSharedWidthApply(false);
+                return false;
+            }
+
+            host?.EndSharedWidthApply(true);
+            host?.NotifyResizeInteractionCompleted();
+            return true;
+        }
+
+        private static bool TryGetPaneHost(int windowHandle, ExcelCustomTaskPane pane, out TaskPaneHost host)
+        {
+            host = null;
+            if (pane == null)
+            {
+                return false;
+            }
+
+            return TryGetPaneValue(windowHandle, pane, "Read task pane host", candidate => candidate.ContentControl as TaskPaneHost, out host) &&
+                   host != null;
         }
 
         private static bool HasAnyVisiblePane()
         {
-            foreach (var pane in PanesByHwnd.Values)
+            foreach (var entry in SnapshotPanes())
             {
-                try
+                if (TryGetPaneValue(entry.Key, entry.Value, "Read pane visibility", pane => pane.Visible, out var isVisible) &&
+                    isVisible)
                 {
-                    if (pane.Visible)
-                    {
-                        return true;
-                    }
-                }
-                catch (Exception)
-                {
+                    return true;
                 }
             }
 
             return false;
+        }
+
+        private static void CleanupInvalidPanes()
+        {
+            foreach (var entry in SnapshotPanes())
+            {
+                TryGetLivePane(entry.Key, out _);
+            }
+        }
+
+        private static bool TryGetLivePane(int windowHandle, out ExcelCustomTaskPane pane)
+        {
+            pane = null;
+
+            if (!PanesByHwnd.TryGetValue(windowHandle, out var trackedPane))
+            {
+                return false;
+            }
+
+            if (!TryUsePane(
+                    windowHandle,
+                    trackedPane,
+                    "Validate task pane",
+                    candidate =>
+                    {
+                        var isVisible = candidate.Visible;
+                        var contentControl = candidate.ContentControl;
+                    }))
+            {
+                return false;
+            }
+
+            pane = trackedPane;
+            return true;
+        }
+
+        private static bool TrySetPaneVisible(int windowHandle, ExcelCustomTaskPane pane, bool isVisible, string operation)
+        {
+            return TryUsePane(windowHandle, pane, operation, candidate => candidate.Visible = isVisible);
+        }
+
+        private static bool TryUsePane(int windowHandle, ExcelCustomTaskPane pane, string operation, Action<ExcelCustomTaskPane> action)
+        {
+            try
+            {
+                action(pane);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                HandlePaneAccessException(windowHandle, pane, operation, ex);
+                return false;
+            }
+        }
+
+        private static bool TryGetPaneValue<T>(int windowHandle, ExcelCustomTaskPane pane, string operation, Func<ExcelCustomTaskPane, T> getter, out T value)
+        {
+            try
+            {
+                value = getter(pane);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                value = default(T);
+                HandlePaneAccessException(windowHandle, pane, operation, ex);
+                return false;
+            }
+        }
+
+        private static void HandlePaneAccessException(int windowHandle, ExcelCustomTaskPane pane, string operation, Exception exception)
+        {
+            if (IsDeletedPaneException(exception))
+            {
+                ExcelInteropTrace.TraceDebug($"Task pane for hwnd {windowHandle} is no longer valid during '{operation}'.");
+            }
+            else
+            {
+                ExcelInteropTrace.TraceComError(operation, exception);
+            }
+
+            RetirePane(windowHandle, pane, operation);
+        }
+
+        private static bool IsDeletedPaneException(Exception exception)
+        {
+            while (exception != null)
+            {
+                if (exception is ObjectDisposedException)
+                {
+                    return true;
+                }
+
+                var message = exception.Message;
+                if (!string.IsNullOrWhiteSpace(message) &&
+                    (message.IndexOf("taskpane has been deleted", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     message.IndexOf("no longer valid", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return true;
+                }
+
+                exception = exception.InnerException;
+            }
+
+            return false;
+        }
+
+        private static List<KeyValuePair<int, ExcelCustomTaskPane>> SnapshotPanes()
+        {
+            return new List<KeyValuePair<int, ExcelCustomTaskPane>>(PanesByHwnd);
         }
     }
 }

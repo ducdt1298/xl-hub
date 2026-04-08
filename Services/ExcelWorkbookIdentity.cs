@@ -1,3 +1,5 @@
+using System;
+using System.Text;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace XlPilot.Services
@@ -6,9 +8,10 @@ namespace XlPilot.Services
     {
         public static string BuildKey(string workbookName, string fullPath)
         {
-            return string.IsNullOrWhiteSpace(fullPath)
-                ? workbookName
-                : fullPath;
+            return NormalizeKey(
+                string.IsNullOrWhiteSpace(fullPath)
+                    ? workbookName
+                    : fullPath);
         }
 
         public static string ResolveFullPath(Excel.Workbook workbook)
@@ -31,6 +34,21 @@ namespace XlPilot.Services
             }
 
             return BuildKey(workbook.Name, ResolveFullPath(workbook));
+        }
+
+        public static string NormalizeKey(string value)
+        {
+            return string.IsNullOrEmpty(value)
+                ? value
+                : value.Normalize(NormalizationForm.FormC);
+        }
+
+        public static bool EqualsKey(string left, string right)
+        {
+            return string.Equals(
+                NormalizeKey(left),
+                NormalizeKey(right),
+                StringComparison.OrdinalIgnoreCase);
         }
     }
 }

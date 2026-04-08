@@ -57,7 +57,15 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    FindWorkbookByKey(workbookKey)?.Activate();
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        ExcelInteropTrace.TraceDebug(
+                            $"ActivateWorkbook skipped because workbook key was not found: '{workbookKey}'.");
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
                 }
                 catch (Exception exception)
                 {
@@ -471,8 +479,10 @@ namespace XlPilot.Services
             }
 
             var activeWorkbookKey = ExcelWorkbookIdentity.ResolveKey(_application?.ActiveWorkbook);
-            if (!string.Equals(activeWorkbookKey, workbookKey, StringComparison.OrdinalIgnoreCase))
+            if (!ExcelWorkbookIdentity.EqualsKey(activeWorkbookKey, workbookKey))
             {
+                ExcelInteropTrace.TraceDebug(
+                    $"Activating workbook from panel. active='{activeWorkbookKey ?? "<none>"}', target='{workbookKey}'.");
                 workbook.Activate();
             }
         }
@@ -488,10 +498,9 @@ namespace XlPilot.Services
             {
                 try
                 {
-                    if (string.Equals(
+                    if (ExcelWorkbookIdentity.EqualsKey(
                             ExcelWorkbookIdentity.ResolveKey(workbook),
-                            workbookKey,
-                            StringComparison.OrdinalIgnoreCase))
+                            workbookKey))
                     {
                         return workbook;
                     }
@@ -502,6 +511,8 @@ namespace XlPilot.Services
                 }
             }
 
+            ExcelInteropTrace.TraceDebug(
+                $"FindWorkbookByKey did not find workbook for key '{workbookKey ?? "<null>"}'.");
             return null;
         }
 
