@@ -31,7 +31,10 @@ namespace XlPilot.ViewModels
         private bool _workbooksDirty;
         private bool _sheetsDirty;
 
-        public NavigatorViewModel(ExcelInteropService excelService, PaneStateService paneStateService)
+        public NavigatorViewModel(
+            ExcelInteropService excelService,
+            PaneStateService paneStateService,
+            WorkbookNotesStoreService notesStoreService)
         {
             _excelService = excelService;
             _paneStateService = paneStateService;
@@ -40,6 +43,7 @@ namespace XlPilot.ViewModels
             Workbooks = new ObservableCollection<WorkbookItem>();
             Sheets = new ObservableCollection<SheetItem>();
             Search = new SearchViewModel(_excelService);
+            Notes = new NotesViewModel(_excelService, notesStoreService);
 
             SwitchWorkbookCommand = new RelayCommand(
                 parameter => _excelService.ActivateWorkbook((parameter as WorkbookItem)?.Key),
@@ -80,6 +84,8 @@ namespace XlPilot.ViewModels
         public RelayCommand SwitchSheetCommand { get; }
 
         public SearchViewModel Search { get; }
+
+        public NotesViewModel Notes { get; }
 
         public WorkbookItem ActiveWorkbook
         {
@@ -430,6 +436,7 @@ namespace XlPilot.ViewModels
             _paneStateService.StateChanged -= OnPaneStateChanged;
             SetContextTargetSheet(null);
             Search.Dispose();
+            Notes.Dispose();
         }
 
         private string ValidateSheetName(string currentName, string candidateName)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -17,6 +18,7 @@ namespace XlPilot.Services
         private readonly Excel.AppEvents_Event _applicationEvents;
         private readonly ExcelCatalogSnapshotService _catalogService;
         private readonly ExcelSearchService _searchService;
+        private readonly WorkbookNotesStoreService _workbookNotesStoreService;
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
         private readonly PaneStateService _paneStateService;
@@ -28,10 +30,14 @@ namespace XlPilot.Services
         private bool _nativeSheetMetadataWatchQueued;
         private bool _disposed;
         private int _invalidationBurstCount;
+        private string _pendingWorkbookBeforeSaveKey;
 
-        public ExcelInteropService(PaneStateService paneStateService)
+        public ExcelInteropService(
+            PaneStateService paneStateService,
+            WorkbookNotesStoreService workbookNotesStoreService)
         {
             _paneStateService = paneStateService ?? throw new ArgumentNullException(nameof(paneStateService));
+            _workbookNotesStoreService = workbookNotesStoreService ?? throw new ArgumentNullException(nameof(workbookNotesStoreService));
             _application = (Excel.Application)ExcelDnaUtil.Application;
             _applicationEvents = (Excel.AppEvents_Event)_application;
             _catalogService = new ExcelCatalogSnapshotService(_application);
@@ -51,11 +57,54 @@ namespace XlPilot.Services
 
         public event EventHandler ActiveWindowChanged;
 
+        public event EventHandler<WorkbookNotesMigrationEventArgs> WorkbookNotesMigrationRequested;
+
         public int? GetActiveWindowHandle() => _catalogService.GetActiveWindowHandle();
 
         public string GetActiveWorkbookName() => _catalogService.GetActiveWorkbookName();
 
+        public string GetActiveWorkbookKey() => _catalogService.GetActiveWorkbookKey();
+
+        public string GetActiveWorkbookFullPath()
+        {
+            try
+            {
+                return GetWorkbookFullPathOrNull(_application?.ActiveWorkbook);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetActiveWorkbookFullPath), exception);
+                return null;
+            }
+        }
+
         public string GetActiveSheetName() => _catalogService.GetActiveSheetName();
+
+        public string GetActiveCellAddress()
+        {
+            try
+            {
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                if (!(_application?.ActiveCell is Excel.Range activeCell))
+                {
+                    return null;
+                }
+
+                dynamic activeCellDynamic = activeCell;
+                return activeCellDynamic.Address[false, false, Excel.XlReferenceStyle.xlA1];
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetActiveCellAddress), exception);
+                return null;
+            }
+        }
 
         public IReadOnlyList<WorkbookItem> GetAllWorkbooks() => _catalogService.GetAllWorkbooks();
 
@@ -374,6 +423,92 @@ namespace XlPilot.Services
             _searchService.ReplaceAllMatches(options, replacementText, onUpdate);
         }
 
+        public void ActivateCell(
+            string workbookKey,
+            string sheetName,
+            string cellAddress,
+            Action<CellActivationCompletion> onCompleted = null)
+        {
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                string.IsNullOrWhiteSpace(sheetName) ||
+                string.IsNullOrWhiteSpace(cellAddress))
+            {
+                PublishCellActivationCompletion(
+                    onCompleted,
+                    new CellActivationCompletion(
+                        false,
+                        new InvalidOperationException("A workbook, sheet, and cell address are required.")));
+                return;
+            }
+
+            if (_disposed)
+            {
+                PublishCellActivationCompletion(
+                    onCompleted,
+                    new CellActivationCompletion(
+                        false,
+                        new InvalidOperationException("Cell activation service is no longer available.")));
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The workbook for this note is no longer open.")));
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var sheet = FindSheet(workbook, sheetName);
+                    if (sheet == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The sheet saved with this note could not be found.")));
+                        return;
+                    }
+
+                    dynamic dynamicSheet = sheet;
+                    dynamicSheet.Activate();
+
+                    dynamic targetRange = dynamicSheet.Range[cellAddress];
+                    if (targetRange == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The cell saved with this note could not be found.")));
+                        return;
+                    }
+
+                    targetRange.Select();
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(true));
+                }
+                catch (COMException exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ActivateCell), exception);
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ActivateCell), exception);
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
+                }
+            });
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -392,6 +527,7 @@ namespace XlPilot.Services
         {
             _applicationEvents.WorkbookOpen += OnWorkbookOpen;
             _applicationEvents.NewWorkbook += OnNewWorkbook;
+            _applicationEvents.WorkbookBeforeSave += OnWorkbookBeforeSave;
             _applicationEvents.WorkbookBeforeClose += OnWorkbookBeforeClose;
             _applicationEvents.WorkbookActivate += OnWorkbookActivate;
             _applicationEvents.WorkbookAfterSave += OnWorkbookAfterSave;
@@ -408,6 +544,7 @@ namespace XlPilot.Services
             {
                 _applicationEvents.WorkbookOpen -= OnWorkbookOpen;
                 _applicationEvents.NewWorkbook -= OnNewWorkbook;
+                _applicationEvents.WorkbookBeforeSave -= OnWorkbookBeforeSave;
                 _applicationEvents.WorkbookBeforeClose -= OnWorkbookBeforeClose;
                 _applicationEvents.WorkbookActivate -= OnWorkbookActivate;
                 _applicationEvents.WorkbookAfterSave -= OnWorkbookAfterSave;
@@ -489,6 +626,25 @@ namespace XlPilot.Services
                 ExcelInteropTrace.TraceComError(
                     nameof(PublishSearchActivationCompletionWhenUnavailable),
                     exception);
+            }
+        }
+
+        private static void PublishCellActivationCompletion(
+            Action<CellActivationCompletion> onCompleted,
+            CellActivationCompletion completion)
+        {
+            if (onCompleted == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onCompleted(completion ?? new CellActivationCompletion(false));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishCellActivationCompletion), exception);
             }
         }
 
@@ -920,11 +1076,45 @@ namespace XlPilot.Services
             }
         }
 
+        private void RaiseWorkbookNotesMigrationRequested(WorkbookNotesMigrationEventArgs eventArgs)
+        {
+            var eventHandler = WorkbookNotesMigrationRequested;
+            if (eventHandler == null)
+            {
+                return;
+            }
+
+            foreach (EventHandler<WorkbookNotesMigrationEventArgs> handler in eventHandler.GetInvocationList())
+            {
+                try
+                {
+                    handler(this, eventArgs);
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(WorkbookNotesMigrationRequested), exception);
+                }
+            }
+        }
+
         private void OnWorkbookOpen(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
         private void OnNewWorkbook(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
+
+        private void OnWorkbookBeforeSave(Excel.Workbook workbook, bool saveAsUi, ref bool cancel)
+        {
+            try
+            {
+                _pendingWorkbookBeforeSaveKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(OnWorkbookBeforeSave), exception);
+                _pendingWorkbookBeforeSaveKey = null;
+            }
+        }
 
         private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
@@ -932,8 +1122,19 @@ namespace XlPilot.Services
         private void OnWorkbookActivate(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
-        private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success) =>
+        private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success)
+        {
+            if (success)
+            {
+                TryMigrateWorkbookNotesAfterSave(workbook);
+            }
+            else
+            {
+                _pendingWorkbookBeforeSaveKey = null;
+            }
+
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
+        }
 
         private void OnSheetBeforeDelete(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
@@ -949,6 +1150,53 @@ namespace XlPilot.Services
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
+
+        private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
+        {
+            var sourceWorkbookKey = _pendingWorkbookBeforeSaveKey;
+            _pendingWorkbookBeforeSaveKey = null;
+
+            if (workbook == null || string.IsNullOrWhiteSpace(sourceWorkbookKey))
+            {
+                return;
+            }
+
+            try
+            {
+                var destinationWorkbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                if (ExcelWorkbookIdentity.EqualsKey(sourceWorkbookKey, destinationWorkbookKey))
+                {
+                    return;
+                }
+
+                var fullPath = GetWorkbookFullPathOrNull(workbook);
+                RaiseWorkbookNotesMigrationRequested(
+                    new WorkbookNotesMigrationEventArgs(
+                        sourceWorkbookKey,
+                        destinationWorkbookKey,
+                        workbook.Name,
+                        fullPath));
+                _workbookNotesStoreService.MigrateWorkbookNotes(
+                    sourceWorkbookKey,
+                    destinationWorkbookKey,
+                    workbook.Name,
+                    fullPath);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryMigrateWorkbookNotesAfterSave), exception);
+            }
+        }
+
+        private static string GetWorkbookFullPathOrNull(Excel.Workbook workbook)
+        {
+            if (workbook == null || string.IsNullOrWhiteSpace(workbook.Path))
+            {
+                return null;
+            }
+
+            return workbook.FullName;
+        }
 
         private sealed class ActiveWorkbookMetadataSignature
         {

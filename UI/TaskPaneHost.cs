@@ -26,7 +26,8 @@ namespace XlPilot.UI
             _navigatorControl = new MainNavigatorControl();
             _viewModel = new NavigatorViewModel(
                 AddInContext.ExcelService,
-                AddInContext.PaneStateService);
+                AddInContext.PaneStateService,
+                AddInContext.NotesStoreService);
             _navigatorControl.DataContext = _viewModel;
 
             _elementHost = new ElementHost

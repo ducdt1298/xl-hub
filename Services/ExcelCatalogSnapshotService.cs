@@ -48,6 +48,8 @@ namespace XlPilot.Services
 
         public string GetActiveWorkbookName() => _snapshot.ActiveWorkbookName;
 
+        public string GetActiveWorkbookKey() => _snapshot.ActiveWorkbookKey;
+
         public string GetActiveSheetName() => _snapshot.ActiveSheetName;
 
         public IReadOnlyList<WorkbookItem> GetAllWorkbooks()

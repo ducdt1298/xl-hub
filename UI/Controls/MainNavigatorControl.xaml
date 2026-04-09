@@ -41,6 +41,10 @@
             <TabItem Header="Search" Style="{StaticResource NavigatorRootTabItemStyle}">
                 <controls:SearchPanel Margin="6" DataContext="{Binding Search}" />
             </TabItem>
+
+            <TabItem Header="Notes" Style="{StaticResource NavigatorRootTabItemStyle}">
+                <controls:NotesPanel Margin="6" DataContext="{Binding Notes}" />
+            </TabItem>
         </TabControl>
     </Border>
 </UserControl>

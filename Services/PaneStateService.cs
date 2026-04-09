@@ -89,7 +89,7 @@ namespace XlPilot.Services
         public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
         {
             UpdateState(
-                state => state.SelectedTabIndex = Math.Max(0, Math.Min(1, selectedTabIndex)),
+                state => state.SelectedTabIndex = Math.Max(0, Math.Min(2, selectedTabIndex)),
                 PaneStateChangeKind.SelectedTabIndex,
                 sourceWindowHandle);
         }
@@ -309,7 +309,7 @@ namespace XlPilot.Services
                 else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
                 {
-                    state.SelectedTabIndex = Math.Max(0, Math.Min(1, selectedTabIndex));
+                    state.SelectedTabIndex = Math.Max(0, Math.Min(2, selectedTabIndex));
                 }
             }
 

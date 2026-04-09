@@ -8,10 +8,13 @@ namespace XlPilot
 
         public static PaneStateService PaneStateService { get; private set; }
 
+        public static WorkbookNotesStoreService NotesStoreService { get; private set; }
+
         public static void Initialize()
         {
             PaneStateService = new PaneStateService();
-            ExcelService = new ExcelInteropService(PaneStateService);
+            NotesStoreService = new WorkbookNotesStoreService();
+            ExcelService = new ExcelInteropService(PaneStateService, NotesStoreService);
             CTPManager.Initialize();
         }
 
@@ -23,6 +26,7 @@ namespace XlPilot
             PaneStateService?.Dispose();
             ExcelService = null;
             PaneStateService = null;
+            NotesStoreService = null;
         }
     }
 }

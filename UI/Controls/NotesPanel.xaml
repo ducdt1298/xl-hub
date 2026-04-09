@@ -1,0 +1,294 @@
+<UserControl x:Class="XlPilot.UI.Controls.NotesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinHeight="160">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+
+            <Style x:Key="NotesActionButtonStyle"
+                   TargetType="Button"
+                   BasedOn="{StaticResource SearchIconButtonStyle}">
+                <Setter Property="MinWidth" Value="56" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+            </Style>
+
+            <Style x:Key="NotesWorkbookTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="NotesListBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+            </Style>
+
+            <Style x:Key="NotesListBoxStyle" TargetType="ListBox" BasedOn="{StaticResource NavigatorListBoxStyle}">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+            </Style>
+
+            <Style x:Key="NotesListBoxItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="ItemBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="8,6"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource SearchResultSelectedBrush}" />
+                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource SearchResultSelectedBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="NotesTitleTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="NotesMetaTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
+                <Setter Property="Opacity" Value="0.82" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="NotesEditorLabelStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="Margin" Value="0,0,0,4" />
+            </Style>
+
+            <Style x:Key="NotesEditorTextBoxStyle" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="NotesEmptyStateTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
+                <Setter Property="Margin" Value="12" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="WORKBOOK"
+                           Style="{StaticResource NavigatorSectionLabelStyle}" />
+                <TextBlock Text="{Binding CurrentWorkbookLabel}"
+                           Style="{StaticResource NotesWorkbookTitleStyle}" />
+            </StackPanel>
+
+            <Button Grid.Column="1"
+                    Margin="0,0,4,0"
+                    Content="New"
+                    Command="{Binding NewNoteCommand}"
+                    Style="{StaticResource NotesActionButtonStyle}" />
+
+            <Button Grid.Column="2"
+                    Margin="0,0,4,0"
+                    Content="Delete"
+                    Command="{Binding DeleteSelectedNoteCommand}"
+                    Style="{StaticResource NotesActionButtonStyle}" />
+
+            <Button Grid.Column="3"
+                    Content="Go to"
+                    Command="{Binding GoToSelectedNoteCommand}"
+                    Style="{StaticResource NotesActionButtonStyle}" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource NotesListBorderStyle}">
+                <Grid>
+                    <ListBox x:Name="NotesListBox"
+                             Style="{StaticResource NotesListBoxStyle}"
+                             ItemContainerStyle="{StaticResource NotesListBoxItemStyle}"
+                             ItemsSource="{Binding Notes}"
+                             SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
+                             MouseDoubleClick="NotesListBox_MouseDoubleClick"
+                             KeyDown="NotesListBox_KeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DisplayTitle}"
+                                               Style="{StaticResource NotesTitleTextStyle}" />
+                                    <TextBlock Margin="0,2,0,0"
+                                               Text="{Binding LocationText}"
+                                               Style="{StaticResource NotesMetaTextStyle}" />
+                                    <TextBlock Margin="0,1,0,0"
+                                               Text="{Binding UpdatedAtDisplayText}"
+                                               Style="{StaticResource NotesMetaTextStyle}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <TextBlock Text="No active workbook.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasActiveWorkbook}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock Text="No notes yet for this workbook.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasActiveWorkbook}" Value="True" />
+                                            <Condition Binding="{Binding HasNotes}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource NotesListBorderStyle}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="Title"
+                               Style="{StaticResource NotesEditorLabelStyle}" />
+
+                    <TextBox Grid.Row="1"
+                             Margin="0,0,0,8"
+                             Style="{StaticResource NotesEditorTextBoxStyle}"
+                             IsEnabled="{Binding IsEditorEnabled}"
+                             Text="{Binding SelectedNote.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding SelectedNote.LocationText}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource NotesMetaTextStyle}">
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNote}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock Grid.Row="3"
+                               Text="Body"
+                               Style="{StaticResource NotesEditorLabelStyle}" />
+
+                    <TextBox Grid.Row="4"
+                             Style="{StaticResource NotesEditorTextBoxStyle}"
+                             IsEnabled="{Binding IsEditorEnabled}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Disabled"
+                             Text="{Binding SelectedNote.Body, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2"
+                Margin="0,6,0,0"
+                BorderBrush="{StaticResource NavigatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Background="{StaticResource NavigatorBackgroundBrush}">
+            <TextBlock Margin="8,4"
+                       Text="{Binding StatusText}"
+                       Style="{StaticResource SearchResultSummaryTextStyle}" />
+        </Border>
+    </Grid>
+</UserControl>
