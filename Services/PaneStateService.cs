@@ -212,7 +212,7 @@ namespace XlPilot.Services
 
         public bool ShowHiddenSheets { get; set; }
 
-        public MsoCTPDockPosition DockPosition { get; set; } = MsoCTPDockPosition.msoCTPDockPositionLeft;
+        public MsoCTPDockPosition DockPosition { get; set; } = MsoCTPDockPosition.msoCTPDockPositionRight;
 
         public int PaneWidth { get; set; } = 320;
 

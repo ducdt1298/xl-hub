@@ -24,6 +24,10 @@ namespace XlPilot.Services
         public bool SheetCatalogChanged { get; set; }
 
         public bool ActiveWindowChanged { get; set; }
+
+        public bool RebuiltWorkbookCatalog { get; set; }
+
+        public bool RebuiltSheetCatalog { get; set; }
     }
 
     internal sealed class ExcelCatalogSnapshotService
@@ -133,7 +137,9 @@ namespace XlPilot.Services
                 SheetCatalogChanged =
                     !ExcelWorkbookIdentity.EqualsKey(previous.ActiveWorkbookKey, next.ActiveWorkbookKey) ||
                     !SheetListsEqual(previous.Sheets, next.Sheets),
-                ActiveWindowChanged = previous.ActiveWindowHandle != next.ActiveWindowHandle
+                ActiveWindowChanged = previous.ActiveWindowHandle != next.ActiveWindowHandle,
+                RebuiltWorkbookCatalog = shouldRebuildWorkbooks,
+                RebuiltSheetCatalog = shouldRebuildSheets
             };
         }
 

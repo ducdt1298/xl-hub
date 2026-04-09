@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
 using XlPilot.Models;
@@ -9,24 +10,39 @@ namespace XlPilot.Services
 {
     internal sealed class ExcelInteropService : IDisposable
     {
+        private const int NativeSheetMetadataWatcherIntervalMilliseconds = 750;
+        private const string PersonalWorkbookName = "PERSONAL.XLSB";
+
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
         private readonly ExcelCatalogSnapshotService _catalogService;
         private readonly ExcelSearchService _searchService;
         private readonly object _invalidationSync = new object();
+        private readonly object _nativeSheetMetadataSync = new object();
+        private readonly PaneStateService _paneStateService;
+        private readonly Timer _nativeSheetMetadataWatcher;
 
         private CatalogInvalidation _pendingInvalidation;
+        private ActiveWorkbookMetadataSignature _lastObservedActiveWorkbookMetadata;
         private bool _invalidationQueued;
+        private bool _nativeSheetMetadataWatchQueued;
         private bool _disposed;
         private int _invalidationBurstCount;
 
-        public ExcelInteropService()
+        public ExcelInteropService(PaneStateService paneStateService)
         {
+            _paneStateService = paneStateService ?? throw new ArgumentNullException(nameof(paneStateService));
             _application = (Excel.Application)ExcelDnaUtil.Application;
             _applicationEvents = (Excel.AppEvents_Event)_application;
             _catalogService = new ExcelCatalogSnapshotService(_application);
             _searchService = new ExcelSearchService(_application);
+            _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
+            _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             AttachEvents();
+            _paneStateService.StateChanged += OnPaneStateChanged;
+            UpdateNativeSheetMetadataWatcherState(
+                _paneStateService.CurrentState.IsPaneVisible,
+                queueImmediateCheck: false);
         }
 
         public event EventHandler WorkbookCatalogChanged;
@@ -366,6 +382,9 @@ namespace XlPilot.Services
             }
 
             _disposed = true;
+            _paneStateService.StateChanged -= OnPaneStateChanged;
+            UpdateNativeSheetMetadataWatcherState(isPaneVisible: false, queueImmediateCheck: false);
+            _nativeSheetMetadataWatcher.Dispose();
             DetachEvents();
         }
 
@@ -376,6 +395,7 @@ namespace XlPilot.Services
             _applicationEvents.WorkbookBeforeClose += OnWorkbookBeforeClose;
             _applicationEvents.WorkbookActivate += OnWorkbookActivate;
             _applicationEvents.WorkbookAfterSave += OnWorkbookAfterSave;
+            _applicationEvents.SheetBeforeDelete += OnSheetBeforeDelete;
             _applicationEvents.SheetActivate += OnSheetActivate;
             _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
@@ -391,6 +411,7 @@ namespace XlPilot.Services
                 _applicationEvents.WorkbookBeforeClose -= OnWorkbookBeforeClose;
                 _applicationEvents.WorkbookActivate -= OnWorkbookActivate;
                 _applicationEvents.WorkbookAfterSave -= OnWorkbookAfterSave;
+                _applicationEvents.SheetBeforeDelete -= OnSheetBeforeDelete;
                 _applicationEvents.SheetActivate -= OnSheetActivate;
                 _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
@@ -561,6 +582,259 @@ namespace XlPilot.Services
             }
         }
 
+        private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
+        {
+            if (e.ChangeKind != PaneStateChangeKind.PaneVisibility)
+            {
+                return;
+            }
+
+            var isPaneVisible = _paneStateService.CurrentState.IsPaneVisible;
+            UpdateNativeSheetMetadataWatcherState(isPaneVisible, queueImmediateCheck: isPaneVisible);
+        }
+
+        private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)
+        {
+            lock (_nativeSheetMetadataSync)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _nativeSheetMetadataWatcher.Change(
+                    isPaneVisible ? NativeSheetMetadataWatcherIntervalMilliseconds : Timeout.Infinite,
+                    isPaneVisible ? NativeSheetMetadataWatcherIntervalMilliseconds : Timeout.Infinite);
+
+                if (!isPaneVisible)
+                {
+                    _nativeSheetMetadataWatchQueued = false;
+                }
+            }
+
+            if (isPaneVisible && queueImmediateCheck)
+            {
+                QueueNativeSheetMetadataCheck();
+            }
+        }
+
+        private void OnNativeSheetMetadataWatcherTick(object state)
+        {
+            QueueNativeSheetMetadataCheck();
+        }
+
+        private void QueueNativeSheetMetadataCheck()
+        {
+            lock (_nativeSheetMetadataSync)
+            {
+                if (_disposed ||
+                    !_paneStateService.CurrentState.IsPaneVisible ||
+                    _nativeSheetMetadataWatchQueued)
+                {
+                    return;
+                }
+
+                _nativeSheetMetadataWatchQueued = true;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(ProcessNativeSheetMetadataCheck);
+        }
+
+        private void ProcessNativeSheetMetadataCheck()
+        {
+            lock (_nativeSheetMetadataSync)
+            {
+                _nativeSheetMetadataWatchQueued = false;
+            }
+
+            if (_disposed || !_paneStateService.CurrentState.IsPaneVisible)
+            {
+                return;
+            }
+
+            var currentMetadata = CaptureActiveWorkbookMetadata();
+            var invalidation = DetermineCatalogInvalidation(currentMetadata);
+            if (invalidation == CatalogInvalidation.None)
+            {
+                UpdateNativeSheetMetadataBaseline(currentMetadata);
+                return;
+            }
+
+            ExcelInteropTrace.TraceDebug(
+                $"Detected native sheet metadata change. invalidation={invalidation}");
+            InvalidateCatalog(invalidation);
+        }
+
+        private ActiveWorkbookMetadataSignature CaptureActiveWorkbookMetadata()
+        {
+            try
+            {
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return ActiveWorkbookMetadataSignature.Empty;
+                }
+
+                var workbookName = workbook.Name;
+                var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                var activeSheetName = GetActiveSheetNameSafe();
+                var sheets = new List<SheetMetadataSignature>();
+                var index = 1;
+
+                foreach (object sheetObject in workbook.Sheets)
+                {
+                    var sheetMetadata = CreateSheetMetadataSignature(sheetObject, index);
+                    if (sheetMetadata != null)
+                    {
+                        sheets.Add(sheetMetadata);
+                    }
+
+                    index++;
+                }
+
+                return new ActiveWorkbookMetadataSignature(
+                    workbookName,
+                    workbookKey,
+                    activeSheetName,
+                    sheets);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CaptureActiveWorkbookMetadata), exception);
+                return ActiveWorkbookMetadataSignature.Empty;
+            }
+        }
+
+        private string GetActiveSheetNameSafe()
+        {
+            try
+            {
+                return (_application?.ActiveSheet as dynamic)?.Name as string;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetActiveSheetNameSafe), exception);
+                return null;
+            }
+        }
+
+        private SheetMetadataSignature CreateSheetMetadataSignature(object sheetObject, int index)
+        {
+            if (sheetObject == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var sheet = sheetObject as dynamic;
+                var name = sheet?.Name as string;
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return null;
+                }
+
+                var isVisible = true;
+                try
+                {
+                    isVisible = Convert.ToInt32(sheet.Visible) ==
+                                (int)Excel.XlSheetVisibility.xlSheetVisible;
+                }
+                catch (Exception)
+                {
+                    isVisible = true;
+                }
+
+                return new SheetMetadataSignature(name, index, isVisible);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CreateSheetMetadataSignature), exception);
+                return null;
+            }
+        }
+
+        private CatalogInvalidation DetermineCatalogInvalidation(ActiveWorkbookMetadataSignature currentMetadata)
+        {
+            ActiveWorkbookMetadataSignature previousMetadata;
+            lock (_nativeSheetMetadataSync)
+            {
+                previousMetadata = _lastObservedActiveWorkbookMetadata ?? ActiveWorkbookMetadataSignature.Empty;
+            }
+
+            var workbookIdentityChanged = !ExcelWorkbookIdentity.EqualsKey(
+                previousMetadata.WorkbookKey,
+                currentMetadata?.WorkbookKey);
+            var workbookNameChanged = !string.Equals(
+                previousMetadata.WorkbookName,
+                currentMetadata?.WorkbookName,
+                StringComparison.Ordinal);
+            var sheetCatalogChanged = !previousMetadata.HasSameSheetCatalog(currentMetadata);
+            var activeSheetChanged = !string.Equals(
+                previousMetadata.ActiveSheetName,
+                currentMetadata?.ActiveSheetName,
+                StringComparison.Ordinal);
+
+            var invalidation = CatalogInvalidation.None;
+            if (workbookIdentityChanged || workbookNameChanged)
+            {
+                invalidation |= CatalogInvalidation.WorkbookCatalog;
+            }
+
+            if (workbookIdentityChanged || sheetCatalogChanged)
+            {
+                invalidation |= CatalogInvalidation.SheetCatalog;
+            }
+
+            if (workbookIdentityChanged || sheetCatalogChanged || activeSheetChanged)
+            {
+                invalidation |= CatalogInvalidation.ActiveContext;
+            }
+
+            return invalidation;
+        }
+
+        private void UpdateNativeSheetMetadataBaseline(ActiveWorkbookMetadataSignature metadata)
+        {
+            lock (_nativeSheetMetadataSync)
+            {
+                _lastObservedActiveWorkbookMetadata = metadata ?? ActiveWorkbookMetadataSignature.Empty;
+            }
+        }
+
+        private void RefreshNativeSheetMetadataBaseline(CatalogRefreshResult refreshResult)
+        {
+            if (!_paneStateService.CurrentState.IsPaneVisible)
+            {
+                return;
+            }
+
+            var currentMetadata = CaptureActiveWorkbookMetadata();
+            if (refreshResult?.RebuiltSheetCatalog == true)
+            {
+                UpdateNativeSheetMetadataBaseline(currentMetadata);
+                return;
+            }
+
+            MergeNativeSheetMetadataBaseline(currentMetadata);
+        }
+
+        private void MergeNativeSheetMetadataBaseline(ActiveWorkbookMetadataSignature currentMetadata)
+        {
+            lock (_nativeSheetMetadataSync)
+            {
+                var previousMetadata = _lastObservedActiveWorkbookMetadata ?? ActiveWorkbookMetadataSignature.Empty;
+                var nextMetadata = currentMetadata ?? ActiveWorkbookMetadataSignature.Empty;
+
+                _lastObservedActiveWorkbookMetadata = new ActiveWorkbookMetadataSignature(
+                    nextMetadata.WorkbookName,
+                    nextMetadata.WorkbookKey,
+                    nextMetadata.ActiveSheetName,
+                    previousMetadata.Sheets);
+            }
+        }
+
         private void InvalidateCatalog(CatalogInvalidation invalidation)
         {
             lock (_invalidationSync)
@@ -622,6 +896,8 @@ namespace XlPilot.Services
             {
                 RaiseEventSafely(ActiveWindowChanged, nameof(ActiveWindowChanged));
             }
+
+            RefreshNativeSheetMetadataBaseline(refreshResult);
         }
 
         private void RaiseEventSafely(EventHandler eventHandler, string eventName)
@@ -659,6 +935,9 @@ namespace XlPilot.Services
         private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
+        private void OnSheetBeforeDelete(object sheet) =>
+            InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
+
         private void OnSheetActivate(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
@@ -670,5 +949,73 @@ namespace XlPilot.Services
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
+
+        private sealed class ActiveWorkbookMetadataSignature
+        {
+            public static readonly ActiveWorkbookMetadataSignature Empty =
+                new ActiveWorkbookMetadataSignature(null, null, null, Array.Empty<SheetMetadataSignature>());
+
+            public ActiveWorkbookMetadataSignature(
+                string workbookName,
+                string workbookKey,
+                string activeSheetName,
+                IReadOnlyList<SheetMetadataSignature> sheets)
+            {
+                WorkbookName = workbookName;
+                WorkbookKey = workbookKey;
+                ActiveSheetName = activeSheetName;
+                Sheets = sheets ?? Array.Empty<SheetMetadataSignature>();
+            }
+
+            public string WorkbookName { get; }
+
+            public string WorkbookKey { get; }
+
+            public string ActiveSheetName { get; }
+
+            public IReadOnlyList<SheetMetadataSignature> Sheets { get; }
+
+            public bool HasSameSheetCatalog(ActiveWorkbookMetadataSignature other)
+            {
+                if (other == null || Sheets.Count != other.Sheets.Count)
+                {
+                    return false;
+                }
+
+                for (var index = 0; index < Sheets.Count; index++)
+                {
+                    if (!Sheets[index].EqualsSignature(other.Sheets[index]))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        private sealed class SheetMetadataSignature
+        {
+            public SheetMetadataSignature(string name, int index, bool isVisible)
+            {
+                Name = name;
+                Index = index;
+                IsVisible = isVisible;
+            }
+
+            public string Name { get; }
+
+            public int Index { get; }
+
+            public bool IsVisible { get; }
+
+            public bool EqualsSignature(SheetMetadataSignature other)
+            {
+                return other != null &&
+                       string.Equals(Name, other.Name, StringComparison.Ordinal) &&
+                       Index == other.Index &&
+                       IsVisible == other.IsVisible;
+            }
+        }
     }
 }

@@ -11,7 +11,7 @@ namespace XlPilot
         public static void Initialize()
         {
             PaneStateService = new PaneStateService();
-            ExcelService = new ExcelInteropService();
+            ExcelService = new ExcelInteropService(PaneStateService);
             CTPManager.Initialize();
         }
 
