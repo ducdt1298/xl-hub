@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using XlPilot.Models;
 using XlPilot.Services;
 
@@ -42,6 +46,12 @@ namespace XlPilot.ViewModels
             GoToSelectedNoteCommand = new RelayCommand(
                 _ => GoToSelectedNote(),
                 _ => CanGoToSelectedNote);
+            ExportNotesCommand = new RelayCommand(
+                _ => ExportNotes(),
+                _ => CanExportNotes);
+            ImportNotesCommand = new RelayCommand(
+                _ => ImportNotes(),
+                _ => CanImportNotes);
 
             _saveDebounceTimer = new DispatcherTimer(
                 TimeSpan.FromMilliseconds(250),
@@ -65,6 +75,10 @@ namespace XlPilot.ViewModels
         public RelayCommand DeleteSelectedNoteCommand { get; }
 
         public RelayCommand GoToSelectedNoteCommand { get; }
+
+        public RelayCommand ExportNotesCommand { get; }
+
+        public RelayCommand ImportNotesCommand { get; }
 
         public WorkbookNoteItem SelectedNote
         {
@@ -102,6 +116,10 @@ namespace XlPilot.ViewModels
         public bool CanDeleteSelectedNote => SelectedNote != null;
 
         public bool CanGoToSelectedNote => SelectedNote != null;
+
+        public bool CanExportNotes => HasActiveWorkbook && HasNotes;
+
+        public bool CanImportNotes => HasActiveWorkbook;
 
         public string StatusText
         {
@@ -198,6 +216,7 @@ namespace XlPilot.ViewModels
                 Notes.Clear();
                 OnPropertyChanged(nameof(HasNotes));
                 OnPropertyChanged(nameof(IsEditorEnabled));
+                RaiseCommandStates();
                 StatusText = "No active workbook.";
                 return;
             }
@@ -220,6 +239,7 @@ namespace XlPilot.ViewModels
 
             OnPropertyChanged(nameof(HasNotes));
             OnPropertyChanged(nameof(IsEditorEnabled));
+            RaiseCommandStates();
             StatusText = loadResult.HadReadError
                 ? "Could not read this workbook's notes. Started with an empty list."
                 : string.Format(
@@ -255,6 +275,7 @@ namespace XlPilot.ViewModels
             Notes.Insert(0, note);
             SelectedNote = note;
             OnPropertyChanged(nameof(HasNotes));
+            RaiseCommandStates();
             PersistNotes();
         }
 
@@ -282,6 +303,7 @@ namespace XlPilot.ViewModels
             }
 
             OnPropertyChanged(nameof(HasNotes));
+            RaiseCommandStates();
             PersistNotes("Deleted note.");
         }
 
@@ -314,6 +336,111 @@ namespace XlPilot.ViewModels
                             targetNote.LocationText)
                         : "Cannot navigate to the saved note location.";
                 }));
+        }
+
+        private void ExportNotes()
+        {
+            if (!HasActiveWorkbook || Notes.Count == 0)
+            {
+                StatusText = "No notes to export.";
+                return;
+            }
+
+            FlushPendingSave();
+
+            var dialog = new SaveFileDialog
+            {
+                AddExtension = true,
+                DefaultExt = ".md",
+                Filter = "Markdown files (*.md)|*.md|All files (*.*)|*.*",
+                FileName = GetDefaultExportFileName(),
+                InitialDirectory = GetDefaultNotesDirectory(),
+                OverwritePrompt = true,
+                Title = "Export notes"
+            };
+
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            try
+            {
+                var records = Notes
+                    .OrderByDescending(note => note.UpdatedAtUtc)
+                    .Select(CreateRecordFromNoteItem)
+                    .ToList();
+                var markdown = WorkbookNotesMarkdownService.ExportNotes(records, _currentWorkbookName);
+                File.WriteAllText(dialog.FileName, markdown, Encoding.UTF8);
+                StatusText = string.Format(
+                    CultureInfo.CurrentCulture,
+                    "Exported {0} note(s).",
+                    records.Count);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ExportNotes), exception);
+                StatusText = "Could not export notes right now.";
+            }
+        }
+
+        private void ImportNotes()
+        {
+            if (!HasActiveWorkbook)
+            {
+                StatusText = "No active workbook.";
+                return;
+            }
+
+            FlushPendingSave();
+
+            var dialog = new OpenFileDialog
+            {
+                AddExtension = true,
+                CheckFileExists = true,
+                DefaultExt = ".md",
+                Filter = "Markdown files (*.md)|*.md|All files (*.*)|*.*",
+                InitialDirectory = GetDefaultNotesDirectory(),
+                Multiselect = false,
+                Title = "Import notes"
+            };
+
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            try
+            {
+                var markdown = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+                var importedRecords = WorkbookNotesMarkdownService.ImportNotes(markdown)
+                    .Select(PrepareImportedRecord)
+                    .ToList();
+                var mergedRecords = MergeImportedRecords(importedRecords);
+
+                SelectedNote = null;
+                Notes.Clear();
+                Notes.AddRange(mergedRecords.Select(CreateNoteItem));
+                SelectedNote = Notes.FirstOrDefault();
+
+                OnPropertyChanged(nameof(HasNotes));
+                OnPropertyChanged(nameof(IsEditorEnabled));
+                RaiseCommandStates();
+                PersistNotes(string.Format(
+                    CultureInfo.CurrentCulture,
+                    "Imported {0} note(s).",
+                    importedRecords.Count));
+            }
+            catch (FormatException exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ImportNotes), exception);
+                StatusText = "Could not import this Markdown file.";
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ImportNotes), exception);
+                StatusText = "Could not import notes right now.";
+            }
         }
 
         private void OnWorkbookNotesMigrationRequested(object sender, WorkbookNotesMigrationEventArgs e)
@@ -438,6 +565,170 @@ namespace XlPilot.ViewModels
             }
         }
 
+        private IReadOnlyList<WorkbookNoteRecord> MergeImportedRecords(IEnumerable<WorkbookNoteRecord> importedRecords)
+        {
+            var mergedById = new Dictionary<string, WorkbookNoteRecord>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var note in Notes)
+            {
+                var record = CreateRecordFromNoteItem(note);
+                if (!string.IsNullOrWhiteSpace(record.Id))
+                {
+                    mergedById[record.Id] = record;
+                }
+            }
+
+            foreach (var importedRecord in importedRecords ?? Array.Empty<WorkbookNoteRecord>())
+            {
+                if (importedRecord == null || string.IsNullOrWhiteSpace(importedRecord.Id))
+                {
+                    continue;
+                }
+
+                if (mergedById.TryGetValue(importedRecord.Id, out var existingRecord))
+                {
+                    if (IsRecordNewer(importedRecord, existingRecord))
+                    {
+                        mergedById[importedRecord.Id] = importedRecord;
+                    }
+
+                    continue;
+                }
+
+                var duplicateId = FindDuplicateRecordId(mergedById, importedRecord);
+                if (!string.IsNullOrWhiteSpace(duplicateId))
+                {
+                    if (IsRecordNewer(importedRecord, mergedById[duplicateId]))
+                    {
+                        importedRecord.Id = duplicateId;
+                        mergedById[duplicateId] = importedRecord;
+                    }
+
+                    continue;
+                }
+
+                mergedById[importedRecord.Id] = importedRecord;
+            }
+
+            return mergedById.Values
+                .OrderByDescending(record => ParseUtcDate(record.UpdatedAtUtc))
+                .ToList();
+        }
+
+        private WorkbookNoteRecord CreateRecordFromNoteItem(WorkbookNoteItem note)
+        {
+            var now = DateTime.UtcNow;
+            var createdAtUtc = note == null || note.CreatedAtUtc == DateTime.MinValue
+                ? now
+                : note.CreatedAtUtc.ToUniversalTime();
+            var updatedAtUtc = note == null || note.UpdatedAtUtc == DateTime.MinValue
+                ? createdAtUtc
+                : note.UpdatedAtUtc.ToUniversalTime();
+
+            return new WorkbookNoteRecord
+            {
+                Id = note?.Id ?? string.Empty,
+                Title = note?.Title ?? string.Empty,
+                Body = note?.Body ?? string.Empty,
+                WorkbookKey = _currentWorkbookKey,
+                WorkbookName = _currentWorkbookName,
+                SheetName = note?.SheetName ?? string.Empty,
+                CellAddress = note?.CellAddress ?? string.Empty,
+                CreatedAtUtc = createdAtUtc.ToString("o", CultureInfo.InvariantCulture),
+                UpdatedAtUtc = updatedAtUtc.ToString("o", CultureInfo.InvariantCulture)
+            };
+        }
+
+        private WorkbookNoteRecord PrepareImportedRecord(WorkbookNoteRecord record)
+        {
+            var createdAtUtc = ParseUtcDate(record.CreatedAtUtc);
+            var updatedAtUtc = ParseUtcDate(record.UpdatedAtUtc);
+            if (updatedAtUtc < createdAtUtc)
+            {
+                updatedAtUtc = createdAtUtc;
+            }
+
+            return new WorkbookNoteRecord
+            {
+                Id = record.Id,
+                Title = record.Title ?? string.Empty,
+                Body = record.Body ?? string.Empty,
+                WorkbookKey = _currentWorkbookKey,
+                WorkbookName = _currentWorkbookName,
+                SheetName = record.SheetName ?? string.Empty,
+                CellAddress = record.CellAddress ?? string.Empty,
+                CreatedAtUtc = createdAtUtc.ToString("o", CultureInfo.InvariantCulture),
+                UpdatedAtUtc = updatedAtUtc.ToString("o", CultureInfo.InvariantCulture)
+            };
+        }
+
+        private static string FindDuplicateRecordId(
+            IReadOnlyDictionary<string, WorkbookNoteRecord> existingRecords,
+            WorkbookNoteRecord importedRecord)
+        {
+            foreach (var pair in existingRecords)
+            {
+                if (RecordsHaveSameContent(pair.Value, importedRecord))
+                {
+                    return pair.Key;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool RecordsHaveSameContent(WorkbookNoteRecord left, WorkbookNoteRecord right)
+        {
+            return string.Equals(left?.Title ?? string.Empty, right?.Title ?? string.Empty, StringComparison.Ordinal) &&
+                   string.Equals(NormalizeContentForCompare(left?.Body), NormalizeContentForCompare(right?.Body), StringComparison.Ordinal) &&
+                   string.Equals(left?.SheetName ?? string.Empty, right?.SheetName ?? string.Empty, StringComparison.Ordinal) &&
+                   string.Equals(left?.CellAddress ?? string.Empty, right?.CellAddress ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        private static bool IsRecordNewer(WorkbookNoteRecord candidateRecord, WorkbookNoteRecord existingRecord)
+        {
+            return ParseUtcDate(candidateRecord?.UpdatedAtUtc) > ParseUtcDate(existingRecord?.UpdatedAtUtc);
+        }
+
+        private static string NormalizeContentForCompare(string value)
+        {
+            return (value ?? string.Empty)
+                .Replace("\r\n", "\n")
+                .Replace("\r", "\n");
+        }
+
+        private string GetDefaultNotesDirectory()
+        {
+            if (!string.IsNullOrWhiteSpace(_currentWorkbookFullPath))
+            {
+                var workbookDirectory = Path.GetDirectoryName(_currentWorkbookFullPath);
+                if (!string.IsNullOrWhiteSpace(workbookDirectory) &&
+                    Directory.Exists(workbookDirectory))
+                {
+                    return workbookDirectory;
+                }
+            }
+
+            return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        }
+
+        private string GetDefaultExportFileName()
+        {
+            var baseName = string.IsNullOrWhiteSpace(_currentWorkbookName)
+                ? "XL Pilot Notes"
+                : Path.GetFileNameWithoutExtension(_currentWorkbookName);
+
+            foreach (var invalidChar in Path.GetInvalidFileNameChars())
+            {
+                baseName = baseName.Replace(invalidChar, '_');
+            }
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}-notes.md",
+                string.IsNullOrWhiteSpace(baseName) ? "XL Pilot Notes" : baseName);
+        }
+
         private WorkbookNoteItem CreateNoteItem(WorkbookNoteRecord record)
         {
             var createdAtUtc = ParseUtcDate(record.CreatedAtUtc);
@@ -524,6 +815,8 @@ namespace XlPilot.ViewModels
             NewNoteCommand.RaiseCanExecuteChanged();
             DeleteSelectedNoteCommand.RaiseCanExecuteChanged();
             GoToSelectedNoteCommand.RaiseCanExecuteChanged();
+            ExportNotesCommand.RaiseCanExecuteChanged();
+            ImportNotesCommand.RaiseCanExecuteChanged();
         }
 
         private void RunOnDispatcher(Action action)
