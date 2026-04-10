@@ -30,6 +30,7 @@ namespace XlPilot.UI.Controls
         internal void AttachWindowHandle(int windowHandle)
         {
             _windowHandle = windowHandle;
+            NotesTabPanel?.AttachWindowHandle(windowHandle);
         }
 
         internal void MarkSharedPaneRatioDirty()
@@ -39,27 +40,23 @@ namespace XlPilot.UI.Controls
 
         internal void ApplySharedPaneRatioIfNeeded()
         {
-            if (AddInContext.PaneStateService == null)
+            if (AddInContext.PaneStateService != null)
             {
-                return;
+                if (!_isPaneRatioApplied)
+                {
+                    ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+                    _isPaneRatioApplied = true;
+                    _hasPendingSharedPaneRatio = false;
+                }
+                else if (_hasPendingSharedPaneRatio && IsCurrentWindowActive())
+                {
+                    ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
+                    _hasPendingSharedPaneRatio = false;
+                    RestoreTabInteractionAfterResize();
+                }
             }
 
-            if (!_isPaneRatioApplied)
-            {
-                ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
-                _isPaneRatioApplied = true;
-                _hasPendingSharedPaneRatio = false;
-                return;
-            }
-
-            if (!_hasPendingSharedPaneRatio || !IsCurrentWindowActive())
-            {
-                return;
-            }
-
-            ApplyPaneRatio(AddInContext.PaneStateService.CurrentState.WorkbookPaneRatio);
-            _hasPendingSharedPaneRatio = false;
-            RestoreTabInteractionAfterResize();
+            NotesTabPanel?.ApplySharedNotesPaneRatioIfNeeded();
         }
 
         internal void RestoreTabInteractionAfterResize(bool restoreFocus = false)
@@ -79,6 +76,11 @@ namespace XlPilot.UI.Controls
             if (AddInContext.PaneStateService == null)
             {
                 return;
+            }
+
+            if (_windowHandle.HasValue)
+            {
+                NotesTabPanel?.AttachWindowHandle(_windowHandle.Value);
             }
 
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;

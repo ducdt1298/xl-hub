@@ -76,6 +76,14 @@ namespace XlPilot.Services
                 sourceWindowHandle);
         }
 
+        public void UpdateNotesPaneRatio(double notesPaneRatio, int? sourceWindowHandle = null)
+        {
+            UpdateState(
+                state => state.NotesPaneRatio = Math.Max(0.30, Math.Min(0.75, notesPaneRatio)),
+                PaneStateChangeKind.NotesPaneRatio,
+                sourceWindowHandle);
+        }
+
         public void UpdateWorkbookOrder(IReadOnlyList<string> workbookOrder)
         {
             UpdateState(
@@ -189,6 +197,7 @@ namespace XlPilot.Services
         PaneWidth,
         ShowHiddenSheets,
         WorkbookPaneRatio,
+        NotesPaneRatio,
         WorkbookOrder,
         SelectedTabIndex
     }
@@ -218,6 +227,8 @@ namespace XlPilot.Services
 
         public double WorkbookPaneRatio { get; set; } = 0.4;
 
+        public double NotesPaneRatio { get; set; } = 0.58;
+
         public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
 
         public int SelectedTabIndex { get; set; }
@@ -231,6 +242,7 @@ namespace XlPilot.Services
                 DockPosition = DockPosition,
                 PaneWidth = PaneWidth,
                 WorkbookPaneRatio = WorkbookPaneRatio,
+                NotesPaneRatio = NotesPaneRatio,
                 WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>(),
                 SelectedTabIndex = SelectedTabIndex
             };
@@ -244,6 +256,7 @@ namespace XlPilot.Services
                    DockPosition == other.DockPosition &&
                    PaneWidth == other.PaneWidth &&
                    Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001 &&
+                   Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < 0.0001 &&
                    WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
                    SelectedTabIndex == other.SelectedTabIndex;
         }
@@ -298,6 +311,11 @@ namespace XlPilot.Services
                 {
                     state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, ratio));
                 }
+                else if (key.Equals(nameof(NotesPaneRatio), StringComparison.OrdinalIgnoreCase) &&
+                         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var notesRatio))
+                {
+                    state.NotesPaneRatio = Math.Max(0.30, Math.Min(0.75, notesRatio));
+                }
                 else if (key.Equals(nameof(WorkbookOrder), StringComparison.OrdinalIgnoreCase))
                 {
                     state.WorkbookOrder = value
@@ -324,6 +342,7 @@ namespace XlPilot.Services
                 .AppendLine($"{nameof(DockPosition)}={DockPosition}")
                 .AppendLine($"{nameof(PaneWidth)}={PaneWidth.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(NotesPaneRatio)}={NotesPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();

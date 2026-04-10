@@ -211,9 +211,9 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="190" />
+                <ColumnDefinition x:Name="NotesListColumn" Width="0.58*" MinWidth="104" />
                 <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="NotesEditorColumn" Width="0.42*" MinWidth="120" />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Style="{StaticResource NotesListBorderStyle}">
@@ -272,6 +272,16 @@
                     </TextBlock>
                 </Grid>
             </Border>
+
+            <GridSplitter Grid.Column="1"
+                          Height="Auto"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext"
+                          Style="{StaticResource NavigatorGridSplitterStyle}"
+                          DragStarted="NotesPaneSplitter_DragStarted"
+                          DragCompleted="NotesPaneSplitter_DragCompleted" />
 
             <Border Grid.Column="2" Style="{StaticResource NotesListBorderStyle}">
                 <Grid Margin="8">

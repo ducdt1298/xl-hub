@@ -43,7 +43,7 @@
             </TabItem>
 
             <TabItem Header="Notes" Style="{StaticResource NavigatorRootTabItemStyle}">
-                <controls:NotesPanel Margin="6" DataContext="{Binding Notes}" />
+                <controls:NotesPanel x:Name="NotesTabPanel" Margin="6" DataContext="{Binding Notes}" />
             </TabItem>
         </TabControl>
     </Border>
