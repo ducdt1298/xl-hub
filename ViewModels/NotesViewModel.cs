@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows.Data;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using XlPilot.Models;
@@ -20,12 +21,15 @@ namespace XlPilot.ViewModels
         private readonly DispatcherTimer _saveDebounceTimer;
 
         private WorkbookNoteItem _selectedNote;
+        private string _searchText = string.Empty;
         private string _currentWorkbookKey;
         private string _currentNotesGroupKey;
         private string _currentWorkbookName;
         private string _currentWorkbookFullPath;
         private string _statusText = string.Empty;
+        private bool _hasVisibleNotes;
         private bool _hasPendingSave;
+        private bool _isChangingSelectedNote;
         private bool _isInternalNoteMutation;
         private bool _disposed;
 
@@ -38,6 +42,11 @@ namespace XlPilot.ViewModels
             _dispatcher = Dispatcher.CurrentDispatcher;
 
             Notes = new RangeObservableCollection<WorkbookNoteItem>();
+            VisibleNotes = CollectionViewSource.GetDefaultView(Notes);
+            if (VisibleNotes != null)
+            {
+                VisibleNotes.Filter = FilterVisibleNote;
+            }
 
             NewNoteCommand = new RelayCommand(_ => CreateNote(), _ => CanCreateNote);
             DeleteSelectedNoteCommand = new RelayCommand(
@@ -70,6 +79,8 @@ namespace XlPilot.ViewModels
 
         public RangeObservableCollection<WorkbookNoteItem> Notes { get; }
 
+        public ICollectionView VisibleNotes { get; }
+
         public RelayCommand NewNoteCommand { get; }
 
         public RelayCommand DeleteSelectedNoteCommand { get; }
@@ -79,6 +90,12 @@ namespace XlPilot.ViewModels
         public RelayCommand ExportNotesCommand { get; }
 
         public RelayCommand ImportNotesCommand { get; }
+
+        public string SearchText
+        {
+            get => _searchText;
+            set => SetSearchText(value, refreshVisibleNotes: true);
+        }
 
         public WorkbookNoteItem SelectedNote
         {
@@ -90,10 +107,19 @@ namespace XlPilot.ViewModels
                     return;
                 }
 
-                FlushPendingSave();
-                UnsubscribeFromSelectedNote();
-                _selectedNote = value;
-                SubscribeToSelectedNote();
+                _isChangingSelectedNote = true;
+                try
+                {
+                    FlushPendingSave();
+                    UnsubscribeFromSelectedNote();
+                    _selectedNote = value;
+                    SubscribeToSelectedNote();
+                }
+                finally
+                {
+                    _isChangingSelectedNote = false;
+                }
+
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsEditorEnabled));
                 RaiseCommandStates();
@@ -108,6 +134,14 @@ namespace XlPilot.ViewModels
         public bool HasActiveWorkbook => !string.IsNullOrWhiteSpace(_currentWorkbookKey);
 
         public bool HasNotes => Notes.Count > 0;
+
+        public bool HasVisibleNotes
+        {
+            get => _hasVisibleNotes;
+            private set => SetProperty(ref _hasVisibleNotes, value);
+        }
+
+        public bool HasSearchQuery => !string.IsNullOrWhiteSpace(_searchText);
 
         public bool IsEditorEnabled => SelectedNote != null;
 
@@ -193,6 +227,7 @@ namespace XlPilot.ViewModels
             string nextWorkbookFullPath)
         {
             FlushPendingSave();
+            SetSearchText(string.Empty, refreshVisibleNotes: false);
 
             _currentWorkbookKey = ExcelWorkbookIdentity.NormalizeKey(nextWorkbookKey);
             _currentNotesGroupKey = ExcelWorkbookIdentity.NormalizeKey(nextNotesGroupKey);
@@ -214,6 +249,7 @@ namespace XlPilot.ViewModels
             {
                 SelectedNote = null;
                 Notes.Clear();
+                RefreshVisibleNotes();
                 OnPropertyChanged(nameof(HasNotes));
                 OnPropertyChanged(nameof(IsEditorEnabled));
                 RaiseCommandStates();
@@ -232,14 +268,7 @@ namespace XlPilot.ViewModels
                 .OrderByDescending(note => note.UpdatedAtUtc)
                 .ToList();
 
-            SelectedNote = null;
-            Notes.Clear();
-            Notes.AddRange(notes);
-            SelectedNote = Notes.FirstOrDefault();
-
-            OnPropertyChanged(nameof(HasNotes));
-            OnPropertyChanged(nameof(IsEditorEnabled));
-            RaiseCommandStates();
+            ReplaceNotes(notes, notes.FirstOrDefault());
             StatusText = loadResult.HadReadError
                 ? "Could not read this workbook's notes. Started with an empty list."
                 : string.Format(
@@ -257,6 +286,7 @@ namespace XlPilot.ViewModels
             }
 
             FlushPendingSave();
+            SetSearchText(string.Empty, refreshVisibleNotes: true);
 
             var now = DateTime.UtcNow;
             var note = new WorkbookNoteItem
@@ -273,7 +303,7 @@ namespace XlPilot.ViewModels
             };
 
             Notes.Insert(0, note);
-            SelectedNote = note;
+            RefreshVisibleNotes(note);
             OnPropertyChanged(nameof(HasNotes));
             RaiseCommandStates();
             PersistNotes();
@@ -289,18 +319,10 @@ namespace XlPilot.ViewModels
             StopPendingSave();
 
             var removedNote = SelectedNote;
-            var removedIndex = Notes.IndexOf(removedNote);
+            var removedIndex = GetVisibleNotesSnapshot()
+                .FindIndex(note => ReferenceEquals(note, removedNote));
             Notes.Remove(removedNote);
-
-            if (Notes.Count == 0)
-            {
-                SelectedNote = null;
-            }
-            else
-            {
-                var nextIndex = Math.Max(0, Math.Min(removedIndex, Notes.Count - 1));
-                SelectedNote = Notes[nextIndex];
-            }
+            RefreshVisibleNotes(preferredVisibleIndex: removedIndex);
 
             OnPropertyChanged(nameof(HasNotes));
             RaiseCommandStates();
@@ -417,15 +439,12 @@ namespace XlPilot.ViewModels
                     .Select(PrepareImportedRecord)
                     .ToList();
                 var mergedRecords = MergeImportedRecords(importedRecords);
-
-                SelectedNote = null;
-                Notes.Clear();
-                Notes.AddRange(mergedRecords.Select(CreateNoteItem));
-                SelectedNote = Notes.FirstOrDefault();
-
-                OnPropertyChanged(nameof(HasNotes));
-                OnPropertyChanged(nameof(IsEditorEnabled));
-                RaiseCommandStates();
+                var preferredNoteId = SelectedNote?.Id;
+                var noteItems = mergedRecords
+                    .Select(CreateNoteItem)
+                    .ToList();
+                var preferredSelection = ResolvePreferredSelection(noteItems, preferredNoteId);
+                ReplaceNotes(noteItems, preferredSelection);
                 PersistNotes(string.Format(
                     CultureInfo.CurrentCulture,
                     "Imported {0} note(s).",
@@ -526,6 +545,7 @@ namespace XlPilot.ViewModels
             }
 
             MoveNoteToSortedPosition(SelectedNote);
+            RefreshVisibleNotes(SelectedNote, allowSelectionChange: !_isChangingSelectedNote);
             PersistNotes();
         }
 
@@ -563,6 +583,141 @@ namespace XlPilot.ViewModels
                 ExcelInteropTrace.TraceComError(nameof(PersistNotes), exception);
                 StatusText = "Could not save notes right now.";
             }
+        }
+
+        private void SetSearchText(string value, bool refreshVisibleNotes)
+        {
+            value ??= string.Empty;
+
+            if (!string.Equals(_searchText, value, StringComparison.Ordinal))
+            {
+                _searchText = value;
+                OnPropertyChanged(nameof(SearchText));
+                OnPropertyChanged(nameof(HasSearchQuery));
+            }
+
+            if (refreshVisibleNotes)
+            {
+                RefreshVisibleNotes();
+            }
+        }
+
+        private void ReplaceNotes(IReadOnlyList<WorkbookNoteItem> notes, WorkbookNoteItem preferredSelection)
+        {
+            SelectedNote = null;
+            Notes.Clear();
+            Notes.AddRange(notes ?? Array.Empty<WorkbookNoteItem>());
+            RefreshVisibleNotes(preferredSelection);
+
+            OnPropertyChanged(nameof(HasNotes));
+            OnPropertyChanged(nameof(IsEditorEnabled));
+            RaiseCommandStates();
+        }
+
+        private void RefreshVisibleNotes(
+            WorkbookNoteItem preferredSelection = null,
+            int? preferredVisibleIndex = null,
+            bool allowSelectionChange = true)
+        {
+            VisibleNotes?.Refresh();
+
+            var visibleNotes = GetVisibleNotesSnapshot();
+            HasVisibleNotes = visibleNotes.Count > 0;
+
+            if (!allowSelectionChange)
+            {
+                return;
+            }
+
+            var nextSelection = ResolveSelectionAfterRefresh(
+                visibleNotes,
+                preferredSelection,
+                preferredVisibleIndex);
+
+            if (!ReferenceEquals(_selectedNote, nextSelection))
+            {
+                SelectedNote = nextSelection;
+            }
+        }
+
+        private List<WorkbookNoteItem> GetVisibleNotesSnapshot()
+        {
+            return VisibleNotes?
+                .Cast<WorkbookNoteItem>()
+                .Where(note => note != null)
+                .ToList() ?? new List<WorkbookNoteItem>();
+        }
+
+        private WorkbookNoteItem ResolveSelectionAfterRefresh(
+            IReadOnlyList<WorkbookNoteItem> visibleNotes,
+            WorkbookNoteItem preferredSelection,
+            int? preferredVisibleIndex)
+        {
+            if (visibleNotes == null || visibleNotes.Count == 0)
+            {
+                return null;
+            }
+
+            if (preferredSelection != null &&
+                visibleNotes.Any(note => ReferenceEquals(note, preferredSelection)))
+            {
+                return preferredSelection;
+            }
+
+            if (_selectedNote != null &&
+                visibleNotes.Any(note => ReferenceEquals(note, _selectedNote)))
+            {
+                return _selectedNote;
+            }
+
+            if (preferredVisibleIndex.HasValue)
+            {
+                var clampedIndex = Math.Max(0, Math.Min(preferredVisibleIndex.Value, visibleNotes.Count - 1));
+                return visibleNotes[clampedIndex];
+            }
+
+            return visibleNotes[0];
+        }
+
+        private WorkbookNoteItem ResolvePreferredSelection(
+            IReadOnlyList<WorkbookNoteItem> notes,
+            string preferredNoteId)
+        {
+            if (notes == null || notes.Count == 0)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(preferredNoteId))
+            {
+                var matchedNote = notes.FirstOrDefault(note =>
+                    string.Equals(note?.Id, preferredNoteId, StringComparison.OrdinalIgnoreCase));
+                if (matchedNote != null)
+                {
+                    return matchedNote;
+                }
+            }
+
+            return notes[0];
+        }
+
+        private bool FilterVisibleNote(object item)
+        {
+            if (item is not WorkbookNoteItem note)
+            {
+                return false;
+            }
+
+            var query = NormalizeSearchQuery(_searchText);
+            if (string.IsNullOrEmpty(query))
+            {
+                return true;
+            }
+
+            return ContainsSearchText(note.Title, query) ||
+                   ContainsSearchText(note.Body, query) ||
+                   ContainsSearchText(note.SheetName, query) ||
+                   ContainsSearchText(note.CellAddress, query);
         }
 
         private IReadOnlyList<WorkbookNoteRecord> MergeImportedRecords(IEnumerable<WorkbookNoteRecord> importedRecords)
@@ -695,6 +850,20 @@ namespace XlPilot.ViewModels
             return (value ?? string.Empty)
                 .Replace("\r\n", "\n")
                 .Replace("\r", "\n");
+        }
+
+        private static string NormalizeSearchQuery(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : value.Trim();
+        }
+
+        private static bool ContainsSearchText(string value, string query)
+        {
+            return !string.IsNullOrEmpty(query) &&
+                   !string.IsNullOrEmpty(value) &&
+                   value.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0;
         }
 
         private string GetDefaultNotesDirectory()

@@ -128,6 +128,7 @@
                 <Setter Property="Margin" Value="12" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -218,58 +219,112 @@
 
             <Border Grid.Column="0" Style="{StaticResource NotesListBorderStyle}">
                 <Grid>
-                    <ListBox x:Name="NotesListBox"
-                             Style="{StaticResource NotesListBoxStyle}"
-                             ItemContainerStyle="{StaticResource NotesListBoxItemStyle}"
-                             ItemsSource="{Binding Notes}"
-                             SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
-                             MouseDoubleClick="NotesListBox_MouseDoubleClick"
-                             KeyDown="NotesListBox_KeyDown">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding DisplayTitle}"
-                                               Style="{StaticResource NotesTitleTextStyle}" />
-                                    <TextBlock Margin="0,2,0,0"
-                                               Text="{Binding LocationText}"
-                                               Style="{StaticResource NotesMetaTextStyle}" />
-                                    <TextBlock Margin="0,1,0,0"
-                                               Text="{Binding UpdatedAtDisplayText}"
-                                               Style="{StaticResource NotesMetaTextStyle}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                    <TextBlock Text="No active workbook.">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasActiveWorkbook}" Value="False">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <Border Grid.Row="0"
+                            Margin="8,8,8,6"
+                            Style="{StaticResource SearchInputBorderStyle}"
+                            IsEnabled="{Binding HasActiveWorkbook}">
+                        <Grid>
+                            <TextBox Style="{StaticResource SearchTextBoxStyle}"
+                                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Search notes" />
 
-                    <TextBlock Text="No notes yet for this workbook.">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding HasActiveWorkbook}" Value="True" />
-                                            <Condition Binding="{Binding HasNotes}" Value="False" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </MultiDataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                            <TextBlock Text="Search notes">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock"
+                                           BasedOn="{StaticResource SearchPlaceholderTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <ListBox x:Name="NotesListBox"
+                                 Style="{StaticResource NotesListBoxStyle}"
+                                 ItemContainerStyle="{StaticResource NotesListBoxItemStyle}"
+                                 ItemsSource="{Binding VisibleNotes}"
+                                 SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
+                                 MouseDoubleClick="NotesListBox_MouseDoubleClick"
+                                 KeyDown="NotesListBox_KeyDown">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayTitle}"
+                                                   Style="{StaticResource NotesTitleTextStyle}" />
+                                        <TextBlock Margin="0,2,0,0"
+                                                   Text="{Binding LocationText}"
+                                                   Style="{StaticResource NotesMetaTextStyle}" />
+                                        <TextBlock Margin="0,1,0,0"
+                                                   Text="{Binding UpdatedAtDisplayText}"
+                                                   Style="{StaticResource NotesMetaTextStyle}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Text="No active workbook.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasActiveWorkbook}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Text="No notes yet for this workbook.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding HasActiveWorkbook}" Value="True" />
+                                                <Condition Binding="{Binding HasNotes}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Text="No notes match this search.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource NotesEmptyStateTextStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding HasActiveWorkbook}" Value="True" />
+                                                <Condition Binding="{Binding HasNotes}" Value="True" />
+                                                <Condition Binding="{Binding HasSearchQuery}" Value="True" />
+                                                <Condition Binding="{Binding HasVisibleNotes}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
                 </Grid>
             </Border>
 
