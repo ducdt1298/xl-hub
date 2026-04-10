@@ -5,20 +5,20 @@ namespace XlPilot.Services
     internal sealed class WorkbookNotesMigrationEventArgs : EventArgs
     {
         public WorkbookNotesMigrationEventArgs(
-            string sourceWorkbookKey,
-            string destinationWorkbookKey,
+            string sourceNotesGroupKey,
+            string destinationNotesGroupKey,
             string workbookName,
             string fullPath)
         {
-            SourceWorkbookKey = sourceWorkbookKey;
-            DestinationWorkbookKey = destinationWorkbookKey;
+            SourceNotesGroupKey = sourceNotesGroupKey;
+            DestinationNotesGroupKey = destinationNotesGroupKey;
             WorkbookName = workbookName;
             FullPath = fullPath;
         }
 
-        public string SourceWorkbookKey { get; }
+        public string SourceNotesGroupKey { get; }
 
-        public string DestinationWorkbookKey { get; }
+        public string DestinationNotesGroupKey { get; }
 
         public string WorkbookName { get; }
 

@@ -17,6 +17,7 @@ namespace XlPilot.ViewModels
 
         private WorkbookNoteItem _selectedNote;
         private string _currentWorkbookKey;
+        private string _currentNotesGroupKey;
         private string _currentWorkbookName;
         private string _currentWorkbookFullPath;
         private string _statusText = string.Empty;
@@ -144,9 +145,13 @@ namespace XlPilot.ViewModels
                 var nextWorkbookKey = _excelService.GetActiveWorkbookKey();
                 var nextWorkbookName = _excelService.GetActiveWorkbookName();
                 var nextWorkbookFullPath = _excelService.GetActiveWorkbookFullPath();
+                var nextNotesGroupKey = ExcelWorkbookIdentity.BuildNotesGroupKey(
+                    nextWorkbookName,
+                    nextWorkbookFullPath);
                 var contextChanged =
                     forceReload ||
                     !ExcelWorkbookIdentity.EqualsKey(_currentWorkbookKey, nextWorkbookKey) ||
+                    !ExcelWorkbookIdentity.EqualsKey(_currentNotesGroupKey, nextNotesGroupKey) ||
                     !string.Equals(_currentWorkbookName, nextWorkbookName, StringComparison.Ordinal) ||
                     !string.Equals(_currentWorkbookFullPath, nextWorkbookFullPath, StringComparison.Ordinal);
 
@@ -155,18 +160,24 @@ namespace XlPilot.ViewModels
                     return;
                 }
 
-                SwitchWorkbookContext(nextWorkbookKey, nextWorkbookName, nextWorkbookFullPath);
+                SwitchWorkbookContext(
+                    nextWorkbookKey,
+                    nextNotesGroupKey,
+                    nextWorkbookName,
+                    nextWorkbookFullPath);
             });
         }
 
         private void SwitchWorkbookContext(
             string nextWorkbookKey,
+            string nextNotesGroupKey,
             string nextWorkbookName,
             string nextWorkbookFullPath)
         {
             FlushPendingSave();
 
             _currentWorkbookKey = ExcelWorkbookIdentity.NormalizeKey(nextWorkbookKey);
+            _currentNotesGroupKey = ExcelWorkbookIdentity.NormalizeKey(nextNotesGroupKey);
             _currentWorkbookName = nextWorkbookName ?? string.Empty;
             _currentWorkbookFullPath = nextWorkbookFullPath;
 
@@ -192,6 +203,7 @@ namespace XlPilot.ViewModels
             }
 
             var loadResult = _notesStoreService.LoadWorkbookNotes(
+                _currentNotesGroupKey,
                 _currentWorkbookKey,
                 _currentWorkbookName,
                 _currentWorkbookFullPath);
@@ -310,7 +322,7 @@ namespace XlPilot.ViewModels
             {
                 if (_disposed ||
                     e == null ||
-                    !ExcelWorkbookIdentity.EqualsKey(_currentWorkbookKey, e.SourceWorkbookKey))
+                    !ExcelWorkbookIdentity.EqualsKey(_currentNotesGroupKey, e.SourceNotesGroupKey))
                 {
                     return;
                 }
@@ -396,7 +408,7 @@ namespace XlPilot.ViewModels
             {
                 var document = new WorkbookNotesDocument
                 {
-                    WorkbookKey = _currentWorkbookKey,
+                    WorkbookKey = _currentNotesGroupKey,
                     WorkbookName = _currentWorkbookName,
                     FullPath = _currentWorkbookFullPath,
                     Notes = Notes

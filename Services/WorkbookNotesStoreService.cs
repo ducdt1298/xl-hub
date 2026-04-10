@@ -29,44 +29,89 @@ namespace XlPilot.Services
         }
 
         public WorkbookNotesLoadResult LoadWorkbookNotes(
-            string workbookKey,
+            string notesGroupKey,
+            string legacyWorkbookKey,
             string workbookName,
             string fullPath)
         {
             lock (_syncRoot)
             {
-                var normalizedKey = ExcelWorkbookIdentity.NormalizeKey(workbookKey);
-                var document = CreateDocument(normalizedKey, workbookName, fullPath);
-                if (string.IsNullOrWhiteSpace(normalizedKey))
+                var normalizedGroupKey = ExcelWorkbookIdentity.NormalizeKey(notesGroupKey);
+                var normalizedLegacyKey = ExcelWorkbookIdentity.NormalizeKey(legacyWorkbookKey);
+                var document = CreateDocument(normalizedGroupKey, workbookName, fullPath);
+                var hadReadError = false;
+
+                if (string.IsNullOrWhiteSpace(normalizedGroupKey))
                 {
                     return new WorkbookNotesLoadResult(document, false);
                 }
 
-                var filePath = GetDocumentPath(normalizedKey);
-                if (!File.Exists(filePath))
+                var groupPath = GetDocumentPath(normalizedGroupKey);
+                if (File.Exists(groupPath))
                 {
-                    return new WorkbookNotesLoadResult(document, false);
-                }
-
-                try
-                {
-                    var loadedDocument = ReadDocument(filePath) ?? document;
-                    loadedDocument.WorkbookKey = normalizedKey;
-
-                    if (!string.IsNullOrWhiteSpace(workbookName))
+                    try
                     {
-                        loadedDocument.WorkbookName = workbookName;
+                        document = NormalizeDocument(ReadDocument(groupPath) ?? document);
+                        document.WorkbookKey = normalizedGroupKey;
+                        ApplyWorkbookMetadata(document, workbookName, fullPath);
                     }
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(LoadWorkbookNotes), exception);
+                        hadReadError = true;
+                    }
+                }
 
-                    loadedDocument.FullPath = fullPath;
-                    loadedDocument.Notes = SanitizeRecords(loadedDocument.Notes);
-                    return new WorkbookNotesLoadResult(loadedDocument, false);
-                }
-                catch (Exception exception)
+                if (!string.IsNullOrWhiteSpace(normalizedLegacyKey) &&
+                    !ExcelWorkbookIdentity.EqualsKey(normalizedLegacyKey, normalizedGroupKey))
                 {
-                    ExcelInteropTrace.TraceComError(nameof(LoadWorkbookNotes), exception);
-                    return new WorkbookNotesLoadResult(document, true);
+                    hadReadError |= TryMergeLegacyWorkbookNotes(
+                        document,
+                        normalizedLegacyKey,
+                        workbookName,
+                        fullPath);
                 }
+
+                document.WorkbookKey = normalizedGroupKey;
+                ApplyWorkbookMetadata(document, workbookName, fullPath);
+                document.Notes = SanitizeRecords(document.Notes);
+                return new WorkbookNotesLoadResult(document, hadReadError);
+            }
+        }
+
+        private bool TryMergeLegacyWorkbookNotes(
+            WorkbookNotesDocument destinationDocument,
+            string legacyWorkbookKey,
+            string workbookName,
+            string fullPath)
+        {
+            var legacyPath = GetDocumentPath(legacyWorkbookKey);
+            if (!File.Exists(legacyPath))
+            {
+                return false;
+            }
+
+            try
+            {
+                var legacyDocument = NormalizeDocument(
+                    ReadDocument(legacyPath) ?? CreateDocument(legacyWorkbookKey, workbookName, fullPath));
+                if (legacyDocument.Notes.Count == 0)
+                {
+                    TryDeleteFile(legacyPath);
+                    return false;
+                }
+
+                ApplyWorkbookMetadata(destinationDocument, workbookName, fullPath);
+                destinationDocument.Notes = MergeNotes(destinationDocument.Notes, legacyDocument.Notes);
+
+                SaveWorkbookNotes(destinationDocument);
+                TryDeleteFile(legacyPath);
+                return false;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryMergeLegacyWorkbookNotes), exception);
+                return true;
             }
         }
 
@@ -130,15 +175,15 @@ namespace XlPilot.Services
         }
 
         public void MigrateWorkbookNotes(
-            string sourceWorkbookKey,
-            string destinationWorkbookKey,
+            string sourceNotesGroupKey,
+            string destinationNotesGroupKey,
             string workbookName,
             string fullPath)
         {
             lock (_syncRoot)
             {
-                var sourceKey = ExcelWorkbookIdentity.NormalizeKey(sourceWorkbookKey);
-                var destinationKey = ExcelWorkbookIdentity.NormalizeKey(destinationWorkbookKey);
+                var sourceKey = ExcelWorkbookIdentity.NormalizeKey(sourceNotesGroupKey);
+                var destinationKey = ExcelWorkbookIdentity.NormalizeKey(destinationNotesGroupKey);
                 if (string.IsNullOrWhiteSpace(sourceKey) ||
                     string.IsNullOrWhiteSpace(destinationKey) ||
                     ExcelWorkbookIdentity.EqualsKey(sourceKey, destinationKey))
@@ -209,6 +254,24 @@ namespace XlPilot.Services
 
             normalizedDocument.Notes = SanitizeRecords(document.Notes);
             return normalizedDocument;
+        }
+
+        private static void ApplyWorkbookMetadata(
+            WorkbookNotesDocument document,
+            string workbookName,
+            string fullPath)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(workbookName))
+            {
+                document.WorkbookName = workbookName;
+            }
+
+            document.FullPath = fullPath;
         }
 
         private static List<WorkbookNoteRecord> SanitizeRecords(IEnumerable<WorkbookNoteRecord> records)

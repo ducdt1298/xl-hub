@@ -30,7 +30,7 @@ namespace XlPilot.Services
         private bool _nativeSheetMetadataWatchQueued;
         private bool _disposed;
         private int _invalidationBurstCount;
-        private string _pendingWorkbookBeforeSaveKey;
+        private string _pendingWorkbookBeforeSaveNotesGroupKey;
 
         public ExcelInteropService(
             PaneStateService paneStateService,
@@ -1107,12 +1107,12 @@ namespace XlPilot.Services
         {
             try
             {
-                _pendingWorkbookBeforeSaveKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                _pendingWorkbookBeforeSaveNotesGroupKey = ResolveNotesGroupKey(workbook);
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(OnWorkbookBeforeSave), exception);
-                _pendingWorkbookBeforeSaveKey = null;
+                _pendingWorkbookBeforeSaveNotesGroupKey = null;
             }
         }
 
@@ -1130,7 +1130,7 @@ namespace XlPilot.Services
             }
             else
             {
-                _pendingWorkbookBeforeSaveKey = null;
+                _pendingWorkbookBeforeSaveNotesGroupKey = null;
             }
 
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
@@ -1153,32 +1153,32 @@ namespace XlPilot.Services
 
         private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
         {
-            var sourceWorkbookKey = _pendingWorkbookBeforeSaveKey;
-            _pendingWorkbookBeforeSaveKey = null;
+            var sourceNotesGroupKey = _pendingWorkbookBeforeSaveNotesGroupKey;
+            _pendingWorkbookBeforeSaveNotesGroupKey = null;
 
-            if (workbook == null || string.IsNullOrWhiteSpace(sourceWorkbookKey))
+            if (workbook == null || string.IsNullOrWhiteSpace(sourceNotesGroupKey))
             {
                 return;
             }
 
             try
             {
-                var destinationWorkbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
-                if (ExcelWorkbookIdentity.EqualsKey(sourceWorkbookKey, destinationWorkbookKey))
+                var fullPath = GetWorkbookFullPathOrNull(workbook);
+                var destinationNotesGroupKey = ExcelWorkbookIdentity.BuildNotesGroupKey(workbook.Name, fullPath);
+                if (ExcelWorkbookIdentity.EqualsKey(sourceNotesGroupKey, destinationNotesGroupKey))
                 {
                     return;
                 }
 
-                var fullPath = GetWorkbookFullPathOrNull(workbook);
                 RaiseWorkbookNotesMigrationRequested(
                     new WorkbookNotesMigrationEventArgs(
-                        sourceWorkbookKey,
-                        destinationWorkbookKey,
+                        sourceNotesGroupKey,
+                        destinationNotesGroupKey,
                         workbook.Name,
                         fullPath));
                 _workbookNotesStoreService.MigrateWorkbookNotes(
-                    sourceWorkbookKey,
-                    destinationWorkbookKey,
+                    sourceNotesGroupKey,
+                    destinationNotesGroupKey,
                     workbook.Name,
                     fullPath);
             }
@@ -1186,6 +1186,18 @@ namespace XlPilot.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(TryMigrateWorkbookNotesAfterSave), exception);
             }
+        }
+
+        private static string ResolveNotesGroupKey(Excel.Workbook workbook)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            return ExcelWorkbookIdentity.BuildNotesGroupKey(
+                workbook.Name,
+                GetWorkbookFullPathOrNull(workbook));
         }
 
         private static string GetWorkbookFullPathOrNull(Excel.Workbook workbook)
