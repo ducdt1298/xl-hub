@@ -410,11 +410,6 @@ namespace XlPilot.Services
 
             return true;
         }
-
-        private static bool StringEquals(string left, string right)
-        {
-            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-        }
     }
 
     internal sealed class ExcelCatalogSnapshot

@@ -11,6 +11,7 @@ namespace XlPilot.Services
         private const string TemporaryNotesGroupPrefix = "temporary:";
         private const string FileNotesGroupPrefix = "file:";
 
+        // Matches version suffixes to strip: _v1, _ver2.1, _version3, _2024, _20240426
         private static readonly Regex NotesGroupSuffixRegex = new Regex(
             @"_(?:(?:v|ver|version)\d+(?:\.\d+)*|\d{4}|\d{8})$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);

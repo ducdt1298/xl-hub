@@ -94,11 +94,6 @@ namespace XlPilot
                    paneWidth > 0;
         }
 
-        internal static bool TryGetPaneWidth(int windowHandle, out int paneWidth)
-        {
-            return TryGetPaneWidthForWindow(windowHandle, out paneWidth);
-        }
-
         internal static bool TryApplySharedWidthForWindow(int windowHandle)
         {
             if (!TryGetLivePane(windowHandle, out var pane))
@@ -113,11 +108,6 @@ namespace XlPilot
             }
 
             return ApplySharedWidthToPane(windowHandle, pane, paneWidth);
-        }
-
-        internal static void ApplySharedWidthForWindow(int windowHandle)
-        {
-            TryApplySharedWidthForWindow(windowHandle);
         }
 
         internal static bool TryGetPaneHost(int windowHandle, out TaskPaneHost host)
@@ -297,8 +287,7 @@ namespace XlPilot
             var sourceHandle = sourceWindowHandle.Value;
             AddInContext.PaneStateService.UpdateDockPosition(position, sourceHandle);
 
-            if ((position == ExcelDockPosition.msoCTPDockPositionLeft ||
-                 position == ExcelDockPosition.msoCTPDockPositionRight) &&
+            if (IsSidedPosition(position) &&
                 TryGetPaneValue(
                     sourceHandle,
                     customTaskPane,
@@ -576,6 +565,10 @@ namespace XlPilot
 
             return false;
         }
+
+        private static bool IsSidedPosition(ExcelDockPosition position) =>
+            position == ExcelDockPosition.msoCTPDockPositionLeft ||
+            position == ExcelDockPosition.msoCTPDockPositionRight;
 
         private static List<KeyValuePair<int, ExcelCustomTaskPane>> SnapshotPanes()
         {

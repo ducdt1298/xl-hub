@@ -207,7 +207,7 @@ namespace XlPilot.UI.Controls
         {
             if (!IsValueTextSelectable)
             {
-                if (FindAncestor<ListViewItem>(this) is ListViewItem item)
+                if (UiTreeHelper.FindAncestor<ListViewItem>(this) is ListViewItem item)
                 {
                     item.IsSelected = true;
                     item.Focus();
@@ -238,7 +238,7 @@ namespace XlPilot.UI.Controls
             }
 
             SetCurrentValue(IsValueTextSelectableProperty, false);
-            if (FindAncestor<ListViewItem>(this) is ListViewItem item)
+            if (UiTreeHelper.FindAncestor<ListViewItem>(this) is ListViewItem item)
             {
                 item.Focus();
                 Keyboard.Focus(item);
@@ -297,42 +297,5 @@ namespace XlPilot.UI.Controls
                 });
         }
 
-        private static T FindAncestor<T>(DependencyObject current)
-            where T : DependencyObject
-        {
-            while (current != null)
-            {
-                if (current is T match)
-                {
-                    return match;
-                }
-
-                current = GetParentObject(current);
-            }
-
-            return null;
-        }
-
-        private static DependencyObject GetParentObject(DependencyObject current)
-        {
-            if (current == null)
-            {
-                return null;
-            }
-
-            if (current is FrameworkContentElement contentElement)
-            {
-                return contentElement.Parent;
-            }
-
-            try
-            {
-                return VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
-            }
-            catch (InvalidOperationException)
-            {
-                return LogicalTreeHelper.GetParent(current);
-            }
-        }
     }
 }

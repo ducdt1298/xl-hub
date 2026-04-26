@@ -55,7 +55,7 @@ namespace XlPilot.Services
         public void UpdatePaneWidth(int paneWidth, int? sourceWindowHandle = null)
         {
             UpdateState(
-                state => state.PaneWidth = Math.Max(220, paneWidth),
+                state => state.PaneWidth = Math.Max(PaneState.MinPaneWidth, paneWidth),
                 PaneStateChangeKind.PaneWidth,
                 sourceWindowHandle);
         }
@@ -71,7 +71,7 @@ namespace XlPilot.Services
         public void UpdateWorkbookPaneRatio(double workbookPaneRatio, int? sourceWindowHandle = null)
         {
             UpdateState(
-                state => state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, workbookPaneRatio)),
+                state => state.WorkbookPaneRatio = Math.Max(PaneState.MinWorkbookPaneRatio, Math.Min(PaneState.MaxWorkbookPaneRatio, workbookPaneRatio)),
                 PaneStateChangeKind.WorkbookPaneRatio,
                 sourceWindowHandle);
         }
@@ -79,7 +79,7 @@ namespace XlPilot.Services
         public void UpdateNotesPaneRatio(double notesPaneRatio, int? sourceWindowHandle = null)
         {
             UpdateState(
-                state => state.NotesPaneRatio = Math.Max(0.30, Math.Min(0.75, notesPaneRatio)),
+                state => state.NotesPaneRatio = Math.Max(PaneState.MinNotesPaneRatio, Math.Min(PaneState.MaxNotesPaneRatio, notesPaneRatio)),
                 PaneStateChangeKind.NotesPaneRatio,
                 sourceWindowHandle);
         }
@@ -217,6 +217,13 @@ namespace XlPilot.Services
 
     internal sealed class PaneState
     {
+        internal const int MinPaneWidth = 220;
+        internal const double MinWorkbookPaneRatio = 0.15;
+        internal const double MaxWorkbookPaneRatio = 0.85;
+        internal const double MinNotesPaneRatio = 0.30;
+        internal const double MaxNotesPaneRatio = 0.75;
+        internal const double RatioComparisonEpsilon = 0.0001;
+
         public bool IsPaneVisible { get; set; }
 
         public bool ShowHiddenSheets { get; set; }
@@ -255,8 +262,8 @@ namespace XlPilot.Services
                    ShowHiddenSheets == other.ShowHiddenSheets &&
                    DockPosition == other.DockPosition &&
                    PaneWidth == other.PaneWidth &&
-                   Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < 0.0001 &&
-                   Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < 0.0001 &&
+                   Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < RatioComparisonEpsilon &&
+                   Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < RatioComparisonEpsilon &&
                    WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
                    SelectedTabIndex == other.SelectedTabIndex;
         }
@@ -304,17 +311,17 @@ namespace XlPilot.Services
                 else if (key.Equals(nameof(PaneWidth), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var width))
                 {
-                    state.PaneWidth = Math.Max(220, width);
+                    state.PaneWidth = Math.Max(MinPaneWidth, width);
                 }
                 else if (key.Equals(nameof(WorkbookPaneRatio), StringComparison.OrdinalIgnoreCase) &&
                          double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var ratio))
                 {
-                    state.WorkbookPaneRatio = Math.Max(0.15, Math.Min(0.85, ratio));
+                    state.WorkbookPaneRatio = Math.Max(MinWorkbookPaneRatio, Math.Min(MaxWorkbookPaneRatio, ratio));
                 }
                 else if (key.Equals(nameof(NotesPaneRatio), StringComparison.OrdinalIgnoreCase) &&
                          double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var notesRatio))
                 {
-                    state.NotesPaneRatio = Math.Max(0.30, Math.Min(0.75, notesRatio));
+                    state.NotesPaneRatio = Math.Max(MinNotesPaneRatio, Math.Min(MaxNotesPaneRatio, notesRatio));
                 }
                 else if (key.Equals(nameof(WorkbookOrder), StringComparison.OrdinalIgnoreCase))
                 {

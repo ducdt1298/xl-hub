@@ -10,6 +10,7 @@ namespace XlPilot.ViewModels
 {
     internal sealed class NavigatorViewModel : BaseViewModel, IDisposable
     {
+        private const int MaxSheetNameLength = 31;
         private static readonly char[] InvalidSheetNameChars = { '\\', '/', '?', '*', '[', ']', ':' };
 
         private readonly ExcelInteropService _excelService;
@@ -446,9 +447,9 @@ namespace XlPilot.ViewModels
                 return "Sheet name is required.";
             }
 
-            if (candidateName.Length > 31)
+            if (candidateName.Length > MaxSheetNameLength)
             {
-                return "Sheet name must be 31 characters or fewer.";
+                return $"Sheet name must be {MaxSheetNameLength} characters or fewer.";
             }
 
             if (candidateName.IndexOfAny(InvalidSheetNameChars) >= 0)

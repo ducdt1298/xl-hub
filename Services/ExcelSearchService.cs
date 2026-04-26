@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -888,10 +887,15 @@ namespace XlPilot.Services
 
         private Excel.Workbook FindWorkbook(string workbookName)
         {
-            return _application.Workbooks
-                .Cast<Excel.Workbook>()
-                .FirstOrDefault(workbook =>
-                    workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase));
+            foreach (Excel.Workbook workbook in _application.Workbooks)
+            {
+                if (workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return workbook;
+                }
+            }
+
+            return null;
         }
 
         private Excel.Worksheet FindWorksheet(Excel.Workbook workbook, string sheetName)
@@ -1149,9 +1153,9 @@ namespace XlPilot.Services
                     isMatchCase,
                     isAccentInsensitive);
 
-                for (var index = 0; index < normalizedCharacter.Length; index++)
+                normalizedBuilder.Append(normalizedCharacter);
+                for (var i = 0; i < normalizedCharacter.Length; i++)
                 {
-                    normalizedBuilder.Append(normalizedCharacter[index]);
                     indexMap.Add(sourceIndex);
                 }
             }
