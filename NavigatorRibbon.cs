@@ -3,9 +3,12 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using System.Windows.Interop;
 using ExcelDna.Integration.CustomUI;
 using XlPilot.Services;
+using XlPilot.UI;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
 
@@ -15,6 +18,7 @@ namespace XlPilot
     {
         private static IRibbonUI _ribbon;
         private static Image _navigatorImage;
+        private static Image _settingsImage;
 
         public override string GetCustomUI(string ribbonId)
         {
@@ -48,16 +52,37 @@ namespace XlPilot
             CTPManager.SetVisible(isPressed);
         }
 
-        public int GetMonitorModeIndex(IRibbonControl control)
+        public void OnNavigatorSettingsClicked(IRibbonControl control)
         {
-            return (int)(AddInContext.PaneStateService?.CurrentState.WorkbookMonitorMode ??
-                         WorkbookMonitorMode.All);
-        }
+            var paneStateService = AddInContext.PaneStateService;
+            if (paneStateService == null)
+            {
+                return;
+            }
 
-        public void OnMonitorModeChanged(IRibbonControl control, string selectedId, int selectedIndex)
-        {
-            AddInContext.PaneStateService?.UpdateWorkbookMonitorMode((WorkbookMonitorMode)selectedIndex);
-            InvalidateRibbon();
+            try
+            {
+                var dialog = new NavigatorSettingsWindow(paneStateService.CurrentState.WorkbookMonitorMode);
+                var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+                if (ownerHandle.HasValue)
+                {
+                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                }
+
+                if (dialog.ShowDialog() == true)
+                {
+                    paneStateService.UpdateWorkbookMonitorMode(dialog.SelectedMonitorMode);
+                    InvalidateRibbon();
+                }
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(
+                    $"Unable to open Navigator settings.\r\n{exception.Message}",
+                    "XL Pilot",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         public void OnAboutClicked(IRibbonControl control)
@@ -111,6 +136,45 @@ namespace XlPilot
             }
         }
 
+        public object GetSettingsImage(IRibbonControl control)
+        {
+            if (_settingsImage != null)
+            {
+                return _settingsImage;
+            }
+
+            _settingsImage = CreateSettingsImage();
+            return _settingsImage;
+        }
+
+        private static Image CreateSettingsImage()
+        {
+            var image = new Bitmap(32, 32);
+            using (var graphics = Graphics.FromImage(image))
+            using (var gearBrush = new SolidBrush(Color.FromArgb(33, 115, 70)))
+            using (var centerBrush = new SolidBrush(Color.White))
+            using (var ringPen = new Pen(Color.FromArgb(33, 115, 70), 2f))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.Clear(Color.Transparent);
+
+                for (var index = 0; index < 8; index++)
+                {
+                    graphics.ResetTransform();
+                    graphics.TranslateTransform(16f, 16f);
+                    graphics.RotateTransform(index * 45f);
+                    graphics.FillRectangle(gearBrush, -2.5f, -14.5f, 5f, 6f);
+                }
+
+                graphics.ResetTransform();
+                graphics.FillEllipse(gearBrush, 7f, 7f, 18f, 18f);
+                graphics.FillEllipse(centerBrush, 12f, 12f, 8f, 8f);
+                graphics.DrawEllipse(ringPen, 12f, 12f, 8f, 8f);
+            }
+
+            return image;
+        }
+
         internal static void InvalidateRibbon()
         {
             try
@@ -125,7 +189,9 @@ namespace XlPilot
         internal static void DisposeResources()
         {
             _navigatorImage?.Dispose();
+            _settingsImage?.Dispose();
             _navigatorImage = null;
+            _settingsImage = null;
             _ribbon = null;
         }
     }

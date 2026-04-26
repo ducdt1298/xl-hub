@@ -26,13 +26,6 @@ namespace XlPilot.UI.Controls
 
         private void DragHandle_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (!CanReorderWorkbooks())
-            {
-                _draggedWorkbook = null;
-                _dragInProgress = false;
-                return;
-            }
-
             _dragStartPoint = e.GetPosition(WorkbookListBox);
             _draggedWorkbook = (sender as FrameworkElement)?.DataContext as WorkbookItem;
             _dragInProgress = false;
@@ -43,8 +36,7 @@ namespace XlPilot.UI.Controls
         {
             if (e.LeftButton != MouseButtonState.Pressed ||
                 _draggedWorkbook == null ||
-                !(DataContext is NavigatorViewModel viewModel) ||
-                !viewModel.CanReorderWorkbooks)
+                !(DataContext is NavigatorViewModel viewModel))
             {
                 return;
             }
@@ -69,7 +61,6 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_DragOver(object sender, DragEventArgs e)
         {
             if (!(DataContext is NavigatorViewModel viewModel) ||
-                !viewModel.CanReorderWorkbooks ||
                 !e.Data.GetDataPresent(typeof(WorkbookItem)))
             {
                 e.Effects = DragDropEffects.None;
@@ -79,6 +70,15 @@ namespace XlPilot.UI.Controls
 
             var targetItem = UiTreeHelper.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
             var targetWorkbook = targetItem?.DataContext as WorkbookItem;
+            var sourceWorkbook = e.Data.GetData(typeof(WorkbookItem)) as WorkbookItem;
+            if (!viewModel.CanMoveWorkbook(sourceWorkbook, targetWorkbook))
+            {
+                viewModel.UpdateWorkbookDropTarget(null, false);
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
             viewModel.UpdateWorkbookDropTarget(targetWorkbook, insertAfterTarget);
@@ -90,7 +90,6 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_DragLeave(object sender, DragEventArgs e)
         {
             if (DataContext is NavigatorViewModel viewModel &&
-                viewModel.CanReorderWorkbooks &&
                 !WorkbookListBox.IsMouseOver)
             {
                 viewModel.UpdateWorkbookDropTarget(null, false);
@@ -100,8 +99,7 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_Drop(object sender, DragEventArgs e)
         {
             if (!e.Data.GetDataPresent(typeof(WorkbookItem)) ||
-                !(DataContext is NavigatorViewModel viewModel) ||
-                !viewModel.CanReorderWorkbooks)
+                !(DataContext is NavigatorViewModel viewModel))
             {
                 e.Effects = DragDropEffects.None;
                 e.Handled = true;
@@ -114,8 +112,13 @@ namespace XlPilot.UI.Controls
             var insertAfterTarget = targetItem != null &&
                                     e.GetPosition(targetItem).Y > targetItem.ActualHeight / 2;
 
-            if (sourceWorkbook != null && targetWorkbook != null &&
-                !ReferenceEquals(sourceWorkbook, targetWorkbook))
+            if (sourceWorkbook == null ||
+                targetWorkbook == null ||
+                !viewModel.CanMoveWorkbook(sourceWorkbook, targetWorkbook))
+            {
+                e.Effects = DragDropEffects.None;
+            }
+            else
             {
                 viewModel.MoveWorkbook(sourceWorkbook, targetWorkbook, insertAfterTarget);
             }
@@ -212,11 +215,6 @@ namespace XlPilot.UI.Controls
                     view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(WorkbookItem.MonitorLabel)));
                 }
             }
-        }
-
-        private bool CanReorderWorkbooks()
-        {
-            return (DataContext as NavigatorViewModel)?.CanReorderWorkbooks == true;
         }
 
         private void SubscribeToViewModel(NavigatorViewModel viewModel)

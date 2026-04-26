@@ -32,6 +32,7 @@ namespace XlPilot.ViewModels
         private bool _workbooksDirty;
         private bool _sheetsDirty;
         private int _totalWorkbookCount;
+        private string[] _lastWorkbookOrderKeys = Array.Empty<string>();
 
         public NavigatorViewModel(
             ExcelInteropService excelService,
@@ -48,7 +49,13 @@ namespace XlPilot.ViewModels
             Notes = new NotesViewModel(_excelService, notesStoreService);
 
             SwitchWorkbookCommand = new RelayCommand(
-                parameter => _excelService.ActivateWorkbook((parameter as WorkbookItem)?.Key),
+                parameter =>
+                {
+                    var workbook = parameter as WorkbookItem;
+                    _excelService.ActivateWorkbook(
+                        workbook?.Key,
+                        ResolvePreferredWorkbookWindowHandle(workbook));
+                },
                 parameter => parameter is WorkbookItem);
 
             CloseWorkbookCommand = new RelayCommand(
@@ -93,7 +100,7 @@ namespace XlPilot.ViewModels
             _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.GroupByMonitor;
 
         public bool CanReorderWorkbooks =>
-            _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.All;
+            true;
 
         public WorkbookItem ActiveWorkbook
         {
@@ -138,10 +145,15 @@ namespace XlPilot.ViewModels
             var orderedItems = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
             var items = ApplyMonitorMode(orderedItems);
             var totalWorkbookCount = orderedItems?.Count ?? 0;
+            var workbookOrderKeys = (orderedItems ?? Array.Empty<WorkbookItem>())
+                .Select(GetWorkbookOrderKey)
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .ToArray();
 
             RunOnDispatcher(() =>
             {
                 _totalWorkbookCount = totalWorkbookCount;
+                _lastWorkbookOrderKeys = workbookOrderKeys;
                 var workbookSequenceChanged = SyncWorkbooks(items);
                 if (workbookSequenceChanged && CanReorderWorkbooks)
                 {
@@ -175,10 +187,7 @@ namespace XlPilot.ViewModels
 
         public void MoveWorkbook(WorkbookItem sourceWorkbook, WorkbookItem targetWorkbook, bool insertAfterTarget)
         {
-            if (!CanReorderWorkbooks ||
-                sourceWorkbook == null ||
-                targetWorkbook == null ||
-                ReferenceEquals(sourceWorkbook, targetWorkbook))
+            if (!CanMoveWorkbook(sourceWorkbook, targetWorkbook))
             {
                 ClearWorkbookDragState();
                 return;
@@ -204,7 +213,7 @@ namespace XlPilot.ViewModels
                 {
                     Workbooks.Move(oldIndex, insertIndex);
                     ActiveWorkbook = Workbooks.FirstOrDefault(item => item.IsActive);
-                    PersistWorkbookOrderIfChanged("navigator workbook reorder");
+                    PersistWorkbookMove(sourceWorkbook, targetWorkbook, insertAfterTarget, "navigator workbook reorder");
                 }
 
                 ClearWorkbookDragState();
@@ -215,7 +224,7 @@ namespace XlPilot.ViewModels
         {
             ClearWorkbookDragState();
 
-            if (!CanReorderWorkbooks || workbook == null)
+            if (workbook == null)
             {
                 return;
             }
@@ -226,9 +235,9 @@ namespace XlPilot.ViewModels
 
         public void UpdateWorkbookDropTarget(WorkbookItem workbook, bool insertAfterTarget)
         {
-            if (!CanReorderWorkbooks)
+            if (!CanMoveWorkbook(_dragSourceWorkbook, workbook))
             {
-                ClearWorkbookDragState();
+                ClearWorkbookDropTarget();
                 return;
             }
 
@@ -255,6 +264,23 @@ namespace XlPilot.ViewModels
             }
         }
 
+        public bool CanMoveWorkbook(WorkbookItem sourceWorkbook, WorkbookItem targetWorkbook)
+        {
+            if (sourceWorkbook == null ||
+                targetWorkbook == null ||
+                ReferenceEquals(sourceWorkbook, targetWorkbook))
+            {
+                return false;
+            }
+
+            var mode = _paneStateService.CurrentState.WorkbookMonitorMode;
+            return mode != WorkbookMonitorMode.GroupByMonitor ||
+                   string.Equals(
+                       sourceWorkbook.MonitorLabel,
+                       targetWorkbook.MonitorLabel,
+                       StringComparison.Ordinal);
+        }
+
         public void ClearWorkbookDragState()
         {
             if (_dragSourceWorkbook != null)
@@ -263,6 +289,11 @@ namespace XlPilot.ViewModels
                 _dragSourceWorkbook = null;
             }
 
+            ClearWorkbookDropTarget();
+        }
+
+        private void ClearWorkbookDropTarget()
+        {
             if (_dropTargetWorkbook != null)
             {
                 _dropTargetWorkbook.IsDropInsertBefore = false;
@@ -458,6 +489,42 @@ namespace XlPilot.ViewModels
             SetContextTargetSheet(null);
             Search.Dispose();
             Notes.Dispose();
+        }
+
+        private int? ResolvePreferredWorkbookWindowHandle(WorkbookItem workbook)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            if (_windowHandle.HasValue)
+            {
+                var paneMonitor = MonitorHelper.GetMonitorDeviceName(_windowHandle.Value);
+                if (!string.IsNullOrWhiteSpace(paneMonitor))
+                {
+                    var matchingWindowHandle = (workbook.WindowHandles ?? Array.Empty<int>())
+                        .FirstOrDefault(handle =>
+                            string.Equals(
+                                MonitorHelper.GetMonitorDeviceName(handle),
+                                paneMonitor,
+                                StringComparison.OrdinalIgnoreCase));
+                    if (matchingWindowHandle != 0)
+                    {
+                        return matchingWindowHandle;
+                    }
+                }
+            }
+
+            if (workbook.WindowHandle.HasValue)
+            {
+                return workbook.WindowHandle.Value;
+            }
+
+            var firstWindowHandle = (workbook.WindowHandles ?? Array.Empty<int>()).FirstOrDefault();
+            return firstWindowHandle == 0
+                ? (int?)null
+                : firstWindowHandle;
         }
 
         private string ValidateSheetName(string currentName, string candidateName)
@@ -833,11 +900,6 @@ namespace XlPilot.ViewModels
 
         private void PersistWorkbookOrderIfChanged(string reason)
         {
-            if (!CanReorderWorkbooks)
-            {
-                return;
-            }
-
             if (!TryGetWorkbookOrderSnapshotIfChanged(out var workbookOrder))
             {
                 return;
@@ -850,8 +912,7 @@ namespace XlPilot.ViewModels
 
         private bool TryGetWorkbookOrderSnapshotIfChanged(out string[] workbookOrder)
         {
-            var currentOrder = Workbooks
-                .Select(GetWorkbookOrderKey)
+            var currentOrder = (_lastWorkbookOrderKeys ?? Array.Empty<string>())
                 .Where(key => !string.IsNullOrWhiteSpace(key))
                 .ToList();
             var savedOrder = _paneStateService.CurrentState.WorkbookOrder ?? Array.Empty<string>();
@@ -864,6 +925,51 @@ namespace XlPilot.ViewModels
 
             workbookOrder = currentOrder.ToArray();
             return true;
+        }
+
+        private void PersistWorkbookMove(
+            WorkbookItem sourceWorkbook,
+            WorkbookItem targetWorkbook,
+            bool insertAfterTarget,
+            string reason)
+        {
+            var sourceKey = GetWorkbookOrderKey(sourceWorkbook);
+            var targetKey = GetWorkbookOrderKey(targetWorkbook);
+            if (string.IsNullOrWhiteSpace(sourceKey) || string.IsNullOrWhiteSpace(targetKey))
+            {
+                return;
+            }
+
+            var updatedOrder = (_lastWorkbookOrderKeys ?? Array.Empty<string>())
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .ToList();
+            var oldIndex = updatedOrder.FindIndex(key => ExcelWorkbookIdentity.EqualsKey(key, sourceKey));
+            var targetIndex = updatedOrder.FindIndex(key => ExcelWorkbookIdentity.EqualsKey(key, targetKey));
+            if (oldIndex < 0 || targetIndex < 0 || oldIndex == targetIndex)
+            {
+                return;
+            }
+
+            updatedOrder.RemoveAt(oldIndex);
+            if (oldIndex < targetIndex)
+            {
+                targetIndex--;
+            }
+
+            var insertIndex = insertAfterTarget ? targetIndex + 1 : targetIndex;
+            insertIndex = Math.Max(0, Math.Min(updatedOrder.Count, insertIndex));
+            updatedOrder.Insert(insertIndex, sourceKey);
+
+            var savedOrder = _paneStateService.CurrentState.WorkbookOrder ?? Array.Empty<string>();
+            if (WorkbookOrderMatchesState(updatedOrder, savedOrder))
+            {
+                return;
+            }
+
+            _lastWorkbookOrderKeys = updatedOrder.ToArray();
+            ExcelInteropTrace.TraceDebug(
+                $"Persisting workbook order after {reason}. count={_lastWorkbookOrderKeys.Length}.");
+            _paneStateService.UpdateWorkbookOrder(_lastWorkbookOrderKeys);
         }
 
         private static bool WorkbookOrderMatchesState(

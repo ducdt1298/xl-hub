@@ -205,6 +205,9 @@ namespace XlPilot.Services
                     var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
                     var key = ExcelWorkbookIdentity.BuildKey(workbook.Name, fullPath);
                     var windowHandles = ReadWorkbookWindowHandles(workbook);
+                    var windowMonitorDeviceNames = windowHandles
+                        .Select(MonitorHelper.GetMonitorDeviceName)
+                        .ToArray();
                     var isActive = ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey);
                     var primaryWindowHandle = windowHandles.Count > 0
                         ? (isActive && activeWindowHandle.HasValue
@@ -218,7 +221,8 @@ namespace XlPilot.Services
                         key,
                         isActive,
                         primaryWindowHandle,
-                        windowHandles));
+                        windowHandles,
+                        windowMonitorDeviceNames));
                 }
             }
             catch (Exception exception)
@@ -523,7 +527,8 @@ namespace XlPilot.Services
             string key,
             bool isActive,
             int? windowHandle = null,
-            IReadOnlyList<int> windowHandles = null)
+            IReadOnlyList<int> windowHandles = null,
+            IReadOnlyList<string> windowMonitorDeviceNames = null)
         {
             Name = name;
             FullPath = fullPath;
@@ -531,6 +536,7 @@ namespace XlPilot.Services
             IsActive = isActive;
             WindowHandle = windowHandle;
             WindowHandles = windowHandles ?? Array.Empty<int>();
+            WindowMonitorDeviceNames = windowMonitorDeviceNames ?? Array.Empty<string>();
         }
 
         public string Name { get; }
@@ -542,6 +548,8 @@ namespace XlPilot.Services
         public int? WindowHandle { get; }
 
         public IReadOnlyList<int> WindowHandles { get; }
+
+        public IReadOnlyList<string> WindowMonitorDeviceNames { get; }
 
         public bool IsActive { get; }
 
@@ -559,7 +567,8 @@ namespace XlPilot.Services
                 Key,
                 isActive,
                 primaryWindowHandle,
-                WindowHandles);
+                WindowHandles,
+                WindowMonitorDeviceNames);
         }
 
         public bool EqualsSnapshot(WorkbookSnapshot other)
@@ -571,6 +580,10 @@ namespace XlPilot.Services
                    WindowHandle == other.WindowHandle &&
                    (WindowHandles ?? Array.Empty<int>())
                        .SequenceEqual(other.WindowHandles ?? Array.Empty<int>()) &&
+                   (WindowMonitorDeviceNames ?? Array.Empty<string>())
+                       .SequenceEqual(
+                           other.WindowMonitorDeviceNames ?? Array.Empty<string>(),
+                           StringComparer.OrdinalIgnoreCase) &&
                    IsActive == other.IsActive;
         }
     }

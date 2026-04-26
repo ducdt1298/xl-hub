@@ -12,6 +12,7 @@ namespace XlPilot.Services
     internal sealed class ExcelInteropService : IDisposable
     {
         private const int NativeSheetMetadataWatcherIntervalMilliseconds = 750;
+        private const int ShowWindowRestore = 9;
         private const string PersonalWorkbookName = "PERSONAL.XLSB";
 
         private readonly Excel.Application _application;
@@ -26,6 +27,7 @@ namespace XlPilot.Services
 
         private CatalogInvalidation _pendingInvalidation;
         private ActiveWorkbookMetadataSignature _lastObservedActiveWorkbookMetadata;
+        private IReadOnlyList<WorkbookWindowMonitorSignature> _lastObservedWorkbookWindowMonitors;
         private bool _invalidationQueued;
         private bool _nativeSheetMetadataWatchQueued;
         private bool _disposed;
@@ -44,6 +46,7 @@ namespace XlPilot.Services
             _searchService = new ExcelSearchService(_application);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
+            _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
             AttachEvents();
             _paneStateService.StateChanged += OnPaneStateChanged;
             UpdateNativeSheetMetadataWatcherState(
@@ -58,6 +61,15 @@ namespace XlPilot.Services
         public event EventHandler ActiveWindowChanged;
 
         public event EventHandler<WorkbookNotesMigrationEventArgs> WorkbookNotesMigrationRequested;
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
         public int? GetActiveWindowHandle() => _catalogService.GetActiveWindowHandle();
 
@@ -111,7 +123,9 @@ namespace XlPilot.Services
         public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets) =>
             _catalogService.GetAllSheets(includeHiddenSheets);
 
-        public void ActivateWorkbook(string workbookKey)
+        public void ActivateWorkbook(string workbookKey) => ActivateWorkbook(workbookKey, null);
+
+        public void ActivateWorkbook(string workbookKey, int? targetWindowHandle)
         {
             if (string.IsNullOrWhiteSpace(workbookKey))
             {
@@ -130,7 +144,7 @@ namespace XlPilot.Services
                         return;
                     }
 
-                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+                    ActivateWorkbookIfNeeded(workbook, workbookKey, targetWindowHandle);
                 }
                 catch (Exception exception)
                 {
@@ -536,6 +550,7 @@ namespace XlPilot.Services
             _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
             _applicationEvents.WindowActivate += OnWindowActivate;
+            _applicationEvents.WindowResize += OnWindowResize;
         }
 
         private void DetachEvents()
@@ -553,6 +568,7 @@ namespace XlPilot.Services
                 _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
                 _applicationEvents.WindowActivate -= OnWindowActivate;
+                _applicationEvents.WindowResize -= OnWindowResize;
             }
             catch (Exception)
             {
@@ -648,19 +664,136 @@ namespace XlPilot.Services
             }
         }
 
-        private void ActivateWorkbookIfNeeded(Excel.Workbook workbook, string workbookKey)
+        private void ActivateWorkbookIfNeeded(
+            Excel.Workbook workbook,
+            string workbookKey,
+            int? targetWindowHandle = null)
         {
             if (workbook == null || string.IsNullOrWhiteSpace(workbookKey))
             {
                 return;
             }
 
+            var targetWindow = FindWorkbookWindow(workbook, targetWindowHandle);
+            var resolvedWindowHandle = targetWindowHandle ?? ReadWindowHandle(targetWindow);
+            RestoreWorkbookWindow(targetWindow, resolvedWindowHandle);
+
             var activeWorkbookKey = ExcelWorkbookIdentity.ResolveKey(_application?.ActiveWorkbook);
-            if (!ExcelWorkbookIdentity.EqualsKey(activeWorkbookKey, workbookKey))
+            var activeWindowHandle = ReadActiveWindowHandle();
+            var shouldActivateTargetWindow =
+                targetWindow != null &&
+                (!ExcelWorkbookIdentity.EqualsKey(activeWorkbookKey, workbookKey) ||
+                 (resolvedWindowHandle.HasValue && activeWindowHandle != resolvedWindowHandle));
+
+            if (shouldActivateTargetWindow)
+            {
+                ExcelInteropTrace.TraceDebug(
+                    $"Activating workbook window from panel. active='{activeWorkbookKey ?? "<none>"}', target='{workbookKey}', hwnd={resolvedWindowHandle?.ToString() ?? "<none>"}.");
+                targetWindow.Activate();
+            }
+            else if (!ExcelWorkbookIdentity.EqualsKey(activeWorkbookKey, workbookKey))
             {
                 ExcelInteropTrace.TraceDebug(
                     $"Activating workbook from panel. active='{activeWorkbookKey ?? "<none>"}', target='{workbookKey}'.");
                 workbook.Activate();
+            }
+
+            if (resolvedWindowHandle.HasValue)
+            {
+                SetForegroundWindow(new IntPtr(resolvedWindowHandle.Value));
+            }
+        }
+
+        private Excel.Window FindWorkbookWindow(Excel.Workbook workbook, int? targetWindowHandle)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                dynamic windows = workbook.Windows;
+                var count = Convert.ToInt32(windows.Count);
+                Excel.Window fallbackWindow = null;
+
+                for (var index = 1; index <= count; index++)
+                {
+                    Excel.Window window = windows[index];
+                    if (fallbackWindow == null)
+                    {
+                        fallbackWindow = window;
+                    }
+
+                    if (targetWindowHandle.HasValue &&
+                        ReadWindowHandle(window) == targetWindowHandle.Value)
+                    {
+                        return window;
+                    }
+                }
+
+                return fallbackWindow;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(FindWorkbookWindow), exception);
+                return null;
+            }
+        }
+
+        private static int? ReadWindowHandle(Excel.Window window)
+        {
+            try
+            {
+                return window == null
+                    ? null
+                    : (int?)Convert.ToInt32(window.Hwnd);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadWindowHandle), exception);
+                return null;
+            }
+        }
+
+        private int? ReadActiveWindowHandle()
+        {
+            try
+            {
+                return _application?.ActiveWindow == null
+                    ? null
+                    : (int?)Convert.ToInt32(_application.ActiveWindow.Hwnd);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadActiveWindowHandle), exception);
+                return null;
+            }
+        }
+
+        private static void RestoreWorkbookWindow(Excel.Window window, int? windowHandle)
+        {
+            try
+            {
+                if (window?.WindowState == Excel.XlWindowState.xlMinimized)
+                {
+                    window.WindowState = Excel.XlWindowState.xlNormal;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RestoreWorkbookWindow), exception);
+            }
+
+            if (!windowHandle.HasValue)
+            {
+                return;
+            }
+
+            var hwnd = new IntPtr(windowHandle.Value);
+            if (IsIconic(hwnd))
+            {
+                ShowWindow(hwnd, ShowWindowRestore);
             }
         }
 
@@ -809,10 +942,11 @@ namespace XlPilot.Services
             }
 
             var currentMetadata = CaptureActiveWorkbookMetadata();
-            var invalidation = DetermineCatalogInvalidation(currentMetadata);
+            var currentWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
+            var invalidation = DetermineCatalogInvalidation(currentMetadata, currentWindowMonitors);
             if (invalidation == CatalogInvalidation.None)
             {
-                UpdateNativeSheetMetadataBaseline(currentMetadata);
+                UpdateNativeSheetMetadataBaseline(currentMetadata, currentWindowMonitors);
                 return;
             }
 
@@ -860,6 +994,49 @@ namespace XlPilot.Services
                 ExcelInteropTrace.TraceComError(nameof(CaptureActiveWorkbookMetadata), exception);
                 return ActiveWorkbookMetadataSignature.Empty;
             }
+        }
+
+        private IReadOnlyList<WorkbookWindowMonitorSignature> CaptureWorkbookWindowMonitorSignatures()
+        {
+            var result = new List<WorkbookWindowMonitorSignature>();
+
+            try
+            {
+                foreach (Excel.Workbook workbook in _application.Workbooks)
+                {
+                    if (workbook == null ||
+                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                    if (string.IsNullOrWhiteSpace(workbookKey))
+                    {
+                        continue;
+                    }
+
+                    dynamic windows = workbook.Windows;
+                    var count = Convert.ToInt32(windows.Count);
+                    for (var index = 1; index <= count; index++)
+                    {
+                        var windowHandle = Convert.ToInt32(windows[index].Hwnd);
+                        result.Add(new WorkbookWindowMonitorSignature(
+                            workbookKey,
+                            windowHandle,
+                            MonitorHelper.GetMonitorDeviceName(windowHandle)));
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CaptureWorkbookWindowMonitorSignatures), exception);
+            }
+
+            return result
+                .OrderBy(item => ExcelWorkbookIdentity.NormalizeKey(item.WorkbookKey), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.WindowHandle)
+                .ToList();
         }
 
         private string GetActiveSheetNameSafe()
@@ -911,12 +1088,16 @@ namespace XlPilot.Services
             }
         }
 
-        private CatalogInvalidation DetermineCatalogInvalidation(ActiveWorkbookMetadataSignature currentMetadata)
+        private CatalogInvalidation DetermineCatalogInvalidation(
+            ActiveWorkbookMetadataSignature currentMetadata,
+            IReadOnlyList<WorkbookWindowMonitorSignature> currentWindowMonitors)
         {
             ActiveWorkbookMetadataSignature previousMetadata;
+            IReadOnlyList<WorkbookWindowMonitorSignature> previousWindowMonitors;
             lock (_nativeSheetMetadataSync)
             {
                 previousMetadata = _lastObservedActiveWorkbookMetadata ?? ActiveWorkbookMetadataSignature.Empty;
+                previousWindowMonitors = _lastObservedWorkbookWindowMonitors ?? Array.Empty<WorkbookWindowMonitorSignature>();
             }
 
             var workbookIdentityChanged = !ExcelWorkbookIdentity.EqualsKey(
@@ -931,6 +1112,9 @@ namespace XlPilot.Services
                 previousMetadata.ActiveSheetName,
                 currentMetadata?.ActiveSheetName,
                 StringComparison.Ordinal);
+            var workbookWindowMonitorsChanged = !WorkbookWindowMonitorSignaturesEqual(
+                previousWindowMonitors,
+                currentWindowMonitors);
 
             var invalidation = CatalogInvalidation.None;
             if (workbookIdentityChanged || workbookNameChanged)
@@ -948,14 +1132,49 @@ namespace XlPilot.Services
                 invalidation |= CatalogInvalidation.ActiveContext;
             }
 
+            if (workbookWindowMonitorsChanged)
+            {
+                invalidation |= CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext;
+            }
+
             return invalidation;
         }
 
-        private void UpdateNativeSheetMetadataBaseline(ActiveWorkbookMetadataSignature metadata)
+        private static bool WorkbookWindowMonitorSignaturesEqual(
+            IReadOnlyList<WorkbookWindowMonitorSignature> left,
+            IReadOnlyList<WorkbookWindowMonitorSignature> right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            var leftCount = left?.Count ?? 0;
+            var rightCount = right?.Count ?? 0;
+            if (leftCount != rightCount)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < leftCount; index++)
+            {
+                if (!left[index].EqualsSignature(right[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void UpdateNativeSheetMetadataBaseline(
+            ActiveWorkbookMetadataSignature metadata,
+            IReadOnlyList<WorkbookWindowMonitorSignature> windowMonitors)
         {
             lock (_nativeSheetMetadataSync)
             {
                 _lastObservedActiveWorkbookMetadata = metadata ?? ActiveWorkbookMetadataSignature.Empty;
+                _lastObservedWorkbookWindowMonitors = windowMonitors ?? Array.Empty<WorkbookWindowMonitorSignature>();
             }
         }
 
@@ -967,16 +1186,19 @@ namespace XlPilot.Services
             }
 
             var currentMetadata = CaptureActiveWorkbookMetadata();
+            var currentWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
             if (refreshResult?.RebuiltSheetCatalog == true)
             {
-                UpdateNativeSheetMetadataBaseline(currentMetadata);
+                UpdateNativeSheetMetadataBaseline(currentMetadata, currentWindowMonitors);
                 return;
             }
 
-            MergeNativeSheetMetadataBaseline(currentMetadata);
+            MergeNativeSheetMetadataBaseline(currentMetadata, currentWindowMonitors);
         }
 
-        private void MergeNativeSheetMetadataBaseline(ActiveWorkbookMetadataSignature currentMetadata)
+        private void MergeNativeSheetMetadataBaseline(
+            ActiveWorkbookMetadataSignature currentMetadata,
+            IReadOnlyList<WorkbookWindowMonitorSignature> currentWindowMonitors)
         {
             lock (_nativeSheetMetadataSync)
             {
@@ -988,6 +1210,8 @@ namespace XlPilot.Services
                     nextMetadata.WorkbookKey,
                     nextMetadata.ActiveSheetName,
                     previousMetadata.Sheets);
+                _lastObservedWorkbookWindowMonitors =
+                    currentWindowMonitors ?? Array.Empty<WorkbookWindowMonitorSignature>();
             }
         }
 
@@ -1151,6 +1375,9 @@ namespace XlPilot.Services
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
 
+        private void OnWindowResize(Excel.Workbook workbook, Excel.Window window) =>
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
+
         private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
         {
             var sourceNotesGroupKey = _pendingWorkbookBeforeSaveNotesGroupKey;
@@ -1208,6 +1435,33 @@ namespace XlPilot.Services
             }
 
             return workbook.FullName;
+        }
+
+        private sealed class WorkbookWindowMonitorSignature
+        {
+            public WorkbookWindowMonitorSignature(
+                string workbookKey,
+                int windowHandle,
+                string monitorDeviceName)
+            {
+                WorkbookKey = workbookKey;
+                WindowHandle = windowHandle;
+                MonitorDeviceName = monitorDeviceName;
+            }
+
+            public string WorkbookKey { get; }
+
+            public int WindowHandle { get; }
+
+            public string MonitorDeviceName { get; }
+
+            public bool EqualsSignature(WorkbookWindowMonitorSignature other)
+            {
+                return other != null &&
+                       ExcelWorkbookIdentity.EqualsKey(WorkbookKey, other.WorkbookKey) &&
+                       WindowHandle == other.WindowHandle &&
+                       string.Equals(MonitorDeviceName, other.MonitorDeviceName, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         private sealed class ActiveWorkbookMetadataSignature

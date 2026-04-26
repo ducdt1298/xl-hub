@@ -13,17 +13,14 @@
             size="large"
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
-          <dropDown
-            id="monitorViewDropDown"
-            label="Monitor View"
-            screentip="Group or filter workbooks by monitor"
-            supertip="Choose how workbooks are displayed when multiple monitors are in use."
-            getSelectedItemIndex="GetMonitorModeIndex"
-            onAction="OnMonitorModeChanged">
-            <item id="monitorModeAll" label="All workbooks" />
-            <item id="monitorModeGroup" label="Group by monitor" />
-            <item id="monitorModeCurrent" label="This monitor only" />
-          </dropDown>
+          <button
+            id="navigatorSettings"
+            label="Settings"
+            screentip="Navigator settings"
+            supertip="Configure how workbooks are displayed in the Navigator."
+            getImage="GetSettingsImage"
+            size="large"
+            onAction="OnNavigatorSettingsClicked" />
           <button
             id="aboutXlPilot"
             label="About"
