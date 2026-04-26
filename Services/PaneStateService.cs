@@ -94,6 +94,14 @@ namespace XlPilot.Services
                 null);
         }
 
+        public void UpdateWorkbookMonitorMode(WorkbookMonitorMode workbookMonitorMode)
+        {
+            UpdateState(
+                state => state.WorkbookMonitorMode = NormalizeWorkbookMonitorMode(workbookMonitorMode),
+                PaneStateChangeKind.WorkbookMonitorMode,
+                null);
+        }
+
         public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
         {
             UpdateState(
@@ -188,6 +196,20 @@ namespace XlPilot.Services
             {
             }
         }
+
+        private static WorkbookMonitorMode NormalizeWorkbookMonitorMode(WorkbookMonitorMode workbookMonitorMode)
+        {
+            return Enum.IsDefined(typeof(WorkbookMonitorMode), workbookMonitorMode)
+                ? workbookMonitorMode
+                : WorkbookMonitorMode.All;
+        }
+    }
+
+    internal enum WorkbookMonitorMode
+    {
+        All = 0,
+        GroupByMonitor = 1,
+        CurrentMonitorOnly = 2
     }
 
     internal enum PaneStateChangeKind
@@ -199,6 +221,7 @@ namespace XlPilot.Services
         WorkbookPaneRatio,
         NotesPaneRatio,
         WorkbookOrder,
+        WorkbookMonitorMode,
         SelectedTabIndex
     }
 
@@ -238,6 +261,8 @@ namespace XlPilot.Services
 
         public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
 
+        public WorkbookMonitorMode WorkbookMonitorMode { get; set; } = XlPilot.Services.WorkbookMonitorMode.All;
+
         public int SelectedTabIndex { get; set; }
 
         public PaneState Clone()
@@ -251,6 +276,7 @@ namespace XlPilot.Services
                 WorkbookPaneRatio = WorkbookPaneRatio,
                 NotesPaneRatio = NotesPaneRatio,
                 WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>(),
+                WorkbookMonitorMode = WorkbookMonitorMode,
                 SelectedTabIndex = SelectedTabIndex
             };
         }
@@ -265,6 +291,7 @@ namespace XlPilot.Services
                    Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < RatioComparisonEpsilon &&
                    Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < RatioComparisonEpsilon &&
                    WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
+                   WorkbookMonitorMode == other.WorkbookMonitorMode &&
                    SelectedTabIndex == other.SelectedTabIndex;
         }
 
@@ -331,6 +358,12 @@ namespace XlPilot.Services
                         .Where(item => !string.IsNullOrWhiteSpace(item))
                         .ToArray();
                 }
+                else if (key.Equals(nameof(WorkbookMonitorMode), StringComparison.OrdinalIgnoreCase) &&
+                         Enum.TryParse(value, out WorkbookMonitorMode workbookMonitorMode) &&
+                         Enum.IsDefined(typeof(WorkbookMonitorMode), workbookMonitorMode))
+                {
+                    state.WorkbookMonitorMode = workbookMonitorMode;
+                }
                 else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
                 {
@@ -351,6 +384,7 @@ namespace XlPilot.Services
                 .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(NotesPaneRatio)}={NotesPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
+                .AppendLine($"{nameof(WorkbookMonitorMode)}={((int)WorkbookMonitorMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 

@@ -60,6 +60,7 @@ namespace XlPilot.Services
                     Name = item.Name,
                     FullPath = item.FullPath,
                     Key = item.Key,
+                    WindowHandle = item.WindowHandle,
                     IsActive = item.IsActive
                 })
                 .ToList();
@@ -204,7 +205,8 @@ namespace XlPilot.Services
                         workbook.Name,
                         fullPath,
                         key,
-                        ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey)));
+                        ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey),
+                        ReadWorkbookWindowHandle(workbook)));
                 }
             }
             catch (Exception exception)
@@ -213,6 +215,27 @@ namespace XlPilot.Services
             }
 
             return result;
+        }
+
+        private static int? ReadWorkbookWindowHandle(Excel.Workbook workbook)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                dynamic windows = workbook.Windows;
+                return windows.Count > 0
+                    ? (int?)Convert.ToInt32(windows[1].Hwnd)
+                    : null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadWorkbookWindowHandle), exception);
+                return null;
+            }
         }
 
         private IReadOnlyList<SheetSnapshot> ReadSheets(string activeWorkbookKey, string activeSheetName)
@@ -471,12 +494,13 @@ namespace XlPilot.Services
 
     internal sealed class WorkbookSnapshot
     {
-        public WorkbookSnapshot(string name, string fullPath, string key, bool isActive)
+        public WorkbookSnapshot(string name, string fullPath, string key, bool isActive, int? windowHandle = null)
         {
             Name = name;
             FullPath = fullPath;
             Key = key;
             IsActive = isActive;
+            WindowHandle = windowHandle;
         }
 
         public string Name { get; }
@@ -484,6 +508,8 @@ namespace XlPilot.Services
         public string FullPath { get; }
 
         public string Key { get; }
+
+        public int? WindowHandle { get; }
 
         public bool IsActive { get; }
 
@@ -494,7 +520,7 @@ namespace XlPilot.Services
                 return this;
             }
 
-            return new WorkbookSnapshot(Name, FullPath, Key, isActive);
+            return new WorkbookSnapshot(Name, FullPath, Key, isActive, WindowHandle);
         }
 
         public bool EqualsSnapshot(WorkbookSnapshot other)
@@ -503,6 +529,7 @@ namespace XlPilot.Services
                    string.Equals(Name, other.Name, StringComparison.Ordinal) &&
                    string.Equals(FullPath, other.FullPath, StringComparison.Ordinal) &&
                    ExcelWorkbookIdentity.EqualsKey(Key, other.Key) &&
+                   WindowHandle == other.WindowHandle &&
                    IsActive == other.IsActive;
         }
     }

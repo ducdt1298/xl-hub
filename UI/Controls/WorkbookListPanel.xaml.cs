@@ -1,6 +1,8 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using XlPilot.Models;
 using XlPilot.Services;
@@ -17,10 +19,20 @@ namespace XlPilot.UI.Controls
         public WorkbookListPanel()
         {
             InitializeComponent();
+            DataContextChanged += WorkbookListPanel_DataContextChanged;
+            Loaded += WorkbookListPanel_Loaded;
+            Unloaded += WorkbookListPanel_Unloaded;
         }
 
         private void DragHandle_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (!CanReorderWorkbooks())
+            {
+                _draggedWorkbook = null;
+                _dragInProgress = false;
+                return;
+            }
+
             _dragStartPoint = e.GetPosition(WorkbookListBox);
             _draggedWorkbook = (sender as FrameworkElement)?.DataContext as WorkbookItem;
             _dragInProgress = false;
@@ -31,7 +43,8 @@ namespace XlPilot.UI.Controls
         {
             if (e.LeftButton != MouseButtonState.Pressed ||
                 _draggedWorkbook == null ||
-                !(DataContext is NavigatorViewModel viewModel))
+                !(DataContext is NavigatorViewModel viewModel) ||
+                !viewModel.CanReorderWorkbooks)
             {
                 return;
             }
@@ -56,6 +69,7 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_DragOver(object sender, DragEventArgs e)
         {
             if (!(DataContext is NavigatorViewModel viewModel) ||
+                !viewModel.CanReorderWorkbooks ||
                 !e.Data.GetDataPresent(typeof(WorkbookItem)))
             {
                 e.Effects = DragDropEffects.None;
@@ -76,6 +90,7 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_DragLeave(object sender, DragEventArgs e)
         {
             if (DataContext is NavigatorViewModel viewModel &&
+                viewModel.CanReorderWorkbooks &&
                 !WorkbookListBox.IsMouseOver)
             {
                 viewModel.UpdateWorkbookDropTarget(null, false);
@@ -85,8 +100,11 @@ namespace XlPilot.UI.Controls
         private void WorkbookListBox_Drop(object sender, DragEventArgs e)
         {
             if (!e.Data.GetDataPresent(typeof(WorkbookItem)) ||
-                !(DataContext is NavigatorViewModel viewModel))
+                !(DataContext is NavigatorViewModel viewModel) ||
+                !viewModel.CanReorderWorkbooks)
             {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
                 return;
             }
 
@@ -132,6 +150,79 @@ namespace XlPilot.UI.Controls
             {
                 viewModel.SwitchWorkbookCommand.Execute(workbookItem);
             }
+        }
+
+        private void WorkbookListPanel_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (e.OldValue is NavigatorViewModel oldViewModel)
+            {
+                oldViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            }
+
+            if (e.NewValue is NavigatorViewModel newViewModel)
+            {
+                SubscribeToViewModel(newViewModel);
+                Dispatcher.BeginInvoke(new Action(() => UpdateGrouping(newViewModel.IsGroupedByMonitor)));
+            }
+            else
+            {
+                Dispatcher.BeginInvoke(new Action(() => UpdateGrouping(grouped: false)));
+            }
+        }
+
+        private void WorkbookListPanel_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is NavigatorViewModel viewModel)
+            {
+                SubscribeToViewModel(viewModel);
+                Dispatcher.BeginInvoke(new Action(() => UpdateGrouping(viewModel.IsGroupedByMonitor)));
+            }
+        }
+
+        private void WorkbookListPanel_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is NavigatorViewModel viewModel)
+            {
+                viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            }
+        }
+
+        private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(NavigatorViewModel.IsGroupedByMonitor) &&
+                sender is NavigatorViewModel viewModel)
+            {
+                Dispatcher.BeginInvoke(new Action(() => UpdateGrouping(viewModel.IsGroupedByMonitor)));
+            }
+        }
+
+        private void UpdateGrouping(bool grouped)
+        {
+            var view = CollectionViewSource.GetDefaultView(WorkbookListBox.ItemsSource);
+            if (view?.GroupDescriptions == null)
+            {
+                return;
+            }
+
+            using (view.DeferRefresh())
+            {
+                view.GroupDescriptions.Clear();
+                if (grouped)
+                {
+                    view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(WorkbookItem.MonitorLabel)));
+                }
+            }
+        }
+
+        private bool CanReorderWorkbooks()
+        {
+            return (DataContext as NavigatorViewModel)?.CanReorderWorkbooks == true;
+        }
+
+        private void SubscribeToViewModel(NavigatorViewModel viewModel)
+        {
+            viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            viewModel.PropertyChanged += ViewModel_PropertyChanged;
         }
     }
 }

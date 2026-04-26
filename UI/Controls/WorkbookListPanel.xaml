@@ -4,6 +4,7 @@
              MinHeight="90">
     <UserControl.Resources>
         <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
@@ -32,6 +33,25 @@
                      DragLeave="WorkbookListBox_DragLeave"
                      Drop="WorkbookListBox_Drop"
                      PreviewMouseLeftButtonUp="WorkbookListBox_PreviewMouseLeftButtonUp">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}"
+                                           FontFamily="Segoe UI"
+                                           FontSize="10"
+                                           Foreground="{StaticResource NavigatorMutedBrush}"
+                                           Margin="4,6,0,2" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                        <GroupStyle.ContainerStyle>
+                            <Style TargetType="GroupItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" />
+                            </Style>
+                        </GroupStyle.ContainerStyle>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>
@@ -50,6 +70,7 @@
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
                                        FontFamily="Segoe UI Symbol"
                                        FontSize="11"
+                                       Visibility="{Binding DataContext.CanReorderWorkbooks, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}"
                                        PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
                                        MouseMove="DragHandle_MouseMove" />
 

@@ -7,6 +7,8 @@ namespace XlPilot.Models
         private string _name;
         private string _fullPath;
         private string _key;
+        private int? _windowHandle;
+        private string _monitorLabel;
         private bool _isActive;
         private bool _isDragSource;
         private bool _isDropInsertBefore;
@@ -28,6 +30,18 @@ namespace XlPilot.Models
         {
             get => _key;
             set => SetProperty(ref _key, value);
+        }
+
+        public int? WindowHandle
+        {
+            get => _windowHandle;
+            set => SetProperty(ref _windowHandle, value);
+        }
+
+        public string MonitorLabel
+        {
+            get => _monitorLabel;
+            set => SetProperty(ref _monitorLabel, value);
         }
 
         public bool IsActive

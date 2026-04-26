@@ -31,6 +31,7 @@ namespace XlPilot.ViewModels
         private bool _isWindowActive = true;
         private bool _workbooksDirty;
         private bool _sheetsDirty;
+        private int _totalWorkbookCount;
 
         public NavigatorViewModel(
             ExcelInteropService excelService,
@@ -88,6 +89,12 @@ namespace XlPilot.ViewModels
 
         public NotesViewModel Notes { get; }
 
+        public bool IsGroupedByMonitor =>
+            _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.GroupByMonitor;
+
+        public bool CanReorderWorkbooks =>
+            _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.All;
+
         public WorkbookItem ActiveWorkbook
         {
             get => _activeWorkbook;
@@ -113,7 +120,7 @@ namespace XlPilot.ViewModels
             }
         }
 
-        public bool CanCloseWorkbook => Workbooks.Count > 1;
+        public bool CanCloseWorkbook => _totalWorkbookCount > 1;
 
         public void AttachWindowHandle(int windowHandle)
         {
@@ -128,11 +135,15 @@ namespace XlPilot.ViewModels
                 return;
             }
 
-            var items = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
+            var orderedItems = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
+            var items = ApplyMonitorMode(orderedItems);
+            var totalWorkbookCount = orderedItems?.Count ?? 0;
+
             RunOnDispatcher(() =>
             {
+                _totalWorkbookCount = totalWorkbookCount;
                 var workbookSequenceChanged = SyncWorkbooks(items);
-                if (workbookSequenceChanged)
+                if (workbookSequenceChanged && CanReorderWorkbooks)
                 {
                     PersistWorkbookOrderIfChanged("workbook catalog refresh");
                 }
@@ -164,7 +175,10 @@ namespace XlPilot.ViewModels
 
         public void MoveWorkbook(WorkbookItem sourceWorkbook, WorkbookItem targetWorkbook, bool insertAfterTarget)
         {
-            if (sourceWorkbook == null || targetWorkbook == null || ReferenceEquals(sourceWorkbook, targetWorkbook))
+            if (!CanReorderWorkbooks ||
+                sourceWorkbook == null ||
+                targetWorkbook == null ||
+                ReferenceEquals(sourceWorkbook, targetWorkbook))
             {
                 ClearWorkbookDragState();
                 return;
@@ -201,7 +215,7 @@ namespace XlPilot.ViewModels
         {
             ClearWorkbookDragState();
 
-            if (workbook == null)
+            if (!CanReorderWorkbooks || workbook == null)
             {
                 return;
             }
@@ -212,6 +226,12 @@ namespace XlPilot.ViewModels
 
         public void UpdateWorkbookDropTarget(WorkbookItem workbook, bool insertAfterTarget)
         {
+            if (!CanReorderWorkbooks)
+            {
+                ClearWorkbookDragState();
+                return;
+            }
+
             if (ReferenceEquals(_dropTargetWorkbook, workbook) &&
                 workbook != null &&
                 workbook.IsDropInsertAfter == insertAfterTarget &&
@@ -518,6 +538,18 @@ namespace XlPilot.ViewModels
 
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookMonitorMode)
+            {
+                RunOnDispatcher(() =>
+                {
+                    ClearWorkbookDragState();
+                    OnPropertyChanged(nameof(IsGroupedByMonitor));
+                    OnPropertyChanged(nameof(CanReorderWorkbooks));
+                    RefreshWorkbooks();
+                });
+                return;
+            }
+
             if (e.ChangeKind == PaneStateChangeKind.WorkbookOrder)
             {
                 if (ShouldDeferNavigatorRefresh())
@@ -635,6 +667,8 @@ namespace XlPilot.ViewModels
                 existing.Name = next.Name;
                 existing.FullPath = next.FullPath;
                 existing.Key = next.Key;
+                existing.WindowHandle = next.WindowHandle;
+                existing.MonitorLabel = next.MonitorLabel;
                 existing.IsActive = next.IsActive;
             }
         }
@@ -761,8 +795,47 @@ namespace XlPilot.ViewModels
                 .ToList();
         }
 
+        private IReadOnlyList<WorkbookItem> ApplyMonitorMode(IReadOnlyList<WorkbookItem> items)
+        {
+            var source = items ?? Array.Empty<WorkbookItem>();
+            var mode = _paneStateService.CurrentState.WorkbookMonitorMode;
+            IReadOnlyList<WorkbookItem> visibleItems = source;
+
+            if (mode == WorkbookMonitorMode.CurrentMonitorOnly && _windowHandle.HasValue)
+            {
+                var paneMonitor = MonitorHelper.GetMonitorDeviceName(_windowHandle.Value);
+                if (!string.IsNullOrWhiteSpace(paneMonitor))
+                {
+                    visibleItems = source
+                        .Where(workbook =>
+                            workbook.WindowHandle.HasValue &&
+                            string.Equals(
+                                MonitorHelper.GetMonitorDeviceName(workbook.WindowHandle.Value),
+                                paneMonitor,
+                                StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                }
+            }
+
+            foreach (var workbook in visibleItems)
+            {
+                workbook.MonitorLabel = mode == WorkbookMonitorMode.GroupByMonitor
+                    ? (workbook.WindowHandle.HasValue
+                        ? MonitorHelper.GetMonitorLabel(workbook.WindowHandle.Value)
+                        : MonitorHelper.UnknownMonitorLabel)
+                    : null;
+            }
+
+            return visibleItems;
+        }
+
         private void PersistWorkbookOrderIfChanged(string reason)
         {
+            if (!CanReorderWorkbooks)
+            {
+                return;
+            }
+
             if (!TryGetWorkbookOrderSnapshotIfChanged(out var workbookOrder))
             {
                 return;

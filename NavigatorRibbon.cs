@@ -5,6 +5,7 @@ using System.Text;
 using System.Drawing;
 using System.Windows.Forms;
 using ExcelDna.Integration.CustomUI;
+using XlPilot.Services;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
 
@@ -45,6 +46,18 @@ namespace XlPilot
         public void OnNavigatorToggle(IRibbonControl control, bool isPressed)
         {
             CTPManager.SetVisible(isPressed);
+        }
+
+        public int GetMonitorModeIndex(IRibbonControl control)
+        {
+            return (int)(AddInContext.PaneStateService?.CurrentState.WorkbookMonitorMode ??
+                         WorkbookMonitorMode.All);
+        }
+
+        public void OnMonitorModeChanged(IRibbonControl control, string selectedId, int selectedIndex)
+        {
+            AddInContext.PaneStateService?.UpdateWorkbookMonitorMode((WorkbookMonitorMode)selectedIndex);
+            InvalidateRibbon();
         }
 
         public void OnAboutClicked(IRibbonControl control)
