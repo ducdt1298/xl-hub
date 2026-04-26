@@ -32,6 +32,7 @@ namespace XlPilot.ViewModels
         private bool _workbooksDirty;
         private bool _sheetsDirty;
         private int _totalWorkbookCount;
+        private int _workbookGroupingVersion;
         private string[] _lastWorkbookOrderKeys = Array.Empty<string>();
 
         public NavigatorViewModel(
@@ -99,6 +100,8 @@ namespace XlPilot.ViewModels
         public bool IsGroupedByMonitor =>
             _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.GroupByMonitor;
 
+        public int WorkbookGroupingVersion => _workbookGroupingVersion;
+
         public bool CanReorderWorkbooks =>
             true;
 
@@ -162,6 +165,7 @@ namespace XlPilot.ViewModels
 
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
+                NotifyWorkbookGroupingMayHaveChanged();
             });
         }
 
@@ -578,7 +582,7 @@ namespace XlPilot.ViewModels
 
         private void OnWorkbookCatalogChanged(object sender, EventArgs e)
         {
-            if (ShouldDeferNavigatorRefresh())
+            if (ShouldDeferWorkbookRefresh())
             {
                 _workbooksDirty = true;
                 return;
@@ -619,7 +623,7 @@ namespace XlPilot.ViewModels
 
             if (e.ChangeKind == PaneStateChangeKind.WorkbookOrder)
             {
-                if (ShouldDeferNavigatorRefresh())
+                if (ShouldDeferWorkbookRefresh())
                 {
                     _workbooksDirty = true;
                     return;
@@ -656,6 +660,23 @@ namespace XlPilot.ViewModels
         private bool ShouldDeferNavigatorRefresh()
         {
             return _windowHandle.HasValue && !_isWindowActive;
+        }
+
+        private bool ShouldDeferWorkbookRefresh()
+        {
+            return ShouldDeferNavigatorRefresh() &&
+                   _paneStateService.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.All;
+        }
+
+        private void NotifyWorkbookGroupingMayHaveChanged()
+        {
+            if (!IsGroupedByMonitor)
+            {
+                return;
+            }
+
+            _workbookGroupingVersion++;
+            OnPropertyChanged(nameof(WorkbookGroupingVersion));
         }
 
         private void UpdateWindowActivationState(bool forceRefreshIfActive)

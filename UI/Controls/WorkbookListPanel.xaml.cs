@@ -192,10 +192,19 @@ namespace XlPilot.UI.Controls
 
         private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(NavigatorViewModel.IsGroupedByMonitor) &&
-                sender is NavigatorViewModel viewModel)
+            if (!(sender is NavigatorViewModel viewModel))
+            {
+                return;
+            }
+
+            if (e.PropertyName == nameof(NavigatorViewModel.IsGroupedByMonitor))
             {
                 Dispatcher.BeginInvoke(new Action(() => UpdateGrouping(viewModel.IsGroupedByMonitor)));
+            }
+            else if (e.PropertyName == nameof(NavigatorViewModel.WorkbookGroupingVersion) &&
+                     viewModel.IsGroupedByMonitor)
+            {
+                Dispatcher.BeginInvoke(new Action(RefreshGrouping));
             }
         }
 
@@ -215,6 +224,23 @@ namespace XlPilot.UI.Controls
                     view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(WorkbookItem.MonitorLabel)));
                 }
             }
+        }
+
+        private void RefreshGrouping()
+        {
+            var view = CollectionViewSource.GetDefaultView(WorkbookListBox.ItemsSource);
+            if (view?.GroupDescriptions == null)
+            {
+                return;
+            }
+
+            if (view.GroupDescriptions.Count == 0)
+            {
+                UpdateGrouping(grouped: true);
+                return;
+            }
+
+            view.Refresh();
         }
 
         private void SubscribeToViewModel(NavigatorViewModel viewModel)
