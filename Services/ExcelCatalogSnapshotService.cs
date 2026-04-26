@@ -61,6 +61,7 @@ namespace XlPilot.Services
                     FullPath = item.FullPath,
                     Key = item.Key,
                     WindowHandle = item.WindowHandle,
+                    WindowHandles = item.WindowHandles,
                     IsActive = item.IsActive
                 })
                 .ToList();
@@ -108,8 +109,11 @@ namespace XlPilot.Services
                 activeWorkbookChanged;
 
             var workbooks = shouldRebuildWorkbooks
-                ? ReadWorkbooks(activeContext.ActiveWorkbookKey)
-                : UpdateWorkbookActivity(previous.Workbooks, activeContext.ActiveWorkbookKey);
+                ? ReadWorkbooks(activeContext.ActiveWorkbookKey, activeContext.ActiveWindowHandle)
+                : UpdateWorkbookActivity(
+                    previous.Workbooks,
+                    activeContext.ActiveWorkbookKey,
+                    activeContext.ActiveWindowHandle);
 
             var sheets = shouldRebuildSheets
                 ? ReadSheets(activeContext.ActiveWorkbookKey, activeContext.ActiveSheetName)
@@ -184,7 +188,7 @@ namespace XlPilot.Services
             }
         }
 
-        private IReadOnlyList<WorkbookSnapshot> ReadWorkbooks(string activeWorkbookKey)
+        private IReadOnlyList<WorkbookSnapshot> ReadWorkbooks(string activeWorkbookKey, int? activeWindowHandle)
         {
             var result = new List<WorkbookSnapshot>();
 
@@ -200,13 +204,21 @@ namespace XlPilot.Services
 
                     var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
                     var key = ExcelWorkbookIdentity.BuildKey(workbook.Name, fullPath);
+                    var windowHandles = ReadWorkbookWindowHandles(workbook);
+                    var isActive = ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey);
+                    var primaryWindowHandle = windowHandles.Count > 0
+                        ? (isActive && activeWindowHandle.HasValue
+                            ? activeWindowHandle
+                            : (int?)windowHandles[0])
+                        : null;
 
                     result.Add(new WorkbookSnapshot(
                         workbook.Name,
                         fullPath,
                         key,
-                        ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey),
-                        ReadWorkbookWindowHandle(workbook)));
+                        isActive,
+                        primaryWindowHandle,
+                        windowHandles));
                 }
             }
             catch (Exception exception)
@@ -217,24 +229,29 @@ namespace XlPilot.Services
             return result;
         }
 
-        private static int? ReadWorkbookWindowHandle(Excel.Workbook workbook)
+        private static IReadOnlyList<int> ReadWorkbookWindowHandles(Excel.Workbook workbook)
         {
             if (workbook == null)
             {
-                return null;
+                return Array.Empty<int>();
             }
 
             try
             {
                 dynamic windows = workbook.Windows;
-                return windows.Count > 0
-                    ? (int?)Convert.ToInt32(windows[1].Hwnd)
-                    : null;
+                var count = Convert.ToInt32(windows.Count);
+                var result = new List<int>(count);
+                for (var index = 1; index <= count; index++)
+                {
+                    result.Add(Convert.ToInt32(windows[index].Hwnd));
+                }
+
+                return result;
             }
             catch (Exception exception)
             {
-                ExcelInteropTrace.TraceComError(nameof(ReadWorkbookWindowHandle), exception);
-                return null;
+                ExcelInteropTrace.TraceComError(nameof(ReadWorkbookWindowHandles), exception);
+                return Array.Empty<int>();
             }
         }
 
@@ -274,7 +291,8 @@ namespace XlPilot.Services
 
         private static IReadOnlyList<WorkbookSnapshot> UpdateWorkbookActivity(
             IReadOnlyList<WorkbookSnapshot> source,
-            string activeWorkbookKey)
+            string activeWorkbookKey,
+            int? activeWindowHandle)
         {
             if (source == null || source.Count == 0)
             {
@@ -286,9 +304,14 @@ namespace XlPilot.Services
             {
                 var item = source[index];
                 var isActive = ExcelWorkbookIdentity.EqualsKey(item.Key, activeWorkbookKey);
+                var primaryWindowHandle = isActive
+                    ? activeWindowHandle ?? item.WindowHandle
+                    : item.WindowHandle;
+
                 if (updated == null)
                 {
-                    if (item.IsActive == isActive)
+                    if (item.IsActive == isActive &&
+                        item.WindowHandle == primaryWindowHandle)
                     {
                         continue;
                     }
@@ -300,7 +323,7 @@ namespace XlPilot.Services
                     }
                 }
 
-                updated.Add(item.WithIsActive(isActive));
+                updated.Add(item.With(isActive, primaryWindowHandle));
             }
 
             return updated ?? source;
@@ -494,13 +517,20 @@ namespace XlPilot.Services
 
     internal sealed class WorkbookSnapshot
     {
-        public WorkbookSnapshot(string name, string fullPath, string key, bool isActive, int? windowHandle = null)
+        public WorkbookSnapshot(
+            string name,
+            string fullPath,
+            string key,
+            bool isActive,
+            int? windowHandle = null,
+            IReadOnlyList<int> windowHandles = null)
         {
             Name = name;
             FullPath = fullPath;
             Key = key;
             IsActive = isActive;
             WindowHandle = windowHandle;
+            WindowHandles = windowHandles ?? Array.Empty<int>();
         }
 
         public string Name { get; }
@@ -511,16 +541,25 @@ namespace XlPilot.Services
 
         public int? WindowHandle { get; }
 
+        public IReadOnlyList<int> WindowHandles { get; }
+
         public bool IsActive { get; }
 
-        public WorkbookSnapshot WithIsActive(bool isActive)
+        public WorkbookSnapshot With(bool isActive, int? primaryWindowHandle)
         {
-            if (IsActive == isActive)
+            if (IsActive == isActive &&
+                WindowHandle == primaryWindowHandle)
             {
                 return this;
             }
 
-            return new WorkbookSnapshot(Name, FullPath, Key, isActive, WindowHandle);
+            return new WorkbookSnapshot(
+                Name,
+                FullPath,
+                Key,
+                isActive,
+                primaryWindowHandle,
+                WindowHandles);
         }
 
         public bool EqualsSnapshot(WorkbookSnapshot other)
@@ -530,6 +569,8 @@ namespace XlPilot.Services
                    string.Equals(FullPath, other.FullPath, StringComparison.Ordinal) &&
                    ExcelWorkbookIdentity.EqualsKey(Key, other.Key) &&
                    WindowHandle == other.WindowHandle &&
+                   (WindowHandles ?? Array.Empty<int>())
+                       .SequenceEqual(other.WindowHandles ?? Array.Empty<int>()) &&
                    IsActive == other.IsActive;
         }
     }

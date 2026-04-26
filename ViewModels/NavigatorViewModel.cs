@@ -668,6 +668,7 @@ namespace XlPilot.ViewModels
                 existing.FullPath = next.FullPath;
                 existing.Key = next.Key;
                 existing.WindowHandle = next.WindowHandle;
+                existing.WindowHandles = next.WindowHandles;
                 existing.MonitorLabel = next.MonitorLabel;
                 existing.IsActive = next.IsActive;
             }
@@ -808,11 +809,12 @@ namespace XlPilot.ViewModels
                 {
                     visibleItems = source
                         .Where(workbook =>
-                            workbook.WindowHandle.HasValue &&
-                            string.Equals(
-                                MonitorHelper.GetMonitorDeviceName(workbook.WindowHandle.Value),
-                                paneMonitor,
-                                StringComparison.OrdinalIgnoreCase))
+                            (workbook.WindowHandles ?? Array.Empty<int>())
+                            .Any(handle =>
+                                string.Equals(
+                                    MonitorHelper.GetMonitorDeviceName(handle),
+                                    paneMonitor,
+                                    StringComparison.OrdinalIgnoreCase)))
                         .ToList();
                 }
             }

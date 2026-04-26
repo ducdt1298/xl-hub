@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using XlPilot.ViewModels;
 
 namespace XlPilot.Models
@@ -43,6 +45,8 @@ namespace XlPilot.Models
             get => _monitorLabel;
             set => SetProperty(ref _monitorLabel, value);
         }
+
+        public IReadOnlyList<int> WindowHandles { get; set; } = Array.Empty<int>();
 
         public bool IsActive
         {

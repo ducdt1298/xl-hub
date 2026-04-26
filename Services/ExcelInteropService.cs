@@ -1149,7 +1149,7 @@ namespace XlPilot.Services
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
 
         private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
-            InvalidateCatalog(CatalogInvalidation.ActiveContext);
+            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
 
         private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
         {
