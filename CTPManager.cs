@@ -224,17 +224,33 @@ namespace XlHub
         private static void ApplyStateToPane(int windowHandle, ExcelCustomTaskPane pane)
         {
             var state = AddInContext.PaneStateService.CurrentState;
+            var targetPosition = GetTargetDockPosition(state, windowHandle);
 
             if (TryGetPaneValue(windowHandle, pane, "Read pane dock position", candidate => candidate.DockPosition, out var dockPosition) &&
-                dockPosition != state.DockPosition)
+                dockPosition != targetPosition)
             {
-                TryUsePane(windowHandle, pane, "Apply pane dock position", candidate => candidate.DockPosition = state.DockPosition);
+                TryUsePane(windowHandle, pane, "Apply pane dock position", candidate => candidate.DockPosition = targetPosition);
             }
 
             if (state.PaneWidth > 0)
             {
                 ApplySharedWidthToPane(windowHandle, pane, state.PaneWidth);
             }
+        }
+
+        private static ExcelDockPosition GetTargetDockPosition(PaneState state, int windowHandle)
+        {
+            if (state.PanelPositionMode == PanelPositionMode.PerMonitor)
+            {
+                var deviceName = MonitorHelper.GetMonitorDeviceName(windowHandle);
+                if (!string.IsNullOrEmpty(deviceName) &&
+                    state.MonitorDockPositions.TryGetValue(deviceName, out var monitorPosition))
+                {
+                    return monitorPosition;
+                }
+            }
+
+            return state.DockPosition;
         }
 
         private static void OnActiveWindowChanged(object sender, EventArgs e)
@@ -287,6 +303,15 @@ namespace XlHub
             var sourceHandle = sourceWindowHandle.Value;
             AddInContext.PaneStateService.UpdateDockPosition(position, sourceHandle);
 
+            if (AddInContext.PaneStateService.CurrentState.PanelPositionMode == PanelPositionMode.PerMonitor)
+            {
+                var deviceName = MonitorHelper.GetMonitorDeviceName(sourceHandle);
+                if (!string.IsNullOrEmpty(deviceName))
+                {
+                    AddInContext.PaneStateService.UpdateMonitorDockPosition(deviceName, position, sourceHandle);
+                }
+            }
+
             if (IsSidedPosition(position) &&
                 TryGetPaneValue(
                     sourceHandle,
@@ -307,7 +332,9 @@ namespace XlHub
                 return;
             }
 
-            if (e.ChangeKind == PaneStateChangeKind.DockPosition)
+            if (e.ChangeKind == PaneStateChangeKind.DockPosition ||
+                e.ChangeKind == PaneStateChangeKind.MonitorDockPosition ||
+                e.ChangeKind == PaneStateChangeKind.PanelPositionMode)
             {
                 ApplySharedDockPosition(e);
                 return;
@@ -325,14 +352,29 @@ namespace XlHub
             try
             {
                 var state = AddInContext.PaneStateService.CurrentState;
+                string sourceMonitorDevice = null;
+                if (state.PanelPositionMode == PanelPositionMode.PerMonitor && e.SourceWindowHandle.HasValue)
+                {
+                    sourceMonitorDevice = MonitorHelper.GetMonitorDeviceName(e.SourceWindowHandle.Value);
+                }
+
                 foreach (var entry in SnapshotPanes())
                 {
-                    if (e.SourceWindowHandle.HasValue &&
-                        entry.Key == e.SourceWindowHandle.Value)
+                    if (e.SourceWindowHandle.HasValue && entry.Key == e.SourceWindowHandle.Value)
                     {
                         continue;
                     }
 
+                    if (state.PanelPositionMode == PanelPositionMode.PerMonitor)
+                    {
+                        var entryDevice = MonitorHelper.GetMonitorDeviceName(entry.Key);
+                        if (!string.Equals(entryDevice, sourceMonitorDevice, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                    }
+
+                    var targetPosition = GetTargetDockPosition(state, entry.Key);
                     var pane = entry.Value;
                     if (TryGetPaneValue(
                             entry.Key,
@@ -340,9 +382,9 @@ namespace XlHub
                             "Read pane dock position for shared sync",
                             candidate => candidate.DockPosition,
                             out var dockPosition) &&
-                        dockPosition != state.DockPosition)
+                        dockPosition != targetPosition)
                     {
-                        TryUsePane(entry.Key, pane, "Apply shared dock position", candidate => candidate.DockPosition = state.DockPosition);
+                        TryUsePane(entry.Key, pane, "Apply shared dock position", candidate => candidate.DockPosition = targetPosition);
                     }
                 }
             }

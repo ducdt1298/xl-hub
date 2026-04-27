@@ -17,7 +17,9 @@ namespace XlHub.UI
             string nextWorkbookKey,
             string prevWorkbookKey,
             string linkedWorkbookKey,
-            WorkbookSyncClosePolicy syncClosePolicy)
+            WorkbookSyncClosePolicy syncClosePolicy,
+            PanelPositionMode panelPositionMode,
+            bool horizontalLayoutOnPortrait)
         {
             InitializeComponent();
             SidebarListBox.SelectedIndex = 0;
@@ -49,6 +51,12 @@ namespace XlHub.UI
 
             BreakSyncRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.BreakSync;
             CascadeCloseRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.CascadeClose;
+
+            SharedPositionRadio.IsChecked = panelPositionMode != PanelPositionMode.PerMonitor;
+            PerMonitorPositionRadio.IsChecked = panelPositionMode == PanelPositionMode.PerMonitor;
+
+            HorizontalLayoutOnPortraitCheckbox.IsChecked = horizontalLayoutOnPortrait;
+
             NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
             LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
@@ -66,6 +74,14 @@ namespace XlHub.UI
             CascadeCloseRadio.IsChecked == true
                 ? WorkbookSyncClosePolicy.CascadeClose
                 : WorkbookSyncClosePolicy.BreakSync;
+
+        internal PanelPositionMode SelectedPanelPositionMode =>
+            PerMonitorPositionRadio.IsChecked == true
+                ? PanelPositionMode.PerMonitor
+                : PanelPositionMode.Shared;
+
+        internal bool SelectedHorizontalLayoutOnPortrait =>
+            HorizontalLayoutOnPortraitCheckbox.IsChecked == true;
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {

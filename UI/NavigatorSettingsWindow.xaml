@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Navigator Settings"
         Width="620"
-        Height="480"
+        Height="660"
         MinWidth="620"
-        MinHeight="480"
+        MinHeight="660"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
@@ -72,6 +72,8 @@
                 <Grid x:Name="NavigatorPanel"
                       Margin="18,16,18,8">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -151,6 +153,63 @@
                                          FontFamily="Segoe UI"
                                          FontSize="12"
                                          Foreground="{StaticResource NavigatorTextBrush}" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Grid.Row="3"
+                              Header="Panel position"
+                              FontFamily="Segoe UI"
+                              FontSize="12"
+                              Foreground="{StaticResource NavigatorTextBrush}"
+                              Padding="12"
+                              Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Position across monitors:"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       Margin="0,0,0,8" />
+                            <RadioButton x:Name="SharedPositionRadio"
+                                         Content="Same position for all monitors"
+                                         FontFamily="Segoe UI"
+                                         FontSize="12"
+                                         Foreground="{StaticResource NavigatorTextBrush}"
+                                         Margin="0,0,0,6" />
+                            <RadioButton x:Name="PerMonitorPositionRadio"
+                                         Content="Different position per monitor"
+                                         FontFamily="Segoe UI"
+                                         FontSize="12"
+                                         Foreground="{StaticResource NavigatorTextBrush}" />
+                            <TextBlock Text="Drag the panel to set the position for each monitor."
+                                       FontFamily="Segoe UI"
+                                       FontSize="11"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       Opacity="0.65"
+                                       Margin="0,6,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Grid.Row="4"
+                              Header="Navigator layout"
+                              FontFamily="Segoe UI"
+                              FontSize="12"
+                              Foreground="{StaticResource NavigatorTextBrush}"
+                              Padding="12"
+                              Margin="0,12,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="HorizontalLayoutOnPortraitCheckbox"
+                                      Content="Horizontal layout on portrait monitors"
+                                      FontFamily="Segoe UI"
+                                      FontSize="12"
+                                      Foreground="{StaticResource NavigatorTextBrush}" />
+                            <TextBlock Text="When enabled, the workbook and sheet lists appear side by side on vertically-oriented monitors."
+                                       FontFamily="Segoe UI"
+                                       FontSize="11"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       Opacity="0.65"
+                                       Margin="20,5,0,0"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
                     </GroupBox>
                 </Grid>

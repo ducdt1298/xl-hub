@@ -20,21 +20,22 @@
                     PreviewMouseLeftButtonDown="RootTabControl_PreviewMouseLeftButtonDown"
                     SelectionChanged="RootTabControl_SelectionChanged">
             <TabItem Header="Navigator" Style="{StaticResource NavigatorRootTabItemStyle}">
-                <Grid Margin="6">
+                <Grid x:Name="NavigatorGrid" Margin="6">
                     <Grid.RowDefinitions>
                         <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
                     </Grid.RowDefinitions>
 
-                    <controls:WorkbookListPanel Grid.Row="0" />
+                    <controls:WorkbookListPanel x:Name="WorkbookPanel" Grid.Row="0" />
 
-                    <GridSplitter Grid.Row="1"
+                    <GridSplitter x:Name="PaneSplitter"
+                                  Grid.Row="1"
                                   Style="{StaticResource NavigatorGridSplitterStyle}"
                                   DragStarted="PaneSplitter_DragStarted"
                                   DragCompleted="PaneSplitter_DragCompleted" />
 
-                    <controls:SheetListPanel Grid.Row="2" />
+                    <controls:SheetListPanel x:Name="SheetPanel" Grid.Row="2" />
                 </Grid>
             </TabItem>
 

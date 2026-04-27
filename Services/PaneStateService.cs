@@ -142,6 +142,36 @@ namespace XlHub.Services
                 sourceWindowHandle);
         }
 
+        public void UpdatePanelPositionMode(PanelPositionMode mode)
+        {
+            UpdateState(
+                state => state.PanelPositionMode =
+                    Enum.IsDefined(typeof(PanelPositionMode), mode) ? mode : PanelPositionMode.Shared,
+                PaneStateChangeKind.PanelPositionMode,
+                null);
+        }
+
+        public void UpdateHorizontalLayoutOnPortrait(bool enabled)
+        {
+            UpdateState(
+                state => state.HorizontalLayoutOnPortrait = enabled,
+                PaneStateChangeKind.HorizontalLayoutOnPortrait,
+                null);
+        }
+
+        public void UpdateMonitorDockPosition(string monitorDeviceName, MsoCTPDockPosition position, int? sourceWindowHandle = null)
+        {
+            if (string.IsNullOrEmpty(monitorDeviceName))
+            {
+                return;
+            }
+
+            UpdateState(
+                state => state.MonitorDockPositions[monitorDeviceName] = position,
+                PaneStateChangeKind.MonitorDockPosition,
+                sourceWindowHandle);
+        }
+
         public void Dispose()
         {
             PaneState pendingState = null;
@@ -272,6 +302,12 @@ namespace XlHub.Services
         CurrentMonitorOnly = 2
     }
 
+    internal enum PanelPositionMode
+    {
+        Shared = 0,
+        PerMonitor = 1
+    }
+
     internal enum PaneStateChangeKind
     {
         PaneVisibility,
@@ -285,7 +321,10 @@ namespace XlHub.Services
         WorkbookShortcutKeys,
         WorkbookSyncGroups,
         WorkbookSyncClosePolicy,
-        SelectedTabIndex
+        SelectedTabIndex,
+        PanelPositionMode,
+        MonitorDockPosition,
+        HorizontalLayoutOnPortrait
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -341,6 +380,13 @@ namespace XlHub.Services
 
         public int SelectedTabIndex { get; set; }
 
+        public PanelPositionMode PanelPositionMode { get; set; } = PanelPositionMode.Shared;
+
+        public Dictionary<string, MsoCTPDockPosition> MonitorDockPositions { get; set; }
+            = new Dictionary<string, MsoCTPDockPosition>(StringComparer.OrdinalIgnoreCase);
+
+        public bool HorizontalLayoutOnPortrait { get; set; }
+
         public PaneState Clone()
         {
             return new PaneState
@@ -358,7 +404,12 @@ namespace XlHub.Services
                 LinkedWorkbookKey = LinkedWorkbookKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
-                SelectedTabIndex = SelectedTabIndex
+                SelectedTabIndex = SelectedTabIndex,
+                PanelPositionMode = PanelPositionMode,
+                MonitorDockPositions = new Dictionary<string, MsoCTPDockPosition>(
+                    MonitorDockPositions ?? new Dictionary<string, MsoCTPDockPosition>(),
+                    StringComparer.OrdinalIgnoreCase),
+                HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait
             };
         }
 
@@ -378,7 +429,10 @@ namespace XlHub.Services
                    string.Equals(LinkedWorkbookKey, other.LinkedWorkbookKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
-                   SelectedTabIndex == other.SelectedTabIndex;
+                   SelectedTabIndex == other.SelectedTabIndex &&
+                   PanelPositionMode == other.PanelPositionMode &&
+                   MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
+                   HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait;
         }
 
         public static PaneState Load(string path)
@@ -494,6 +548,30 @@ namespace XlHub.Services
                 {
                     state.SelectedTabIndex = Math.Max(0, Math.Min(2, selectedTabIndex));
                 }
+                else if (key.Equals(nameof(PanelPositionMode), StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var posMode) &&
+                         Enum.IsDefined(typeof(PanelPositionMode), posMode))
+                {
+                    state.PanelPositionMode = (PanelPositionMode)posMode;
+                }
+                else if (key.Equals(nameof(HorizontalLayoutOnPortrait), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var horizontalLayout))
+                {
+                    state.HorizontalLayoutOnPortrait = horizontalLayout;
+                }
+                else if (key.Equals(nameof(MonitorDockPositions), StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var entry in value.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var entryParts = entry.Split(new[] { ':' }, 2);
+                        if (entryParts.Length == 2 &&
+                            int.TryParse(entryParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var posVal) &&
+                            Enum.IsDefined(typeof(MsoCTPDockPosition), posVal))
+                        {
+                            state.MonitorDockPositions[Uri.UnescapeDataString(entryParts[0])] = (MsoCTPDockPosition)posVal;
+                        }
+                    }
+                }
             }
 
             return state;
@@ -516,9 +594,22 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(PanelPositionMode)}={((int)PanelPositionMode).ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(MonitorDockPositions)}={SerializeMonitorDockPositions()}")
+                .AppendLine($"{nameof(HorizontalLayoutOnPortrait)}={HorizontalLayoutOnPortrait}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);
+        }
+
+        private string SerializeMonitorDockPositions()
+        {
+            return string.Join(
+                "|",
+                (MonitorDockPositions ?? new Dictionary<string, MsoCTPDockPosition>())
+                .Select(kv =>
+                    Uri.EscapeDataString(kv.Key) + ":" +
+                    ((int)kv.Value).ToString(CultureInfo.InvariantCulture)));
         }
 
         private string SerializeWorkbookOrder()
@@ -541,6 +632,28 @@ namespace XlHub.Services
                 .Select(group =>
                     Uri.EscapeDataString(group.Key1) + "," +
                     Uri.EscapeDataString(group.Key2)));
+        }
+
+        private static bool MonitorDockPositionsEqual(
+            Dictionary<string, MsoCTPDockPosition> left,
+            Dictionary<string, MsoCTPDockPosition> right)
+        {
+            var l = left ?? new Dictionary<string, MsoCTPDockPosition>();
+            var r = right ?? new Dictionary<string, MsoCTPDockPosition>();
+            if (l.Count != r.Count)
+            {
+                return false;
+            }
+
+            foreach (var kv in l)
+            {
+                if (!r.TryGetValue(kv.Key, out var v) || v != kv.Value)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static bool WorkbookSyncGroupsEqual(WorkbookSyncGroup[] left, WorkbookSyncGroup[] right)
