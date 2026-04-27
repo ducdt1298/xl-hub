@@ -1,14 +1,30 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using XlHub.Services;
 
 namespace XlHub.UI
 {
     public partial class NavigatorSettingsWindow : Window
     {
-        internal NavigatorSettingsWindow(WorkbookMonitorMode currentMode)
+        private const string PressingPrompt = "Press a key...";
+
+        internal NavigatorSettingsWindow(
+            WorkbookMonitorMode currentMode,
+            string nextWorkbookKey,
+            string prevWorkbookKey)
         {
             InitializeComponent();
             SelectedMonitorMode = currentMode;
+            SelectedNextKey = string.IsNullOrWhiteSpace(nextWorkbookKey)
+                ? PaneState.DefaultNextWorkbookKey
+                : nextWorkbookKey;
+            SelectedPrevKey = string.IsNullOrWhiteSpace(prevWorkbookKey)
+                ? PaneState.DefaultPrevWorkbookKey
+                : prevWorkbookKey;
 
             switch (currentMode)
             {
@@ -22,9 +38,16 @@ namespace XlHub.UI
                     AllWorkbooksRadio.IsChecked = true;
                     break;
             }
+
+            NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
+            PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
         }
 
         internal WorkbookMonitorMode SelectedMonitorMode { get; private set; }
+
+        internal string SelectedNextKey { get; private set; }
+
+        internal string SelectedPrevKey { get; private set; }
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
@@ -42,6 +65,237 @@ namespace XlHub.UI
             }
 
             DialogResult = true;
+        }
+
+        private void SidebarListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var isKeyboard = SidebarListBox.SelectedIndex == 1;
+            NavigatorPanel.Visibility = isKeyboard ? Visibility.Collapsed : Visibility.Visible;
+            KeyboardPanel.Visibility = isKeyboard ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void NextKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var captured = TryCaptureKey(e);
+            if (captured == null)
+            {
+                return;
+            }
+
+            SelectedNextKey = captured;
+            NextKeyBox.Text = FormatKeyForDisplay(captured);
+        }
+
+        private void PrevKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var captured = TryCaptureKey(e);
+            if (captured == null)
+            {
+                return;
+            }
+
+            SelectedPrevKey = captured;
+            PrevKeyBox.Text = FormatKeyForDisplay(captured);
+        }
+
+        private void KeyBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            if (sender is TextBox textBox)
+            {
+                textBox.Text = PressingPrompt;
+            }
+        }
+
+        private void KeyBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (sender is TextBox textBox)
+            {
+                var key = ReferenceEquals(textBox, NextKeyBox)
+                    ? SelectedNextKey
+                    : SelectedPrevKey;
+                textBox.Text = FormatKeyForDisplay(key);
+            }
+        }
+
+        private void ResetNextKey_Click(object sender, RoutedEventArgs e)
+        {
+            SelectedNextKey = PaneState.DefaultNextWorkbookKey;
+            NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
+        }
+
+        private void ResetPrevKey_Click(object sender, RoutedEventArgs e)
+        {
+            SelectedPrevKey = PaneState.DefaultPrevWorkbookKey;
+            PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
+        }
+
+        private static string TryCaptureKey(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (IsModifierOrIgnoredKey(key))
+            {
+                return null;
+            }
+
+            var modifiers = Keyboard.Modifiers;
+            if (modifiers == ModifierKeys.None)
+            {
+                return null;
+            }
+
+            var keyChar = GetExcelKeyChar(key);
+            if (keyChar == null)
+            {
+                return null;
+            }
+
+            var builder = new StringBuilder();
+            if ((modifiers & ModifierKeys.Control) != 0)
+            {
+                builder.Append('^');
+            }
+
+            if ((modifiers & ModifierKeys.Alt) != 0)
+            {
+                builder.Append('%');
+            }
+
+            if ((modifiers & ModifierKeys.Shift) != 0)
+            {
+                builder.Append('+');
+            }
+
+            builder.Append(keyChar);
+            return builder.ToString();
+        }
+
+        private static bool IsModifierOrIgnoredKey(Key key)
+        {
+            return key == Key.LeftCtrl ||
+                   key == Key.RightCtrl ||
+                   key == Key.LeftAlt ||
+                   key == Key.RightAlt ||
+                   key == Key.LeftShift ||
+                   key == Key.RightShift ||
+                   key == Key.LWin ||
+                   key == Key.RWin ||
+                   key == Key.Escape;
+        }
+
+        private static string GetExcelKeyChar(Key key)
+        {
+            if (key >= Key.D0 && key <= Key.D9)
+            {
+                return ((char)('0' + (key - Key.D0))).ToString();
+            }
+
+            if (key >= Key.NumPad0 && key <= Key.NumPad9)
+            {
+                return ((char)('0' + (key - Key.NumPad0))).ToString();
+            }
+
+            if (key >= Key.A && key <= Key.Z)
+            {
+                return ((char)('a' + (key - Key.A))).ToString();
+            }
+
+            if (key >= Key.F1 && key <= Key.F15)
+            {
+                return $"{{F{key - Key.F1 + 1}}}";
+            }
+
+            switch (key)
+            {
+                case Key.OemTilde:
+                    return "`";
+                case Key.OemMinus:
+                    return "-";
+                case Key.OemPlus:
+                    return "=";
+                case Key.OemOpenBrackets:
+                    return "[";
+                case Key.OemCloseBrackets:
+                    return "]";
+                case Key.OemPipe:
+                    return "\\";
+                case Key.OemSemicolon:
+                    return ";";
+                case Key.OemQuotes:
+                    return "'";
+                case Key.OemComma:
+                    return ",";
+                case Key.OemPeriod:
+                    return ".";
+                case Key.OemQuestion:
+                    return "/";
+                case Key.Space:
+                    return " ";
+                case Key.Tab:
+                    return "{TAB}";
+                case Key.Delete:
+                    return "{DELETE}";
+                case Key.Insert:
+                    return "{INSERT}";
+                case Key.Home:
+                    return "{HOME}";
+                case Key.End:
+                    return "{END}";
+                case Key.PageUp:
+                    return "{PGUP}";
+                case Key.PageDown:
+                    return "{PGDN}";
+                default:
+                    return null;
+            }
+        }
+
+        private static string FormatKeyForDisplay(string onKey)
+        {
+            if (string.IsNullOrEmpty(onKey))
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>();
+            var index = 0;
+            while (index < onKey.Length &&
+                   (onKey[index] == '%' || onKey[index] == '^' || onKey[index] == '+'))
+            {
+                switch (onKey[index])
+                {
+                    case '%':
+                        parts.Add("Alt");
+                        break;
+                    case '^':
+                        parts.Add("Ctrl");
+                        break;
+                    case '+':
+                        parts.Add("Shift");
+                        break;
+                }
+
+                index++;
+            }
+
+            if (index >= onKey.Length)
+            {
+                return string.Join(" + ", parts);
+            }
+
+            var remainder = onKey.Substring(index);
+            if (remainder.StartsWith("{", StringComparison.Ordinal) &&
+                remainder.EndsWith("}", StringComparison.Ordinal))
+            {
+                parts.Add(remainder.Substring(1, remainder.Length - 2));
+            }
+            else
+            {
+                parts.Add(remainder.ToUpperInvariant());
+            }
+
+            return string.Join(" + ", parts);
         }
     }
 }

@@ -99,6 +99,22 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey)
+        {
+            UpdateState(
+                state =>
+                {
+                    state.NextWorkbookKey = string.IsNullOrWhiteSpace(nextKey)
+                        ? PaneState.DefaultNextWorkbookKey
+                        : nextKey;
+                    state.PrevWorkbookKey = string.IsNullOrWhiteSpace(prevKey)
+                        ? PaneState.DefaultPrevWorkbookKey
+                        : prevKey;
+                },
+                PaneStateChangeKind.WorkbookShortcutKeys,
+                null);
+        }
+
         public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
         {
             UpdateState(
@@ -219,6 +235,7 @@ namespace XlHub.Services
         NotesPaneRatio,
         WorkbookOrder,
         WorkbookMonitorMode,
+        WorkbookShortcutKeys,
         SelectedTabIndex
     }
 
@@ -243,6 +260,8 @@ namespace XlHub.Services
         internal const double MinNotesPaneRatio = 0.30;
         internal const double MaxNotesPaneRatio = 0.75;
         internal const double RatioComparisonEpsilon = 0.0001;
+        internal const string DefaultNextWorkbookKey = "%1";
+        internal const string DefaultPrevWorkbookKey = "%`";
 
         public bool IsPaneVisible { get; set; }
 
@@ -260,6 +279,10 @@ namespace XlHub.Services
 
         public WorkbookMonitorMode WorkbookMonitorMode { get; set; } = XlHub.Services.WorkbookMonitorMode.All;
 
+        public string NextWorkbookKey { get; set; } = DefaultNextWorkbookKey;
+
+        public string PrevWorkbookKey { get; set; } = DefaultPrevWorkbookKey;
+
         public int SelectedTabIndex { get; set; }
 
         public PaneState Clone()
@@ -274,6 +297,8 @@ namespace XlHub.Services
                 NotesPaneRatio = NotesPaneRatio,
                 WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>(),
                 WorkbookMonitorMode = WorkbookMonitorMode,
+                NextWorkbookKey = NextWorkbookKey,
+                PrevWorkbookKey = PrevWorkbookKey,
                 SelectedTabIndex = SelectedTabIndex
             };
         }
@@ -289,6 +314,8 @@ namespace XlHub.Services
                    Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < RatioComparisonEpsilon &&
                    WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
                    WorkbookMonitorMode == other.WorkbookMonitorMode &&
+                   string.Equals(NextWorkbookKey, other.NextWorkbookKey, StringComparison.Ordinal) &&
+                   string.Equals(PrevWorkbookKey, other.PrevWorkbookKey, StringComparison.Ordinal) &&
                    SelectedTabIndex == other.SelectedTabIndex;
         }
 
@@ -361,6 +388,16 @@ namespace XlHub.Services
                 {
                     state.WorkbookMonitorMode = workbookMonitorMode;
                 }
+                else if (key.Equals(nameof(NextWorkbookKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.NextWorkbookKey = value;
+                }
+                else if (key.Equals(nameof(PrevWorkbookKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.PrevWorkbookKey = value;
+                }
                 else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
                 {
@@ -382,6 +419,8 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(NotesPaneRatio)}={NotesPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
                 .AppendLine($"{nameof(WorkbookMonitorMode)}={((int)WorkbookMonitorMode).ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(NextWorkbookKey)}={NextWorkbookKey}")
+                .AppendLine($"{nameof(PrevWorkbookKey)}={PrevWorkbookKey}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 

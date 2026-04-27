@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -33,6 +34,8 @@ namespace XlHub.Services
         private bool _disposed;
         private int _invalidationBurstCount;
         private string _pendingWorkbookBeforeSaveNotesGroupKey;
+        private string _registeredNextKey;
+        private string _registeredPrevKey;
 
         public ExcelInteropService(
             PaneStateService paneStateService,
@@ -125,6 +128,49 @@ namespace XlHub.Services
 
         public IReadOnlyList<SheetItem> GetSheetsForWorkbook(string workbookKey, bool includeHiddenSheets) =>
             _catalogService.GetSheetsForWorkbook(workbookKey, includeHiddenSheets);
+
+        public void SwitchToAdjacentWorkbook(bool next)
+        {
+            try
+            {
+                var allWorkbooks = _catalogService.GetAllWorkbooks();
+                var savedOrder = _paneStateService.CurrentState.WorkbookOrder ?? Array.Empty<string>();
+                var mode = _paneStateService.CurrentState.WorkbookMonitorMode;
+                var activeWindowHandle = _catalogService.GetActiveWindowHandle();
+                var ordered = ApplyWorkbookOrder(allWorkbooks, savedOrder);
+                var candidates = GetShortcutCandidates(ordered, mode, activeWindowHandle);
+
+                if (candidates.Count < 2)
+                {
+                    return;
+                }
+
+                var activeIndex = -1;
+                for (var index = 0; index < candidates.Count; index++)
+                {
+                    if (candidates[index].IsActive)
+                    {
+                        activeIndex = index;
+                        break;
+                    }
+                }
+
+                if (activeIndex < 0)
+                {
+                    return;
+                }
+
+                var targetIndex = next
+                    ? (activeIndex + 1) % candidates.Count
+                    : (activeIndex - 1 + candidates.Count) % candidates.Count;
+                var target = candidates[targetIndex];
+                ActivateWorkbook(target.Key, ResolveWindowOnMonitor(target, activeWindowHandle));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(SwitchToAdjacentWorkbook), exception);
+            }
+        }
 
         public void ActivateWorkbook(string workbookKey) => ActivateWorkbook(workbookKey, null);
 
@@ -554,10 +600,13 @@ namespace XlHub.Services
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
             _applicationEvents.WindowActivate += OnWindowActivate;
             _applicationEvents.WindowResize += OnWindowResize;
+            RegisterWorkbookShortcuts();
         }
 
         private void DetachEvents()
         {
+            UnregisterWorkbookShortcuts();
+
             try
             {
                 _applicationEvents.WorkbookOpen -= OnWorkbookOpen;
@@ -665,6 +714,133 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(PublishCellActivationCompletion), exception);
             }
+        }
+
+        private static IReadOnlyList<WorkbookItem> ApplyWorkbookOrder(
+            IReadOnlyList<WorkbookItem> items,
+            IReadOnlyList<string> savedOrder)
+        {
+            var source = items ?? Array.Empty<WorkbookItem>();
+            if (savedOrder == null || savedOrder.Count == 0)
+            {
+                return source;
+            }
+
+            var orderIndexByKey = savedOrder
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .Select((key, index) => new
+                {
+                    Key = ExcelWorkbookIdentity.NormalizeKey(key),
+                    Index = index
+                })
+                .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.First().Index,
+                    StringComparer.OrdinalIgnoreCase);
+
+            return source
+                .Select((item, index) => new
+                {
+                    Item = item,
+                    OriginalIndex = index,
+                    OrderIndex = orderIndexByKey.TryGetValue(
+                        ExcelWorkbookIdentity.NormalizeKey(item.Key),
+                        out var orderIndex)
+                        ? orderIndex
+                        : int.MaxValue
+                })
+                .OrderBy(item => item.OrderIndex)
+                .ThenBy(item => item.OriginalIndex)
+                .Select(item => item.Item)
+                .ToList();
+        }
+
+        private static IReadOnlyList<WorkbookItem> GetShortcutCandidates(
+            IReadOnlyList<WorkbookItem> ordered,
+            WorkbookMonitorMode mode,
+            int? activeWindowHandle)
+        {
+            var source = ordered ?? Array.Empty<WorkbookItem>();
+            if (mode == WorkbookMonitorMode.All || !activeWindowHandle.HasValue)
+            {
+                return source;
+            }
+
+            var activeMonitor = MonitorHelper.GetMonitorDeviceName(activeWindowHandle.Value);
+            if (string.IsNullOrWhiteSpace(activeMonitor))
+            {
+                return source;
+            }
+
+            if (mode == WorkbookMonitorMode.CurrentMonitorOnly)
+            {
+                return source
+                    .Where(workbook =>
+                        (workbook.WindowHandles ?? Array.Empty<int>()).Any(handle =>
+                            string.Equals(
+                                MonitorHelper.GetMonitorDeviceName(handle),
+                                activeMonitor,
+                                StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+            }
+
+            var activeWorkbook = source.FirstOrDefault(workbook => workbook.IsActive);
+            if (activeWorkbook?.WindowHandle == null)
+            {
+                return source;
+            }
+
+            var groupMonitor = MonitorHelper.GetMonitorDeviceName(activeWorkbook.WindowHandle.Value);
+            if (string.IsNullOrWhiteSpace(groupMonitor))
+            {
+                return source;
+            }
+
+            return source
+                .Where(workbook =>
+                    workbook.WindowHandle.HasValue &&
+                    string.Equals(
+                        MonitorHelper.GetMonitorDeviceName(workbook.WindowHandle.Value),
+                        groupMonitor,
+                        StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        private static int? ResolveWindowOnMonitor(WorkbookItem workbook, int? sourceWindowHandle)
+        {
+            if (workbook == null)
+            {
+                return null;
+            }
+
+            if (sourceWindowHandle.HasValue)
+            {
+                var sourceMonitor = MonitorHelper.GetMonitorDeviceName(sourceWindowHandle.Value);
+                if (!string.IsNullOrWhiteSpace(sourceMonitor))
+                {
+                    var matchingWindowHandle = (workbook.WindowHandles ?? Array.Empty<int>())
+                        .FirstOrDefault(handle =>
+                            string.Equals(
+                                MonitorHelper.GetMonitorDeviceName(handle),
+                                sourceMonitor,
+                                StringComparison.OrdinalIgnoreCase));
+                    if (matchingWindowHandle != 0)
+                    {
+                        return matchingWindowHandle;
+                    }
+                }
+            }
+
+            if (workbook.WindowHandle.HasValue)
+            {
+                return workbook.WindowHandle.Value;
+            }
+
+            var firstWindowHandle = (workbook.WindowHandles ?? Array.Empty<int>()).FirstOrDefault();
+            return firstWindowHandle == 0
+                ? (int?)null
+                : firstWindowHandle;
         }
 
         private void ActivateWorkbookIfNeeded(
@@ -876,6 +1052,12 @@ namespace XlHub.Services
 
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookShortcutKeys)
+            {
+                ExcelAsyncUtil.QueueAsMacro(RegisterWorkbookShortcuts);
+                return;
+            }
+
             if (e.ChangeKind != PaneStateChangeKind.PaneVisibility)
             {
                 return;
@@ -883,6 +1065,63 @@ namespace XlHub.Services
 
             var isPaneVisible = _paneStateService.CurrentState.IsPaneVisible;
             UpdateNativeSheetMetadataWatcherState(isPaneVisible, queueImmediateCheck: isPaneVisible);
+        }
+
+        private void RegisterWorkbookShortcuts()
+        {
+            try
+            {
+                var state = _paneStateService.CurrentState;
+                var nextKey = state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey;
+                var prevKey = state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey;
+                var xllName = Path.GetFileName(ExcelDnaUtil.XllPath);
+                var nextProcedure = $"'{xllName}'!SwitchToNextWorkbook";
+                var prevProcedure = $"'{xllName}'!SwitchToPreviousWorkbook";
+
+                if (!string.IsNullOrEmpty(_registeredNextKey) &&
+                    !string.Equals(_registeredNextKey, nextKey, StringComparison.Ordinal))
+                {
+                    _application.OnKey(_registeredNextKey);
+                }
+
+                if (!string.IsNullOrEmpty(_registeredPrevKey) &&
+                    !string.Equals(_registeredPrevKey, prevKey, StringComparison.Ordinal))
+                {
+                    _application.OnKey(_registeredPrevKey);
+                }
+
+                _application.OnKey(nextKey, nextProcedure);
+                _application.OnKey(prevKey, prevProcedure);
+                _registeredNextKey = nextKey;
+                _registeredPrevKey = prevKey;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RegisterWorkbookShortcuts), exception);
+            }
+        }
+
+        private void UnregisterWorkbookShortcuts()
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(_registeredNextKey))
+                {
+                    _application.OnKey(_registeredNextKey);
+                }
+
+                if (!string.IsNullOrEmpty(_registeredPrevKey))
+                {
+                    _application.OnKey(_registeredPrevKey);
+                }
+
+                _registeredNextKey = null;
+                _registeredPrevKey = null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(UnregisterWorkbookShortcuts), exception);
+            }
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)

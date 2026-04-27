@@ -62,7 +62,11 @@ namespace XlHub
 
             try
             {
-                var dialog = new NavigatorSettingsWindow(paneStateService.CurrentState.WorkbookMonitorMode);
+                var currentState = paneStateService.CurrentState;
+                var dialog = new NavigatorSettingsWindow(
+                    currentState.WorkbookMonitorMode,
+                    currentState.NextWorkbookKey,
+                    currentState.PrevWorkbookKey);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
                 {
@@ -72,6 +76,14 @@ namespace XlHub
                 if (dialog.ShowDialog() == true)
                 {
                     paneStateService.UpdateWorkbookMonitorMode(dialog.SelectedMonitorMode);
+                    if (!string.Equals(dialog.SelectedNextKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(dialog.SelectedPrevKey, currentState.PrevWorkbookKey, StringComparison.Ordinal))
+                    {
+                        paneStateService.UpdateWorkbookShortcutKeys(
+                            dialog.SelectedNextKey,
+                            dialog.SelectedPrevKey);
+                    }
+
                     InvalidateRibbon();
                 }
             }
