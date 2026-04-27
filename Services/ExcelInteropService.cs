@@ -133,6 +133,42 @@ namespace XlHub.Services
         public IDisposable SuspendWorkbookShortcuts() =>
             _disposed ? null : _workbookShortcutHookService.Suspend();
 
+        public bool CanSyncWorkbooks(string key1, string key2)
+        {
+            if (string.IsNullOrWhiteSpace(key1) ||
+                string.IsNullOrWhiteSpace(key2) ||
+                ExcelWorkbookIdentity.EqualsKey(key1, key2) ||
+                FindWorkbookByKey(key1) == null ||
+                FindWorkbookByKey(key2) == null)
+            {
+                return false;
+            }
+
+            var mode = _paneStateService.CurrentState.WorkbookMonitorMode;
+            if (mode == WorkbookMonitorMode.All)
+            {
+                return true;
+            }
+
+            IReadOnlyList<WorkbookWindowMonitorSignature> monitors;
+            lock (_nativeSheetMetadataSync)
+            {
+                monitors = _lastObservedWorkbookWindowMonitors ?? Array.Empty<WorkbookWindowMonitorSignature>();
+            }
+
+            var monitor1 = GetWorkbookMonitorDeviceName(monitors, key1);
+            var monitor2 = GetWorkbookMonitorDeviceName(monitors, key2);
+            if (string.IsNullOrWhiteSpace(monitor1) || string.IsNullOrWhiteSpace(monitor2))
+            {
+                var currentMonitors = CaptureWorkbookWindowMonitorSignatures();
+                monitor1 = GetWorkbookMonitorDeviceName(currentMonitors, key1);
+                monitor2 = GetWorkbookMonitorDeviceName(currentMonitors, key2);
+            }
+
+            return !string.IsNullOrWhiteSpace(monitor1) &&
+                   string.Equals(monitor1, monitor2, StringComparison.OrdinalIgnoreCase);
+        }
+
         public void SwitchToAdjacentWorkbook(bool next)
         {
             try
@@ -845,6 +881,112 @@ namespace XlHub.Services
                 : firstWindowHandle;
         }
 
+        private bool TryCaptureWorkbookPosition(string workbookKey, out WorkbookSyncPosition position)
+        {
+            position = default;
+
+            try
+            {
+                var workbook = FindWorkbookByKey(workbookKey);
+                if (workbook == null)
+                {
+                    return false;
+                }
+
+                var window = FindWorkbookWindow(workbook, null);
+                if (window == null)
+                {
+                    return false;
+                }
+
+                var sheet = workbook.ActiveSheet as Excel.Worksheet;
+                if (sheet == null)
+                {
+                    return false;
+                }
+
+                var sheetIndex = 1;
+                for (var index = 1; index <= workbook.Worksheets.Count; index++)
+                {
+                    var candidate = workbook.Worksheets[index] as Excel.Worksheet;
+                    if (candidate != null &&
+                        string.Equals(candidate.Name, sheet.Name, StringComparison.Ordinal))
+                    {
+                        sheetIndex = index;
+                        break;
+                    }
+                }
+
+                var activeCell = GetWindowActiveCell(window);
+                position = new WorkbookSyncPosition
+                {
+                    SheetIndex = sheetIndex,
+                    ScrollRow = Math.Max(1, Convert.ToInt32(window.ScrollRow)),
+                    ScrollColumn = Math.Max(1, Convert.ToInt32(window.ScrollColumn)),
+                    ActiveRow = Math.Max(1, Convert.ToInt32(activeCell?.Row ?? 1)),
+                    ActiveColumn = Math.Max(1, Convert.ToInt32(activeCell?.Column ?? 1))
+                };
+                return true;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryCaptureWorkbookPosition), exception);
+                return false;
+            }
+        }
+
+        private void TryApplyWorkbookPosition(string workbookKey, WorkbookSyncPosition position)
+        {
+            try
+            {
+                var workbook = FindWorkbookByKey(workbookKey);
+                if (workbook == null)
+                {
+                    return;
+                }
+
+                var window = FindWorkbookWindow(workbook, null);
+                if (window == null)
+                {
+                    return;
+                }
+
+                var worksheetCount = Convert.ToInt32(workbook.Worksheets.Count);
+                if (position.SheetIndex >= 1 && position.SheetIndex <= worksheetCount)
+                {
+                    var targetSheet = workbook.Worksheets[position.SheetIndex] as Excel.Worksheet;
+                    targetSheet?.Activate();
+                }
+
+                window.ScrollRow = Math.Max(1, position.ScrollRow);
+                window.ScrollColumn = Math.Max(1, position.ScrollColumn);
+
+                if (workbook.ActiveSheet is Excel.Worksheet activeSheet)
+                {
+                    var row = Math.Max(1, position.ActiveRow);
+                    var column = Math.Max(1, position.ActiveColumn);
+                    ((Excel.Range)activeSheet.Cells[row, column]).Select();
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryApplyWorkbookPosition), exception);
+            }
+        }
+
+        private static Excel.Range GetWindowActiveCell(Excel.Window window)
+        {
+            try
+            {
+                return (window as dynamic)?.ActiveCell as Excel.Range;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetWindowActiveCell), exception);
+                return null;
+            }
+        }
+
         private void ActivateWorkbookIfNeeded(
             Excel.Workbook workbook,
             string workbookKey,
@@ -1142,11 +1284,13 @@ namespace XlHub.Services
             if (invalidation == CatalogInvalidation.None)
             {
                 UpdateNativeSheetMetadataBaseline(currentMetadata, currentWindowMonitors);
+                CheckSyncGroupMonitorViolations(currentWindowMonitors);
                 return;
             }
 
             ExcelInteropTrace.TraceDebug(
                 $"Detected native sheet metadata change. invalidation={invalidation}");
+            CheckSyncGroupMonitorViolations(currentWindowMonitors);
             InvalidateCatalog(invalidation);
         }
 
@@ -1362,6 +1506,48 @@ namespace XlHub.Services
             return true;
         }
 
+        private void CheckSyncGroupMonitorViolations(IReadOnlyList<WorkbookWindowMonitorSignature> currentMonitors)
+        {
+            var state = _paneStateService.CurrentState;
+            if (state.WorkbookMonitorMode == WorkbookMonitorMode.All ||
+                state.WorkbookSyncGroups == null ||
+                state.WorkbookSyncGroups.Length == 0)
+            {
+                return;
+            }
+
+            var violatingGroups = state.WorkbookSyncGroups
+                .Where(group =>
+                {
+                    var monitor1 = GetWorkbookMonitorDeviceName(currentMonitors, group.Key1);
+                    var monitor2 = GetWorkbookMonitorDeviceName(currentMonitors, group.Key2);
+                    return !string.IsNullOrWhiteSpace(monitor1) &&
+                           !string.IsNullOrWhiteSpace(monitor2) &&
+                           !string.Equals(monitor1, monitor2, StringComparison.OrdinalIgnoreCase);
+                })
+                .ToArray();
+            if (violatingGroups.Length == 0)
+            {
+                return;
+            }
+
+            var updatedGroups = state.WorkbookSyncGroups
+                .Where(group => !violatingGroups.Contains(group))
+                .ToArray();
+            _paneStateService.UpdateWorkbookSyncGroups(updatedGroups);
+        }
+
+        private static string GetWorkbookMonitorDeviceName(
+            IReadOnlyList<WorkbookWindowMonitorSignature> monitors,
+            string workbookKey)
+        {
+            return (monitors ?? Array.Empty<WorkbookWindowMonitorSignature>())
+                .FirstOrDefault(monitor =>
+                    ExcelWorkbookIdentity.EqualsKey(monitor.WorkbookKey, workbookKey) &&
+                    !string.IsNullOrWhiteSpace(monitor.MonitorDeviceName))
+                ?.MonitorDeviceName;
+        }
+
         private void UpdateNativeSheetMetadataBaseline(
             ActiveWorkbookMetadataSignature metadata,
             IReadOnlyList<WorkbookWindowMonitorSignature> windowMonitors)
@@ -1535,8 +1721,38 @@ namespace XlHub.Services
             }
         }
 
-        private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel) =>
+        private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel)
+        {
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
+
+            var closingKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+            if (string.IsNullOrWhiteSpace(closingKey))
+            {
+                return;
+            }
+
+            var state = _paneStateService.CurrentState;
+            var matchingGroup = state.WorkbookSyncGroups?.FirstOrDefault(group => group.Contains(closingKey));
+            if (matchingGroup == null)
+            {
+                return;
+            }
+
+            if (state.WorkbookSyncClosePolicy == WorkbookSyncClosePolicy.CascadeClose)
+            {
+                var partnerKey = matchingGroup.GetPartnerKey(closingKey);
+                ExcelAsyncUtil.QueueAsMacro(() =>
+                {
+                    var partner = FindWorkbookByKey(partnerKey);
+                    partner?.Close(false);
+                });
+            }
+
+            var updatedGroups = (state.WorkbookSyncGroups ?? Array.Empty<WorkbookSyncGroup>())
+                .Where(group => !group.Contains(closingKey))
+                .ToArray();
+            _paneStateService.UpdateWorkbookSyncGroups(updatedGroups);
+        }
 
         private void OnWorkbookActivate(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
@@ -1567,8 +1783,32 @@ namespace XlHub.Services
         private void OnWorkbookNewSheet(Excel.Workbook workbook, object sheet) =>
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
 
-        private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window) =>
+        private void OnWindowActivate(Excel.Workbook workbook, Excel.Window window)
+        {
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
+
+            var activatedKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+            if (string.IsNullOrWhiteSpace(activatedKey))
+            {
+                return;
+            }
+
+            var matchingGroup = _paneStateService.CurrentState.WorkbookSyncGroups?
+                .FirstOrDefault(group => group.Contains(activatedKey));
+            if (matchingGroup == null)
+            {
+                return;
+            }
+
+            var partnerKey = matchingGroup.GetPartnerKey(activatedKey);
+            if (!CanSyncWorkbooks(activatedKey, partnerKey) ||
+                !TryCaptureWorkbookPosition(partnerKey, out var position))
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() => TryApplyWorkbookPosition(activatedKey, position));
+        }
 
         private void OnWindowResize(Excel.Workbook workbook, Excel.Window window) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
@@ -1630,6 +1870,15 @@ namespace XlHub.Services
             }
 
             return workbook.FullName;
+        }
+
+        private struct WorkbookSyncPosition
+        {
+            public int SheetIndex;
+            public int ScrollRow;
+            public int ScrollColumn;
+            public int ActiveRow;
+            public int ActiveColumn;
         }
 
         private sealed class WorkbookWindowMonitorSignature

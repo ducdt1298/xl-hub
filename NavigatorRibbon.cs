@@ -68,7 +68,8 @@ namespace XlHub
                 var dialog = new NavigatorSettingsWindow(
                     currentState.WorkbookMonitorMode,
                     currentState.NextWorkbookKey,
-                    currentState.PrevWorkbookKey);
+                    currentState.PrevWorkbookKey,
+                    currentState.WorkbookSyncClosePolicy);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
                 {
@@ -86,6 +87,7 @@ namespace XlHub
                             dialog.SelectedPrevKey);
                     }
 
+                    paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);
                     InvalidateRibbon();
                 }
             }

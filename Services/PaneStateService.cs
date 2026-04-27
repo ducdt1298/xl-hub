@@ -115,6 +115,22 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateWorkbookSyncGroups(IReadOnlyList<WorkbookSyncGroup> groups)
+        {
+            UpdateState(
+                state => state.WorkbookSyncGroups = NormalizeWorkbookSyncGroups(groups).ToArray(),
+                PaneStateChangeKind.WorkbookSyncGroups,
+                null);
+        }
+
+        public void UpdateWorkbookSyncClosePolicy(WorkbookSyncClosePolicy policy)
+        {
+            UpdateState(
+                state => state.WorkbookSyncClosePolicy = NormalizeWorkbookSyncClosePolicy(policy),
+                PaneStateChangeKind.WorkbookSyncClosePolicy,
+                null);
+        }
+
         public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
         {
             UpdateState(
@@ -216,6 +232,34 @@ namespace XlHub.Services
                 ? workbookMonitorMode
                 : WorkbookMonitorMode.All;
         }
+
+        private static WorkbookSyncClosePolicy NormalizeWorkbookSyncClosePolicy(WorkbookSyncClosePolicy policy)
+        {
+            return Enum.IsDefined(typeof(WorkbookSyncClosePolicy), policy)
+                ? policy
+                : WorkbookSyncClosePolicy.BreakSync;
+        }
+
+        private static IEnumerable<WorkbookSyncGroup> NormalizeWorkbookSyncGroups(IReadOnlyList<WorkbookSyncGroup> groups)
+        {
+            var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in groups ?? Array.Empty<WorkbookSyncGroup>())
+            {
+                if (group == null ||
+                    string.IsNullOrWhiteSpace(group.Key1) ||
+                    string.IsNullOrWhiteSpace(group.Key2) ||
+                    string.Equals(group.Key1, group.Key2, StringComparison.OrdinalIgnoreCase) ||
+                    usedKeys.Contains(group.Key1) ||
+                    usedKeys.Contains(group.Key2))
+                {
+                    continue;
+                }
+
+                usedKeys.Add(group.Key1);
+                usedKeys.Add(group.Key2);
+                yield return new WorkbookSyncGroup(group.Key1, group.Key2);
+            }
+        }
     }
 
     internal enum WorkbookMonitorMode
@@ -236,6 +280,8 @@ namespace XlHub.Services
         WorkbookOrder,
         WorkbookMonitorMode,
         WorkbookShortcutKeys,
+        WorkbookSyncGroups,
+        WorkbookSyncClosePolicy,
         SelectedTabIndex
     }
 
@@ -283,6 +329,10 @@ namespace XlHub.Services
 
         public string PrevWorkbookKey { get; set; } = DefaultPrevWorkbookKey;
 
+        public WorkbookSyncGroup[] WorkbookSyncGroups { get; set; } = Array.Empty<WorkbookSyncGroup>();
+
+        public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; } = WorkbookSyncClosePolicy.BreakSync;
+
         public int SelectedTabIndex { get; set; }
 
         public PaneState Clone()
@@ -299,6 +349,8 @@ namespace XlHub.Services
                 WorkbookMonitorMode = WorkbookMonitorMode,
                 NextWorkbookKey = NextWorkbookKey,
                 PrevWorkbookKey = PrevWorkbookKey,
+                WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
+                WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
                 SelectedTabIndex = SelectedTabIndex
             };
         }
@@ -316,6 +368,8 @@ namespace XlHub.Services
                    WorkbookMonitorMode == other.WorkbookMonitorMode &&
                    string.Equals(NextWorkbookKey, other.NextWorkbookKey, StringComparison.Ordinal) &&
                    string.Equals(PrevWorkbookKey, other.PrevWorkbookKey, StringComparison.Ordinal) &&
+                   WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
+                   WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
                    SelectedTabIndex == other.SelectedTabIndex;
         }
 
@@ -398,6 +452,30 @@ namespace XlHub.Services
                 {
                     state.PrevWorkbookKey = value;
                 }
+                else if (key.Equals(nameof(WorkbookSyncGroups), StringComparison.OrdinalIgnoreCase))
+                {
+                    state.WorkbookSyncGroups = value
+                        .Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(pair =>
+                        {
+                            var groupParts = pair.Split(',');
+                            return groupParts.Length == 2
+                                ? new WorkbookSyncGroup(
+                                    Uri.UnescapeDataString(groupParts[0]),
+                                    Uri.UnescapeDataString(groupParts[1]))
+                                : null;
+                        })
+                        .Where(group => group != null &&
+                                        !string.IsNullOrWhiteSpace(group.Key1) &&
+                                        !string.IsNullOrWhiteSpace(group.Key2))
+                        .ToArray();
+                }
+                else if (key.Equals(nameof(WorkbookSyncClosePolicy), StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var syncClosePolicy) &&
+                         Enum.IsDefined(typeof(WorkbookSyncClosePolicy), syncClosePolicy))
+                {
+                    state.WorkbookSyncClosePolicy = (WorkbookSyncClosePolicy)syncClosePolicy;
+                }
                 else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
                 {
@@ -421,6 +499,8 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(WorkbookMonitorMode)}={((int)WorkbookMonitorMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(NextWorkbookKey)}={NextWorkbookKey}")
                 .AppendLine($"{nameof(PrevWorkbookKey)}={PrevWorkbookKey}")
+                .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
+                .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 
@@ -435,5 +515,67 @@ namespace XlHub.Services
                 .Where(item => !string.IsNullOrWhiteSpace(item))
                 .Select(Uri.EscapeDataString));
         }
+
+        private string SerializeWorkbookSyncGroups()
+        {
+            return string.Join(
+                "|",
+                (WorkbookSyncGroups ?? Array.Empty<WorkbookSyncGroup>())
+                .Where(group => group != null &&
+                                !string.IsNullOrWhiteSpace(group.Key1) &&
+                                !string.IsNullOrWhiteSpace(group.Key2))
+                .Select(group =>
+                    Uri.EscapeDataString(group.Key1) + "," +
+                    Uri.EscapeDataString(group.Key2)));
+        }
+
+        private static bool WorkbookSyncGroupsEqual(WorkbookSyncGroup[] left, WorkbookSyncGroup[] right)
+        {
+            var leftCount = left?.Length ?? 0;
+            var rightCount = right?.Length ?? 0;
+            if (leftCount != rightCount)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < leftCount; index++)
+            {
+                if (!string.Equals(left[index]?.Key1, right[index]?.Key1, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(left[index]?.Key2, right[index]?.Key2, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    internal sealed class WorkbookSyncGroup
+    {
+        public WorkbookSyncGroup(string key1, string key2)
+        {
+            Key1 = key1;
+            Key2 = key2;
+        }
+
+        public string Key1 { get; }
+
+        public string Key2 { get; }
+
+        public bool Contains(string key) =>
+            string.Equals(Key1, key, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Key2, key, StringComparison.OrdinalIgnoreCase);
+
+        public string GetPartnerKey(string key) =>
+            string.Equals(Key1, key, StringComparison.OrdinalIgnoreCase)
+                ? Key2
+                : Key1;
+    }
+
+    internal enum WorkbookSyncClosePolicy
+    {
+        BreakSync = 0,
+        CascadeClose = 1
     }
 }

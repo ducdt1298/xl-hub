@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using ExcelDna.Integration;
@@ -8,7 +7,7 @@ namespace XlHub.Services
 {
     internal sealed class WorkbookShortcutHookService : IDisposable
     {
-        private const int WhKeyboardLl = 13;
+        private const int WhKeyboard = 2;
         private const int WmKeyDown = 0x0100;
         private const int WmKeyUp = 0x0101;
         private const int WmSysKeyDown = 0x0104;
@@ -46,11 +45,11 @@ namespace XlHub.Services
         private const int VkOemQuotes = 0xDE;
 
         private readonly object _syncRoot = new object();
-        private readonly int _currentProcessId;
         private readonly Action<bool> _requestWorkbookSwitch;
-        private readonly LowLevelKeyboardProc _hookProc;
+        private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
+        private uint _hookThreadId;
         private ShortcutGesture _nextShortcut;
         private ShortcutGesture _previousShortcut;
         private ShortcutDirection _activeDirection;
@@ -61,12 +60,11 @@ namespace XlHub.Services
         public WorkbookShortcutHookService(Action<bool> requestWorkbookSwitch)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
-            _currentProcessId = Process.GetCurrentProcess().Id;
             _hookProc = HookCallback;
             InstallHook();
         }
 
-        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+        private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         public void UpdateShortcuts(string nextKey, string previousKey)
         {
@@ -113,12 +111,12 @@ namespace XlHub.Services
         {
             try
             {
-                var moduleHandle = GetCurrentModuleHandle();
-                _hookHandle = SetWindowsHookEx(WhKeyboardLl, _hookProc, moduleHandle, 0);
+                _hookThreadId = GetCurrentThreadId();
+                _hookHandle = SetWindowsHookEx(WhKeyboard, _hookProc, IntPtr.Zero, _hookThreadId);
                 if (_hookHandle == IntPtr.Zero)
                 {
                     ExcelInteropTrace.TraceDebug(
-                        $"Workbook shortcut hook could not be installed. Win32Error={Marshal.GetLastWin32Error()}.");
+                        $"Workbook shortcut hook could not be installed on thread {_hookThreadId}. Win32Error={Marshal.GetLastWin32Error()}.");
                 }
             }
             catch (Exception exception)
@@ -133,9 +131,11 @@ namespace XlHub.Services
             {
                 if (nCode >= 0)
                 {
-                    var message = wParam.ToInt32();
-                    var hookData = Marshal.PtrToStructure<KeyboardHookData>(lParam);
-                    if (TryHandleShortcut(message, hookData.VirtualKeyCode, out var direction))
+                    var virtualKey = wParam.ToInt32();
+                    var message = IsKeyboardHookKeyUp(lParam)
+                        ? WmKeyUp
+                        : WmKeyDown;
+                    if (TryHandleShortcut(message, virtualKey, out var direction))
                     {
                         if (direction != ShortcutDirection.None)
                         {
@@ -168,8 +168,7 @@ namespace XlHub.Services
             }
 
             if (!IsKeyDownMessage(message) ||
-                Volatile.Read(ref _suspendCount) > 0 ||
-                !IsForegroundWindowInCurrentProcess())
+                Volatile.Read(ref _suspendCount) > 0)
             {
                 return false;
             }
@@ -251,18 +250,6 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(QueueWorkbookSwitch), exception);
             }
-        }
-
-        private bool IsForegroundWindowInCurrentProcess()
-        {
-            var foregroundWindow = GetForegroundWindow();
-            if (foregroundWindow == IntPtr.Zero)
-            {
-                return false;
-            }
-
-            GetWindowThreadProcessId(foregroundWindow, out var processId);
-            return processId == _currentProcessId;
         }
 
         private static bool TryParseShortcut(string shortcut, out ShortcutGesture gesture)
@@ -452,6 +439,9 @@ namespace XlHub.Services
         private static bool IsKeyUpMessage(int message) =>
             message == WmKeyUp || message == WmSysKeyUp;
 
+        private static bool IsKeyboardHookKeyUp(IntPtr lParam) =>
+            ((long)lParam & (1L << 31)) != 0;
+
         private static bool IsModifierVirtualKey(int virtualKey) =>
             virtualKey == VkShift ||
             virtualKey == VkLeftShift ||
@@ -481,29 +471,10 @@ namespace XlHub.Services
             IsModifierPressed(VkLeftShift) ||
             IsModifierPressed(VkRightShift);
 
-        private static IntPtr GetCurrentModuleHandle()
-        {
-            try
-            {
-                using (var process = Process.GetCurrentProcess())
-                {
-                    var moduleName = process.MainModule?.ModuleName;
-                    return string.IsNullOrWhiteSpace(moduleName)
-                        ? IntPtr.Zero
-                        : GetModuleHandle(moduleName);
-                }
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(GetCurrentModuleHandle), exception);
-                return IntPtr.Zero;
-            }
-        }
-
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr SetWindowsHookEx(
             int idHook,
-            LowLevelKeyboardProc lpfn,
+            KeyboardProc lpfn,
             IntPtr hMod,
             uint dwThreadId);
 
@@ -520,32 +491,14 @@ namespace XlHub.Services
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
-
-        [DllImport("user32.dll")]
-        private static extern uint GetWindowThreadProcessId(
-            IntPtr hWnd,
-            out int lpdwProcessId);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-        private static extern IntPtr GetModuleHandle(string lpModuleName);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
 
         private enum ShortcutDirection
         {
             None,
             Next,
             Previous
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct KeyboardHookData
-        {
-            public int VirtualKeyCode;
-            public int ScanCode;
-            public int Flags;
-            public int Time;
-            public IntPtr ExtraInfo;
         }
 
         private struct ShortcutGesture

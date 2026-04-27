@@ -38,6 +38,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <TextBlock Grid.Row="0"
@@ -71,6 +72,7 @@
                 <Grid x:Name="NavigatorPanel"
                       Margin="18,16,18,8">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -123,6 +125,33 @@
                                              Foreground="{StaticResource NavigatorTextBrush}" />
                             </StackPanel>
                         </Grid>
+                    </GroupBox>
+
+                    <GroupBox Grid.Row="2"
+                              Header="Sync behavior"
+                              FontFamily="Segoe UI"
+                              FontSize="12"
+                              Foreground="{StaticResource NavigatorTextBrush}"
+                              Padding="12"
+                              Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="When a synced workbook is closed:"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       Margin="0,0,0,8" />
+                            <RadioButton x:Name="BreakSyncRadio"
+                                         Content="Break the sync pair"
+                                         FontFamily="Segoe UI"
+                                         FontSize="12"
+                                         Foreground="{StaticResource NavigatorTextBrush}"
+                                         Margin="0,0,0,6" />
+                            <RadioButton x:Name="CascadeCloseRadio"
+                                         Content="Close the other workbook too"
+                                         FontFamily="Segoe UI"
+                                         FontSize="12"
+                                         Foreground="{StaticResource NavigatorTextBrush}" />
+                        </StackPanel>
                     </GroupBox>
                 </Grid>
 

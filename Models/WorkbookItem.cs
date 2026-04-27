@@ -16,6 +16,8 @@ namespace XlHub.Models
         private bool _isDragSource;
         private bool _isDropInsertBefore;
         private bool _isDropInsertAfter;
+        private int? _syncGroupIndex;
+        private bool _isSyncPending;
 
         public string Name
         {
@@ -77,6 +79,26 @@ namespace XlHub.Models
         {
             get => _isDropInsertAfter;
             set => SetProperty(ref _isDropInsertAfter, value);
+        }
+
+        public int? SyncGroupIndex
+        {
+            get => _syncGroupIndex;
+            set
+            {
+                if (SetProperty(ref _syncGroupIndex, value))
+                {
+                    OnPropertyChanged(nameof(IsSynced));
+                }
+            }
+        }
+
+        public bool IsSynced => SyncGroupIndex.HasValue;
+
+        public bool IsSyncPending
+        {
+            get => _isSyncPending;
+            set => SetProperty(ref _isSyncPending, value);
         }
     }
 }

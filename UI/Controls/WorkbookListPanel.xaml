@@ -58,6 +58,7 @@
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0"
@@ -84,6 +85,14 @@
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
 
                             <Button Grid.Column="2"
+                                    Style="{StaticResource WorkbookSyncButtonStyle}"
+                                    ToolTip="Toggle sync group"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding DataContext.ToggleSyncCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+
+                            <Button Grid.Column="3"
                                     Style="{StaticResource WorkbookCloseButtonStyle}"
                                     Content="x"
                                     ToolTip="Close workbook"

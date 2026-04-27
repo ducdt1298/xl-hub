@@ -15,7 +15,8 @@ namespace XlHub.UI
         internal NavigatorSettingsWindow(
             WorkbookMonitorMode currentMode,
             string nextWorkbookKey,
-            string prevWorkbookKey)
+            string prevWorkbookKey,
+            WorkbookSyncClosePolicy syncClosePolicy)
         {
             InitializeComponent();
             SidebarListBox.SelectedIndex = 0;
@@ -42,6 +43,8 @@ namespace XlHub.UI
                     break;
             }
 
+            BreakSyncRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.BreakSync;
+            CascadeCloseRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.CascadeClose;
             NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
         }
@@ -51,6 +54,11 @@ namespace XlHub.UI
         internal string SelectedNextKey { get; private set; }
 
         internal string SelectedPrevKey { get; private set; }
+
+        internal WorkbookSyncClosePolicy SelectedSyncClosePolicy =>
+            CascadeCloseRadio.IsChecked == true
+                ? WorkbookSyncClosePolicy.CascadeClose
+                : WorkbookSyncClosePolicy.BreakSync;
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {

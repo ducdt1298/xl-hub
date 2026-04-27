@@ -35,6 +35,7 @@ namespace XlHub.ViewModels
         private int _workbookGroupingVersion;
         private string[] _lastWorkbookOrderKeys = Array.Empty<string>();
         private string _lastWorkbookGroupingSignature;
+        private string _pendingSyncKey;
 
         public NavigatorViewModel(
             ExcelInteropService excelService,
@@ -64,6 +65,10 @@ namespace XlHub.ViewModels
                 parameter => _excelService.CloseWorkbook((parameter as WorkbookItem)?.Key),
                 parameter => parameter is WorkbookItem && CanCloseWorkbook);
 
+            ToggleSyncCommand = new RelayCommand(
+                parameter => ExecuteToggleSync(parameter as WorkbookItem),
+                parameter => parameter is WorkbookItem);
+
             SwitchSheetCommand = new RelayCommand(
                 parameter =>
                 {
@@ -91,6 +96,8 @@ namespace XlHub.ViewModels
         public RelayCommand SwitchWorkbookCommand { get; }
 
         public RelayCommand CloseWorkbookCommand { get; }
+
+        public RelayCommand ToggleSyncCommand { get; }
 
         public RelayCommand SwitchSheetCommand { get; }
 
@@ -145,6 +152,7 @@ namespace XlHub.ViewModels
 
             var orderedItems = ApplyWorkbookOrder(_excelService.GetAllWorkbooks());
             var items = ApplyMonitorMode(orderedItems);
+            ApplyWorkbookSyncState(items);
             var totalWorkbookCount = orderedItems?.Count ?? 0;
             var workbookOrderKeys = (orderedItems ?? Array.Empty<WorkbookItem>())
                 .Select(GetWorkbookOrderKey)
@@ -163,6 +171,7 @@ namespace XlHub.ViewModels
 
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
+                ClearPendingSyncIfMissing();
                 NotifyWorkbookGroupingMayHaveChanged(items);
             });
         }
@@ -223,6 +232,67 @@ namespace XlHub.ViewModels
 
                 ClearWorkbookDragState();
             });
+        }
+
+        private void ExecuteToggleSync(WorkbookItem item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.Key))
+            {
+                return;
+            }
+
+            var currentGroups = _paneStateService.CurrentState.WorkbookSyncGroups ?? Array.Empty<WorkbookSyncGroup>();
+            var existingGroup = currentGroups.FirstOrDefault(group => group.Contains(item.Key));
+            if (existingGroup != null)
+            {
+                _paneStateService.UpdateWorkbookSyncGroups(
+                    currentGroups.Where(group => !ReferenceEquals(group, existingGroup)).ToArray());
+                ClearPendingSync();
+                return;
+            }
+
+            if (ExcelWorkbookIdentity.EqualsKey(_pendingSyncKey, item.Key))
+            {
+                ClearPendingSync();
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_pendingSyncKey))
+            {
+                if (!_excelService.CanSyncWorkbooks(_pendingSyncKey, item.Key))
+                {
+                    SetPendingSync(item.Key);
+                    return;
+                }
+
+                var newGroups = currentGroups
+                    .Where(group => !group.Contains(_pendingSyncKey) && !group.Contains(item.Key))
+                    .Concat(new[] { new WorkbookSyncGroup(_pendingSyncKey, item.Key) })
+                    .ToArray();
+                _paneStateService.UpdateWorkbookSyncGroups(newGroups);
+                ClearPendingSync();
+                return;
+            }
+
+            SetPendingSync(item.Key);
+        }
+
+        private void SetPendingSync(string workbookKey)
+        {
+            ClearPendingSync();
+            _pendingSyncKey = workbookKey;
+            ApplyWorkbookSyncStateToOpenItems();
+        }
+
+        private void ClearPendingSync()
+        {
+            if (string.IsNullOrWhiteSpace(_pendingSyncKey))
+            {
+                return;
+            }
+
+            _pendingSyncKey = null;
+            ApplyWorkbookSyncStateToOpenItems();
         }
 
         public void BeginWorkbookDrag(WorkbookItem workbook)
@@ -675,6 +745,16 @@ namespace XlHub.ViewModels
                 return;
             }
 
+            if (e.ChangeKind == PaneStateChangeKind.WorkbookSyncGroups)
+            {
+                RunOnDispatcher(() =>
+                {
+                    ApplyWorkbookSyncStateToOpenItems();
+                    ClearPendingSyncIfMissing();
+                });
+                return;
+            }
+
             if (e.ChangeKind != PaneStateChangeKind.ShowHiddenSheets)
             {
                 return;
@@ -796,6 +876,56 @@ namespace XlHub.ViewModels
             return true;
         }
 
+        private void ApplyWorkbookSyncState(IReadOnlyList<WorkbookItem> items)
+        {
+            var groups = _paneStateService.CurrentState.WorkbookSyncGroups ?? Array.Empty<WorkbookSyncGroup>();
+            foreach (var item in items ?? Array.Empty<WorkbookItem>())
+            {
+                ApplyWorkbookSyncState(item, groups);
+            }
+        }
+
+        private void ApplyWorkbookSyncStateToOpenItems()
+        {
+            var groups = _paneStateService.CurrentState.WorkbookSyncGroups ?? Array.Empty<WorkbookSyncGroup>();
+            foreach (var item in Workbooks)
+            {
+                ApplyWorkbookSyncState(item, groups);
+            }
+        }
+
+        private void ApplyWorkbookSyncState(WorkbookItem item, IReadOnlyList<WorkbookSyncGroup> groups)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            item.SyncGroupIndex = null;
+            for (var index = 0; index < (groups?.Count ?? 0); index++)
+            {
+                if (groups[index].Contains(item.Key))
+                {
+                    item.SyncGroupIndex = index;
+                    break;
+                }
+            }
+
+            item.IsSyncPending = ExcelWorkbookIdentity.EqualsKey(item.Key, _pendingSyncKey);
+        }
+
+        private void ClearPendingSyncIfMissing()
+        {
+            if (string.IsNullOrWhiteSpace(_pendingSyncKey) ||
+                Workbooks.Any(item => ExcelWorkbookIdentity.EqualsKey(item.Key, _pendingSyncKey)))
+            {
+                return;
+            }
+
+            _pendingSyncKey = null;
+            ApplyWorkbookSyncStateToOpenItems();
+        }
+
         private void UpdateWorkbooksInPlace(IReadOnlyList<WorkbookItem> items)
         {
             for (var index = 0; index < items.Count; index++)
@@ -810,6 +940,8 @@ namespace XlHub.ViewModels
                 existing.MonitorLabel = next.MonitorLabel;
                 existing.IsActive = next.IsActive;
                 existing.IsMonitorActive = next.IsMonitorActive;
+                existing.SyncGroupIndex = next.SyncGroupIndex;
+                existing.IsSyncPending = next.IsSyncPending;
             }
         }
 
