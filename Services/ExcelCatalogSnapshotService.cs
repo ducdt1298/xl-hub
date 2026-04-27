@@ -69,8 +69,15 @@ namespace XlHub.Services
 
         public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets)
         {
+            return GetSheetsForWorkbook(_snapshot.ActiveWorkbookKey, includeHiddenSheets);
+        }
+
+        public IReadOnlyList<SheetItem> GetSheetsForWorkbook(string workbookKey, bool includeHiddenSheets)
+        {
             return _snapshot.Sheets
-                .Where(item => includeHiddenSheets || item.IsVisible)
+                .Where(item =>
+                    ExcelWorkbookIdentity.EqualsKey(item.WorkbookKey, workbookKey) &&
+                    (includeHiddenSheets || item.IsVisible))
                 .Select(item => new SheetItem
                 {
                     Name = item.Name,
@@ -106,7 +113,8 @@ namespace XlHub.Services
             var shouldRebuildSheets =
                 (invalidation & CatalogInvalidation.SheetCatalog) != 0 ||
                 previous.IsEmpty ||
-                activeWorkbookChanged;
+                activeWorkbookChanged ||
+                shouldRebuildWorkbooks;
 
             var workbooks = shouldRebuildWorkbooks
                 ? ReadWorkbooks(activeContext.ActiveWorkbookKey, activeContext.ActiveWindowHandle)
@@ -117,7 +125,10 @@ namespace XlHub.Services
 
             var sheets = shouldRebuildSheets
                 ? ReadSheets(activeContext.ActiveWorkbookKey, activeContext.ActiveSheetName)
-                : UpdateSheetActivity(previous.Sheets, activeContext.ActiveSheetName);
+                : UpdateSheetActivity(
+                    previous.Sheets,
+                    activeContext.ActiveWorkbookKey,
+                    activeContext.ActiveSheetName);
 
             if (invalidation == CatalogInvalidation.ActiveContext &&
                 ReferenceEquals(workbooks, previous.Workbooks) &&
@@ -265,24 +276,41 @@ namespace XlHub.Services
 
             try
             {
-                var workbook = _application?.ActiveWorkbook;
-                if (workbook == null ||
-                    string.IsNullOrWhiteSpace(activeWorkbookKey) ||
-                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                var workbooks = _application?.Workbooks;
+                if (workbooks == null)
                 {
                     return result;
                 }
 
-                var index = 1;
-                foreach (object sheetObject in workbook.Sheets)
+                foreach (Excel.Workbook workbook in workbooks)
                 {
-                    var item = CreateSheetSnapshot(sheetObject, activeWorkbookKey, index, activeSheetName);
-                    if (item != null)
+                    if (workbook == null ||
+                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                     {
-                        result.Add(item);
+                        continue;
                     }
 
-                    index++;
+                    var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                    if (string.IsNullOrWhiteSpace(workbookKey))
+                    {
+                        continue;
+                    }
+
+                    var localActiveSheetName = ExcelWorkbookIdentity.EqualsKey(workbookKey, activeWorkbookKey)
+                        ? activeSheetName
+                        : ReadWorkbookActiveSheetName(workbook);
+
+                    var index = 1;
+                    foreach (object sheetObject in workbook.Sheets)
+                    {
+                        var item = CreateSheetSnapshot(sheetObject, workbookKey, index, localActiveSheetName);
+                        if (item != null)
+                        {
+                            result.Add(item);
+                        }
+
+                        index++;
+                    }
                 }
             }
             catch (Exception exception)
@@ -291,6 +319,19 @@ namespace XlHub.Services
             }
 
             return result;
+        }
+
+        private static string ReadWorkbookActiveSheetName(Excel.Workbook workbook)
+        {
+            try
+            {
+                return (workbook?.ActiveSheet as dynamic)?.Name as string;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadWorkbookActiveSheetName), exception);
+                return null;
+            }
         }
 
         private static IReadOnlyList<WorkbookSnapshot> UpdateWorkbookActivity(
@@ -335,6 +376,7 @@ namespace XlHub.Services
 
         private static IReadOnlyList<SheetSnapshot> UpdateSheetActivity(
             IReadOnlyList<SheetSnapshot> source,
+            string activeWorkbookKey,
             string activeSheetName)
         {
             if (source == null || source.Count == 0)
@@ -346,6 +388,12 @@ namespace XlHub.Services
             for (var index = 0; index < source.Count; index++)
             {
                 var item = source[index];
+                if (!ExcelWorkbookIdentity.EqualsKey(item.WorkbookKey, activeWorkbookKey))
+                {
+                    updated?.Add(item);
+                    continue;
+                }
+
                 var isActive = string.Equals(item.Name, activeSheetName, StringComparison.OrdinalIgnoreCase);
                 if (updated == null)
                 {

@@ -123,6 +123,9 @@ namespace XlHub.Services
         public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets) =>
             _catalogService.GetAllSheets(includeHiddenSheets);
 
+        public IReadOnlyList<SheetItem> GetSheetsForWorkbook(string workbookKey, bool includeHiddenSheets) =>
+            _catalogService.GetSheetsForWorkbook(workbookKey, includeHiddenSheets);
+
         public void ActivateWorkbook(string workbookKey) => ActivateWorkbook(workbookKey, null);
 
         public void ActivateWorkbook(string workbookKey, int? targetWindowHandle)

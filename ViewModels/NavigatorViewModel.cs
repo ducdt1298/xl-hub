@@ -174,7 +174,10 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            var allItems = _excelService.GetAllSheets(includeHiddenSheets: true);
+            var localWorkbookKey = ResolveLocalWorkbookKey();
+            var allItems = string.IsNullOrWhiteSpace(localWorkbookKey)
+                ? _excelService.GetAllSheets(includeHiddenSheets: true)
+                : _excelService.GetSheetsForWorkbook(localWorkbookKey, includeHiddenSheets: true);
             var visibleItems = ShowHiddenSheets
                 ? allItems
                 : allItems.Where(item => item.IsVisible).ToList();
@@ -529,6 +532,44 @@ namespace XlHub.ViewModels
                 : firstWindowHandle;
         }
 
+        private string ResolveLocalWorkbookKey()
+        {
+            if (!_windowHandle.HasValue)
+            {
+                return null;
+            }
+
+            var paneMonitor = MonitorHelper.GetMonitorDeviceName(_windowHandle.Value);
+            if (string.IsNullOrWhiteSpace(paneMonitor))
+            {
+                return null;
+            }
+
+            var allWorkbooks = _excelService.GetAllWorkbooks();
+            var activeWorkbookOnMonitor = allWorkbooks.FirstOrDefault(workbook =>
+                workbook.IsActive &&
+                WorkbookIsOnMonitor(workbook, paneMonitor));
+            if (activeWorkbookOnMonitor != null)
+            {
+                return activeWorkbookOnMonitor.Key;
+            }
+
+            return allWorkbooks
+                .FirstOrDefault(workbook => WorkbookIsOnMonitor(workbook, paneMonitor))
+                ?.Key;
+        }
+
+        private static bool WorkbookIsOnMonitor(WorkbookItem workbook, string monitorDeviceName)
+        {
+            return workbook != null &&
+                   !string.IsNullOrWhiteSpace(monitorDeviceName) &&
+                   (workbook.WindowHandles ?? Array.Empty<int>()).Any(handle =>
+                       string.Equals(
+                           MonitorHelper.GetMonitorDeviceName(handle),
+                           monitorDeviceName,
+                           StringComparison.OrdinalIgnoreCase));
+        }
+
         private string ValidateSheetName(string currentName, string candidateName)
         {
             if (string.IsNullOrWhiteSpace(candidateName))
@@ -583,10 +624,12 @@ namespace XlHub.ViewModels
             if (ShouldDeferWorkbookRefresh())
             {
                 _workbooksDirty = true;
+                _sheetsDirty = true;
                 return;
             }
 
             RefreshWorkbooks();
+            RefreshSheets();
         }
 
         private void OnSheetCatalogChanged(object sender, EventArgs e)
@@ -615,6 +658,7 @@ namespace XlHub.ViewModels
                     _lastWorkbookGroupingSignature = null;
                     OnPropertyChanged(nameof(IsGroupedByMonitor));
                     RefreshWorkbooks();
+                    RefreshSheets();
                 });
                 return;
             }
