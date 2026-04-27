@@ -5,6 +5,8 @@
     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <Color x:Key="NavigatorGreenColor">#217346</Color>
+    <Color x:Key="NavigatorMonitorActiveColor">#DDEFE5</Color>
+    <Color x:Key="NavigatorMonitorActiveBorderColor">#B6D7C3</Color>
     <Color x:Key="NavigatorHoverColor">#E2EFDA</Color>
     <Color x:Key="NavigatorBackgroundColor">#F3F3F3</Color>
     <Color x:Key="NavigatorBorderColor">#D6D6D6</Color>
@@ -15,6 +17,8 @@
     <Color x:Key="SearchResultSelectedColor">#0078D7</Color>
 
     <SolidColorBrush x:Key="NavigatorGreenBrush" Color="{StaticResource NavigatorGreenColor}" />
+    <SolidColorBrush x:Key="NavigatorMonitorActiveBrush" Color="{StaticResource NavigatorMonitorActiveColor}" />
+    <SolidColorBrush x:Key="NavigatorMonitorActiveBorderBrush" Color="{StaticResource NavigatorMonitorActiveBorderColor}" />
     <SolidColorBrush x:Key="NavigatorHoverBrush" Color="{StaticResource NavigatorHoverColor}" />
     <SolidColorBrush x:Key="NavigatorBackgroundBrush" Color="{StaticResource NavigatorBackgroundColor}" />
     <SolidColorBrush x:Key="NavigatorPanelBrush" Color="White" />
@@ -189,6 +193,11 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsMonitorActive}" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorMonitorActiveBrush}" />
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorMonitorActiveBorderBrush}" />
+                            <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsActive}" Value="True">
                             <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
                             <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />

@@ -759,6 +759,7 @@ namespace XlPilot.ViewModels
                 existing.WindowHandles = next.WindowHandles;
                 existing.MonitorLabel = next.MonitorLabel;
                 existing.IsActive = next.IsActive;
+                existing.IsMonitorActive = next.IsMonitorActive;
             }
         }
 
@@ -909,6 +910,9 @@ namespace XlPilot.ViewModels
 
             foreach (var workbook in visibleItems)
             {
+                workbook.IsMonitorActive = mode == WorkbookMonitorMode.GroupByMonitor &&
+                                           workbook.WindowHandle.HasValue &&
+                                           MonitorHelper.IsWindowVisibleToUser(workbook.WindowHandle.Value);
                 workbook.MonitorLabel = mode == WorkbookMonitorMode.GroupByMonitor
                     ? (workbook.WindowHandle.HasValue
                         ? MonitorHelper.GetMonitorLabel(workbook.WindowHandle.Value)

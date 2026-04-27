@@ -12,6 +12,7 @@ namespace XlPilot.Models
         private int? _windowHandle;
         private string _monitorLabel;
         private bool _isActive;
+        private bool _isMonitorActive;
         private bool _isDragSource;
         private bool _isDropInsertBefore;
         private bool _isDropInsertAfter;
@@ -52,6 +53,12 @@ namespace XlPilot.Models
         {
             get => _isActive;
             set => SetProperty(ref _isActive, value);
+        }
+
+        public bool IsMonitorActive
+        {
+            get => _isMonitorActive;
+            set => SetProperty(ref _isMonitorActive, value);
         }
 
         public bool IsDragSource
