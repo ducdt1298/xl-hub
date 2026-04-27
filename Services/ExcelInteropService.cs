@@ -46,7 +46,8 @@ namespace XlHub.Services
             _catalogService = new ExcelCatalogSnapshotService(_application);
             _searchService = new ExcelSearchService(_application);
             _workbookShortcutHookService = new WorkbookShortcutHookService(
-                next => SwitchToAdjacentWorkbook(next));
+                next => SwitchToAdjacentWorkbook(next),
+                SwitchToLinkedWorkbook);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
@@ -209,6 +210,47 @@ namespace XlHub.Services
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(SwitchToAdjacentWorkbook), exception);
+            }
+        }
+
+        public void SwitchToLinkedWorkbook()
+        {
+            try
+            {
+                var activeKey = _catalogService.GetActiveWorkbookKey();
+                if (string.IsNullOrWhiteSpace(activeKey))
+                {
+                    return;
+                }
+
+                var matchingGroup = _paneStateService.CurrentState.WorkbookSyncGroups?
+                    .FirstOrDefault(group => group.Contains(activeKey));
+                if (matchingGroup == null)
+                {
+                    return;
+                }
+
+                var partnerKey = matchingGroup.GetPartnerKey(activeKey);
+                if (string.IsNullOrWhiteSpace(partnerKey) ||
+                    ExcelWorkbookIdentity.EqualsKey(activeKey, partnerKey))
+                {
+                    return;
+                }
+
+                var allWorkbooks = _catalogService.GetAllWorkbooks();
+                var target = allWorkbooks.FirstOrDefault(workbook =>
+                    ExcelWorkbookIdentity.EqualsKey(workbook.Key, partnerKey));
+                if (target == null)
+                {
+                    return;
+                }
+
+                var activeWindowHandle = _catalogService.GetActiveWindowHandle();
+                ActivateWorkbook(target.Key, ResolveWindowOnMonitor(target, activeWindowHandle));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(SwitchToLinkedWorkbook), exception);
             }
         }
 
@@ -1216,7 +1258,8 @@ namespace XlHub.Services
             var state = _paneStateService.CurrentState;
             _workbookShortcutHookService.UpdateShortcuts(
                 state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey,
-                state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey);
+                state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey,
+                state.LinkedWorkbookKey ?? PaneState.DefaultLinkedWorkbookKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)

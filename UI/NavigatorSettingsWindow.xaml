@@ -187,6 +187,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="10" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0"
@@ -242,6 +244,33 @@
                                     MinWidth="52"
                                     MinHeight="24"
                                     Click="ResetPrevKey_Click" />
+
+                            <TextBlock Grid.Row="4"
+                                       Grid.Column="0"
+                                       Text="Linked workbook"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBox x:Name="LinkedKeyBox"
+                                     Grid.Row="4"
+                                     Grid.Column="1"
+                                     FontFamily="Segoe UI"
+                                     FontSize="12"
+                                     IsReadOnly="True"
+                                     Cursor="Arrow"
+                                     PreviewKeyDown="LinkedKeyBox_PreviewKeyDown"
+                                     GotFocus="KeyBox_GotFocus"
+                                     LostFocus="KeyBox_LostFocus"
+                                     Margin="0,0,8,0" />
+                            <Button Grid.Row="4"
+                                    Grid.Column="2"
+                                    Content="Reset"
+                                    FontFamily="Segoe UI"
+                                    FontSize="12"
+                                    MinWidth="52"
+                                    MinHeight="24"
+                                    Click="ResetLinkedKey_Click" />
                         </Grid>
                     </GroupBox>
                 </Grid>

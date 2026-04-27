@@ -17,6 +17,11 @@
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Style="{StaticResource NavigatorPanelHeaderStyle}">
+            <Button Content="⛓"
+                    Style="{StaticResource WorkbookHeaderSyncButtonStyle}"
+                    ToolTip="Pair workbooks for sync"
+                    DockPanel.Dock="Right"
+                    Command="{Binding ToggleSyncPairingModeCommand}" />
             <TextBlock Text="WORKBOOKS"
                        Style="{StaticResource NavigatorSectionLabelStyle}"
                        DockPanel.Dock="Left" />
@@ -58,20 +63,82 @@
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="22" />
-                                <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="0"
-                                       Text="⠿"
-                                       Cursor="SizeAll"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,0,6,0"
-                                       Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
-                                       FontFamily="Segoe UI Symbol"
-                                       FontSize="11"
-                                       PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
-                                       MouseMove="DragHandle_MouseMove" />
+                            <Grid Grid.Column="0"
+                                  Cursor="SizeAll"
+                                  Margin="0,0,6,0"
+                                  PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
+                                  MouseMove="DragHandle_MouseMove">
+                                <TextBlock VerticalAlignment="Center"
+                                           HorizontalAlignment="Center"
+                                           FontFamily="Segoe UI Symbol">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="⠿" />
+                                            <Setter Property="FontSize" Value="11" />
+                                            <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
+                                            <Setter Property="ToolTip" Value="Drag to reorder" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="0">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor0}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="1">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor1}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="2">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor2}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="3">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor3}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="4">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor4}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="5">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor5}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="6">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor6}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SyncGroupIndex}" Value="7">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor7}" />
+                                                    <Setter Property="ToolTip" Value="Synced workbook" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSyncPending}" Value="True">
+                                                    <Setter Property="Text" Value="⛓" />
+                                                    <Setter Property="FontSize" Value="12" />
+                                                    <Setter Property="Foreground" Value="{StaticResource SyncColor0}" />
+                                                    <Setter Property="ToolTip" Value="Selected for pairing" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
 
                             <TextBlock Grid.Column="1"
                                        Text="{Binding Name}"
@@ -85,14 +152,6 @@
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
 
                             <Button Grid.Column="2"
-                                    Style="{StaticResource WorkbookSyncButtonStyle}"
-                                    ToolTip="Toggle sync group"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Command="{Binding DataContext.ToggleSyncCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding}" />
-
-                            <Button Grid.Column="3"
                                     Style="{StaticResource WorkbookCloseButtonStyle}"
                                     Content="x"
                                     ToolTip="Close workbook"

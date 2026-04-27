@@ -16,6 +16,7 @@ namespace XlHub.UI
             WorkbookMonitorMode currentMode,
             string nextWorkbookKey,
             string prevWorkbookKey,
+            string linkedWorkbookKey,
             WorkbookSyncClosePolicy syncClosePolicy)
         {
             InitializeComponent();
@@ -29,6 +30,9 @@ namespace XlHub.UI
             SelectedPrevKey = string.IsNullOrWhiteSpace(prevWorkbookKey)
                 ? PaneState.DefaultPrevWorkbookKey
                 : prevWorkbookKey;
+            SelectedLinkedKey = string.IsNullOrWhiteSpace(linkedWorkbookKey)
+                ? PaneState.DefaultLinkedWorkbookKey
+                : linkedWorkbookKey;
 
             switch (currentMode)
             {
@@ -47,6 +51,7 @@ namespace XlHub.UI
             CascadeCloseRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.CascadeClose;
             NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
+            LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
         }
 
         internal WorkbookMonitorMode SelectedMonitorMode { get; private set; }
@@ -55,6 +60,8 @@ namespace XlHub.UI
 
         internal string SelectedPrevKey { get; private set; }
 
+        internal string SelectedLinkedKey { get; private set; }
+
         internal WorkbookSyncClosePolicy SelectedSyncClosePolicy =>
             CascadeCloseRadio.IsChecked == true
                 ? WorkbookSyncClosePolicy.CascadeClose
@@ -62,13 +69,13 @@ namespace XlHub.UI
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
-            if (string.Equals(SelectedNextKey, SelectedPrevKey, StringComparison.Ordinal))
+            if (HasDuplicateShortcuts())
             {
                 SidebarListBox.SelectedIndex = 1;
                 ApplySelectedSettingsSection();
                 MessageBox.Show(
                     this,
-                    "Choose different shortcuts for Next workbook and Previous workbook.",
+                    "Choose different shortcuts for Next workbook, Previous workbook, and Linked workbook.",
                     "XL Hub",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -134,6 +141,19 @@ namespace XlHub.UI
             PrevKeyBox.Text = FormatKeyForDisplay(captured);
         }
 
+        private void LinkedKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var captured = TryCaptureKey(e);
+            if (captured == null)
+            {
+                return;
+            }
+
+            SelectedLinkedKey = captured;
+            LinkedKeyBox.Text = FormatKeyForDisplay(captured);
+        }
+
         private void KeyBox_GotFocus(object sender, RoutedEventArgs e)
         {
             if (sender is TextBox textBox)
@@ -148,7 +168,9 @@ namespace XlHub.UI
             {
                 var key = ReferenceEquals(textBox, NextKeyBox)
                     ? SelectedNextKey
-                    : SelectedPrevKey;
+                    : ReferenceEquals(textBox, PrevKeyBox)
+                        ? SelectedPrevKey
+                        : SelectedLinkedKey;
                 textBox.Text = FormatKeyForDisplay(key);
             }
         }
@@ -163,6 +185,19 @@ namespace XlHub.UI
         {
             SelectedPrevKey = PaneState.DefaultPrevWorkbookKey;
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
+        }
+
+        private void ResetLinkedKey_Click(object sender, RoutedEventArgs e)
+        {
+            SelectedLinkedKey = PaneState.DefaultLinkedWorkbookKey;
+            LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
+        }
+
+        private bool HasDuplicateShortcuts()
+        {
+            return string.Equals(SelectedNextKey, SelectedPrevKey, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(SelectedNextKey, SelectedLinkedKey, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(SelectedPrevKey, SelectedLinkedKey, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string TryCaptureKey(KeyEventArgs e)

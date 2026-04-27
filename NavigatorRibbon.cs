@@ -69,6 +69,7 @@ namespace XlHub
                     currentState.WorkbookMonitorMode,
                     currentState.NextWorkbookKey,
                     currentState.PrevWorkbookKey,
+                    currentState.LinkedWorkbookKey,
                     currentState.WorkbookSyncClosePolicy);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
@@ -80,11 +81,13 @@ namespace XlHub
                 {
                     paneStateService.UpdateWorkbookMonitorMode(dialog.SelectedMonitorMode);
                     if (!string.Equals(dialog.SelectedNextKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(dialog.SelectedPrevKey, currentState.PrevWorkbookKey, StringComparison.Ordinal))
+                        !string.Equals(dialog.SelectedPrevKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(dialog.SelectedLinkedKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal))
                     {
                         paneStateService.UpdateWorkbookShortcutKeys(
                             dialog.SelectedNextKey,
-                            dialog.SelectedPrevKey);
+                            dialog.SelectedPrevKey,
+                            dialog.SelectedLinkedKey);
                     }
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);

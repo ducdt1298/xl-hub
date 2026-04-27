@@ -46,30 +46,36 @@ namespace XlHub.Services
 
         private readonly object _syncRoot = new object();
         private readonly Action<bool> _requestWorkbookSwitch;
+        private readonly Action _requestLinkedWorkbookSwitch;
         private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
         private uint _hookThreadId;
         private ShortcutGesture _nextShortcut;
         private ShortcutGesture _previousShortcut;
-        private ShortcutDirection _activeDirection;
+        private ShortcutGesture _linkedShortcut;
+        private ShortcutAction _activeAction;
         private int _activeVirtualKey;
         private int _suspendCount;
         private bool _disposed;
 
-        public WorkbookShortcutHookService(Action<bool> requestWorkbookSwitch)
+        public WorkbookShortcutHookService(
+            Action<bool> requestWorkbookSwitch,
+            Action requestLinkedWorkbookSwitch)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
+            _requestLinkedWorkbookSwitch = requestLinkedWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestLinkedWorkbookSwitch));
             _hookProc = HookCallback;
             InstallHook();
         }
 
         private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
-        public void UpdateShortcuts(string nextKey, string previousKey)
+        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey)
         {
             TryParseShortcut(nextKey, out var nextShortcut);
             TryParseShortcut(previousKey, out var previousShortcut);
+            TryParseShortcut(linkedKey, out var linkedShortcut);
 
             if (nextShortcut.IsSameShortcut(previousShortcut))
             {
@@ -77,11 +83,19 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceDebug("Previous workbook shortcut was disabled because it matches the next workbook shortcut.");
             }
 
+            if (linkedShortcut.IsSameShortcut(nextShortcut) ||
+                linkedShortcut.IsSameShortcut(previousShortcut))
+            {
+                linkedShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Linked workbook shortcut was disabled because it matches another workbook shortcut.");
+            }
+
             lock (_syncRoot)
             {
                 _nextShortcut = nextShortcut;
                 _previousShortcut = previousShortcut;
-                _activeDirection = ShortcutDirection.None;
+                _linkedShortcut = linkedShortcut;
+                _activeAction = ShortcutAction.None;
                 _activeVirtualKey = 0;
             }
         }
@@ -135,11 +149,11 @@ namespace XlHub.Services
                     var message = IsKeyboardHookKeyUp(lParam)
                         ? WmKeyUp
                         : WmKeyDown;
-                    if (TryHandleShortcut(message, virtualKey, out var direction))
+                    if (TryHandleShortcut(message, virtualKey, out var action))
                     {
-                        if (direction != ShortcutDirection.None)
+                        if (action != ShortcutAction.None)
                         {
-                            QueueWorkbookSwitch(direction == ShortcutDirection.Next);
+                            QueueWorkbookShortcut(action);
                         }
 
                         return new IntPtr(1);
@@ -157,9 +171,9 @@ namespace XlHub.Services
         private bool TryHandleShortcut(
             int message,
             int virtualKey,
-            out ShortcutDirection requestedDirection)
+            out ShortcutAction requestedAction)
         {
-            requestedDirection = ShortcutDirection.None;
+            requestedAction = ShortcutAction.None;
 
             if (IsKeyUpMessage(message))
             {
@@ -175,43 +189,50 @@ namespace XlHub.Services
 
             ShortcutGesture nextShortcut;
             ShortcutGesture previousShortcut;
+            ShortcutGesture linkedShortcut;
             lock (_syncRoot)
             {
                 nextShortcut = _nextShortcut;
                 previousShortcut = _previousShortcut;
+                linkedShortcut = _linkedShortcut;
             }
 
-            var direction = ShortcutDirection.None;
+            var action = ShortcutAction.None;
             var matchedShortcut = ShortcutGesture.Empty;
             if (nextShortcut.MatchesCurrentInput(virtualKey))
             {
-                direction = ShortcutDirection.Next;
+                action = ShortcutAction.Next;
                 matchedShortcut = nextShortcut;
             }
             else if (previousShortcut.MatchesCurrentInput(virtualKey))
             {
-                direction = ShortcutDirection.Previous;
+                action = ShortcutAction.Previous;
                 matchedShortcut = previousShortcut;
             }
+            else if (linkedShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.Linked;
+                matchedShortcut = linkedShortcut;
+            }
 
-            if (direction == ShortcutDirection.None)
+            if (action == ShortcutAction.None)
             {
                 return false;
             }
 
             lock (_syncRoot)
             {
-                if (_activeDirection == direction &&
+                if (_activeAction == action &&
                     _activeVirtualKey == matchedShortcut.VirtualKey)
                 {
                     return true;
                 }
 
-                _activeDirection = direction;
+                _activeAction = action;
                 _activeVirtualKey = matchedShortcut.VirtualKey;
             }
 
-            requestedDirection = direction;
+            requestedAction = action;
             return true;
         }
 
@@ -219,20 +240,20 @@ namespace XlHub.Services
         {
             lock (_syncRoot)
             {
-                if (_activeDirection == ShortcutDirection.None)
+                if (_activeAction == ShortcutAction.None)
                 {
                     return;
                 }
 
                 if (_activeVirtualKey == virtualKey || IsModifierVirtualKey(virtualKey))
                 {
-                    _activeDirection = ShortcutDirection.None;
+                    _activeAction = ShortcutAction.None;
                     _activeVirtualKey = 0;
                 }
             }
         }
 
-        private void QueueWorkbookSwitch(bool next)
+        private void QueueWorkbookShortcut(ShortcutAction action)
         {
             try
             {
@@ -243,12 +264,19 @@ namespace XlHub.Services
                         return;
                     }
 
-                    _requestWorkbookSwitch(next);
+                    if (action == ShortcutAction.Linked)
+                    {
+                        _requestLinkedWorkbookSwitch();
+                    }
+                    else
+                    {
+                        _requestWorkbookSwitch(action == ShortcutAction.Next);
+                    }
                 });
             }
             catch (Exception exception)
             {
-                ExcelInteropTrace.TraceComError(nameof(QueueWorkbookSwitch), exception);
+                ExcelInteropTrace.TraceComError(nameof(QueueWorkbookShortcut), exception);
             }
         }
 
@@ -494,11 +522,12 @@ namespace XlHub.Services
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();
 
-        private enum ShortcutDirection
+        private enum ShortcutAction
         {
             None,
             Next,
-            Previous
+            Previous,
+            Linked
         }
 
         private struct ShortcutGesture

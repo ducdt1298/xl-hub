@@ -99,7 +99,7 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey)
+        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey)
         {
             UpdateState(
                 state =>
@@ -110,6 +110,9 @@ namespace XlHub.Services
                     state.PrevWorkbookKey = string.IsNullOrWhiteSpace(prevKey)
                         ? PaneState.DefaultPrevWorkbookKey
                         : prevKey;
+                    state.LinkedWorkbookKey = string.IsNullOrWhiteSpace(linkedKey)
+                        ? PaneState.DefaultLinkedWorkbookKey
+                        : linkedKey;
                 },
                 PaneStateChangeKind.WorkbookShortcutKeys,
                 null);
@@ -308,6 +311,7 @@ namespace XlHub.Services
         internal const double RatioComparisonEpsilon = 0.0001;
         internal const string DefaultNextWorkbookKey = "%1";
         internal const string DefaultPrevWorkbookKey = "%`";
+        internal const string DefaultLinkedWorkbookKey = "%2";
 
         public bool IsPaneVisible { get; set; }
 
@@ -329,6 +333,8 @@ namespace XlHub.Services
 
         public string PrevWorkbookKey { get; set; } = DefaultPrevWorkbookKey;
 
+        public string LinkedWorkbookKey { get; set; } = DefaultLinkedWorkbookKey;
+
         public WorkbookSyncGroup[] WorkbookSyncGroups { get; set; } = Array.Empty<WorkbookSyncGroup>();
 
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; } = WorkbookSyncClosePolicy.BreakSync;
@@ -349,6 +355,7 @@ namespace XlHub.Services
                 WorkbookMonitorMode = WorkbookMonitorMode,
                 NextWorkbookKey = NextWorkbookKey,
                 PrevWorkbookKey = PrevWorkbookKey,
+                LinkedWorkbookKey = LinkedWorkbookKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
                 SelectedTabIndex = SelectedTabIndex
@@ -368,6 +375,7 @@ namespace XlHub.Services
                    WorkbookMonitorMode == other.WorkbookMonitorMode &&
                    string.Equals(NextWorkbookKey, other.NextWorkbookKey, StringComparison.Ordinal) &&
                    string.Equals(PrevWorkbookKey, other.PrevWorkbookKey, StringComparison.Ordinal) &&
+                   string.Equals(LinkedWorkbookKey, other.LinkedWorkbookKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
                    SelectedTabIndex == other.SelectedTabIndex;
@@ -452,6 +460,11 @@ namespace XlHub.Services
                 {
                     state.PrevWorkbookKey = value;
                 }
+                else if (key.Equals(nameof(LinkedWorkbookKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.LinkedWorkbookKey = value;
+                }
                 else if (key.Equals(nameof(WorkbookSyncGroups), StringComparison.OrdinalIgnoreCase))
                 {
                     state.WorkbookSyncGroups = value
@@ -499,6 +512,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(WorkbookMonitorMode)}={((int)WorkbookMonitorMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(NextWorkbookKey)}={NextWorkbookKey}")
                 .AppendLine($"{nameof(PrevWorkbookKey)}={PrevWorkbookKey}")
+                .AppendLine($"{nameof(LinkedWorkbookKey)}={LinkedWorkbookKey}")
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")

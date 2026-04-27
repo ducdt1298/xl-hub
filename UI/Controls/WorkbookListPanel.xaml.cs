@@ -149,9 +149,18 @@ namespace XlHub.UI.Controls
             }
 
             if (listBoxItem?.DataContext is WorkbookItem workbookItem &&
-                viewModel.SwitchWorkbookCommand.CanExecute(workbookItem))
+                viewModel.IsSyncPairingMode &&
+                viewModel.ToggleSyncCommand.CanExecute(workbookItem))
             {
-                viewModel.SwitchWorkbookCommand.Execute(workbookItem);
+                viewModel.ToggleSyncCommand.Execute(workbookItem);
+                e.Handled = true;
+                return;
+            }
+
+            if (listBoxItem?.DataContext is WorkbookItem workbookItemToSwitch &&
+                viewModel.SwitchWorkbookCommand.CanExecute(workbookItemToSwitch))
+            {
+                viewModel.SwitchWorkbookCommand.Execute(workbookItemToSwitch);
             }
         }
 

@@ -36,6 +36,7 @@ namespace XlHub.ViewModels
         private string[] _lastWorkbookOrderKeys = Array.Empty<string>();
         private string _lastWorkbookGroupingSignature;
         private string _pendingSyncKey;
+        private bool _isSyncPairingMode;
 
         public NavigatorViewModel(
             ExcelInteropService excelService,
@@ -69,6 +70,8 @@ namespace XlHub.ViewModels
                 parameter => ExecuteToggleSync(parameter as WorkbookItem),
                 parameter => parameter is WorkbookItem);
 
+            ToggleSyncPairingModeCommand = new RelayCommand(_ => ToggleSyncPairingMode());
+
             SwitchSheetCommand = new RelayCommand(
                 parameter =>
                 {
@@ -99,6 +102,8 @@ namespace XlHub.ViewModels
 
         public RelayCommand ToggleSyncCommand { get; }
 
+        public RelayCommand ToggleSyncPairingModeCommand { get; }
+
         public RelayCommand SwitchSheetCommand { get; }
 
         public SearchViewModel Search { get; }
@@ -109,6 +114,12 @@ namespace XlHub.ViewModels
             _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.GroupByMonitor;
 
         public int WorkbookGroupingVersion => _workbookGroupingVersion;
+
+        public bool IsSyncPairingMode
+        {
+            get => _isSyncPairingMode;
+            private set => SetProperty(ref _isSyncPairingMode, value);
+        }
 
         public WorkbookItem ActiveWorkbook
         {
@@ -248,6 +259,7 @@ namespace XlHub.ViewModels
                 _paneStateService.UpdateWorkbookSyncGroups(
                     currentGroups.Where(group => !ReferenceEquals(group, existingGroup)).ToArray());
                 ClearPendingSync();
+                IsSyncPairingMode = false;
                 return;
             }
 
@@ -271,10 +283,25 @@ namespace XlHub.ViewModels
                     .ToArray();
                 _paneStateService.UpdateWorkbookSyncGroups(newGroups);
                 ClearPendingSync();
+                ApplyWorkbookSyncStateToOpenItems();
+                IsSyncPairingMode = false;
                 return;
             }
 
             SetPendingSync(item.Key);
+        }
+
+        private void ToggleSyncPairingMode()
+        {
+            if (IsSyncPairingMode)
+            {
+                ClearPendingSync();
+                IsSyncPairingMode = false;
+                return;
+            }
+
+            ClearPendingSync();
+            IsSyncPairingMode = true;
         }
 
         private void SetPendingSync(string workbookKey)
@@ -906,7 +933,7 @@ namespace XlHub.ViewModels
             {
                 if (groups[index].Contains(item.Key))
                 {
-                    item.SyncGroupIndex = index;
+                    item.SyncGroupIndex = index % 8;
                     break;
                 }
             }
