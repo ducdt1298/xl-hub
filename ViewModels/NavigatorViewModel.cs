@@ -950,6 +950,7 @@ namespace XlHub.ViewModels
             }
 
             _pendingSyncKey = null;
+            IsSyncPairingMode = false;
             ApplyWorkbookSyncStateToOpenItems();
         }
 

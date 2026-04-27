@@ -1787,7 +1787,7 @@ namespace XlHub.Services
                 ExcelAsyncUtil.QueueAsMacro(() =>
                 {
                     var partner = FindWorkbookByKey(partnerKey);
-                    partner?.Close(false);
+                    partner?.Close();
                 });
             }
 
@@ -1844,7 +1844,8 @@ namespace XlHub.Services
             }
 
             var partnerKey = matchingGroup.GetPartnerKey(activatedKey);
-            if (!CanSyncWorkbooks(activatedKey, partnerKey) ||
+            if (string.IsNullOrWhiteSpace(partnerKey) ||
+                ExcelWorkbookIdentity.EqualsKey(activatedKey, partnerKey) ||
                 !TryCaptureWorkbookPosition(partnerKey, out var position))
             {
                 return;

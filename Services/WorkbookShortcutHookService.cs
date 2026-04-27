@@ -143,7 +143,7 @@ namespace XlHub.Services
         {
             try
             {
-                if (nCode >= 0)
+                if (nCode == 0)
                 {
                     var virtualKey = wParam.ToInt32();
                     var message = IsKeyboardHookKeyUp(lParam)
