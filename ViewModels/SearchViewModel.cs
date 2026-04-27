@@ -219,7 +219,6 @@ namespace XlHub.ViewModels
                 if (_selectedResult != null)
                 {
                     _selectedResult.IsSelected = false;
-                    _selectedResult.IsValueTextSelectable = false;
                 }
 
                 _selectedResult = value;

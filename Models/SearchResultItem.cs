@@ -7,7 +7,6 @@ namespace XlHub.Models
     public sealed class SearchResultItem : BaseViewModel
     {
         private bool _isSelected;
-        private bool _isValueTextSelectable;
         private string _valueText = string.Empty;
         private IReadOnlyList<SearchTextSpan> _matchSpans = Array.Empty<SearchTextSpan>();
 
@@ -35,12 +34,6 @@ namespace XlHub.Models
         {
             get => _isSelected;
             set => SetProperty(ref _isSelected, value);
-        }
-
-        public bool IsValueTextSelectable
-        {
-            get => _isValueTextSelectable;
-            set => SetProperty(ref _isValueTextSelectable, value);
         }
     }
 }

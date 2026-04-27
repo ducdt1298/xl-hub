@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using XlHub.Models;
 using XlHub.Services;
 using XlHub.ViewModels;
 
@@ -135,12 +136,6 @@ namespace XlHub.UI.Controls
                 return;
             }
 
-            if (FindAncestor<SearchHighlightTextBlock>(Keyboard.FocusedElement as DependencyObject) is
-                { IsValueTextSelectable: true })
-            {
-                return;
-            }
-
             if (e.Key == Key.Enter)
             {
                 _selectionChangeSource = ResultSelectionChangeSource.Programmatic;
@@ -177,28 +172,33 @@ namespace XlHub.UI.Controls
             CancelPendingSearchTextFocusRestore();
             CancelPendingResultFocusRestore();
 
-            if (FindAncestor<SearchHighlightTextBlock>(e.OriginalSource as DependencyObject) is
-                { IsValueTextSelectable: true })
-            {
-                return;
-            }
-
             var item = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
-            if (item == null)
+            if (item?.DataContext is not SearchResultItem clickedResult ||
+                DataContext is not SearchViewModel searchViewModel)
             {
                 return;
             }
 
             _selectionChangeSource = ResultSelectionChangeSource.Mouse;
+            var wasSelected = ReferenceEquals(searchViewModel.SelectedResult, clickedResult);
             item.IsSelected = true;
             item.Focus();
+            Keyboard.Focus(item);
+
+            if (wasSelected)
+            {
+                searchViewModel.ActivateSelectedResult(
+                    BeginResultFocusRestore(SearchActivationSource.Mouse),
+                    HandleSearchActivationCompleted);
+                _selectionChangeSource = ResultSelectionChangeSource.None;
+            }
+
+            e.Handled = true;
         }
 
         private void ResultListViewItem_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (DataContext is not SearchViewModel searchViewModel ||
-                FindAncestor<SearchHighlightTextBlock>(Keyboard.FocusedElement as DependencyObject) is
-                { IsValueTextSelectable: true })
+            if (DataContext is not SearchViewModel searchViewModel)
             {
                 return;
             }
@@ -461,8 +461,7 @@ namespace XlHub.UI.Controls
                 scheduledVersion != _resultFocusRestoreVersion ||
                 ResultListView.SelectedItem == null ||
                 !IsLoaded ||
-                !IsVisible ||
-                IsSelectableValueTextFocused())
+                !IsVisible)
             {
                 return false;
             }
@@ -495,12 +494,6 @@ namespace XlHub.UI.Controls
                 item.Focus();
                 Keyboard.Focus(item);
             }
-        }
-
-        private bool IsSelectableValueTextFocused()
-        {
-            return FindAncestor<SearchHighlightTextBlock>(Keyboard.FocusedElement as DependencyObject) is
-                { IsValueTextSelectable: true };
         }
 
         private static T FindAncestor<T>(DependencyObject current)

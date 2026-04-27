@@ -226,7 +226,6 @@
                                     <DataTemplate>
                                         <controls:SearchHighlightTextBlock ValueText="{Binding ValueText}"
                                                                            MatchSpans="{Binding MatchSpans}"
-                                                                           IsValueTextSelectable="{Binding IsValueTextSelectable, Mode=TwoWay}"
                                                                            Style="{StaticResource SearchResultValueTextStyle}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
