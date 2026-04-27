@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using XlPilot.Models;
+using XlHub.Models;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal enum SearchExecutionPhase
     {

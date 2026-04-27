@@ -3,8 +3,8 @@
     <TargetFramework>net472</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <RootNamespace>XlPilot</RootNamespace>
-    <AssemblyName>XlPilot</AssemblyName>
+    <RootNamespace>XlHub</RootNamespace>
+    <AssemblyName>XlHub</AssemblyName>
     <Version>1.4.1</Version>
     <AssemblyVersion>1.4.1.0</AssemblyVersion>
     <FileVersion>1.4.1.0</FileVersion>

@@ -1,11 +1,11 @@
-<UserControl x:Class="XlPilot.UI.Controls.NotesPanel"
+<UserControl x:Class="XlHub.UI.Controls.NotesPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              MinHeight="160">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />

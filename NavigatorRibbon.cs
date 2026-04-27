@@ -7,12 +7,12 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Windows.Interop;
 using ExcelDna.Integration.CustomUI;
-using XlPilot.Services;
-using XlPilot.UI;
+using XlHub.Services;
+using XlHub.UI;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
 
-namespace XlPilot
+namespace XlHub
 {
     public class NavigatorRibbon : ExcelRibbon
     {
@@ -23,7 +23,7 @@ namespace XlPilot
         public override string GetCustomUI(string ribbonId)
         {
             var assembly = Assembly.GetExecutingAssembly();
-            using (var stream = assembly.GetManifestResourceStream("XlPilot.NavigatorRibbon.xml"))
+            using (var stream = assembly.GetManifestResourceStream("XlHub.NavigatorRibbon.xml"))
             {
                 if (stream == null)
                 {
@@ -79,7 +79,7 @@ namespace XlPilot
             {
                 MessageBox.Show(
                     $"Unable to open Navigator settings.\r\n{exception.Message}",
-                    "XL Pilot",
+                    "XL Hub",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
@@ -106,8 +106,8 @@ namespace XlPilot
             }
 
             MessageBox.Show(
-                $"XL Pilot\r\nVersion: {version}\r\nAuthor: {author}",
-                "About XL Pilot",
+                $"XL Hub\r\nVersion: {version}\r\nAuthor: {author}",
+                "About XL Hub",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -120,7 +120,7 @@ namespace XlPilot
             }
 
             var assembly = Assembly.GetExecutingAssembly();
-            using (var stream = assembly.GetManifestResourceStream("XlPilot.Assets.Icons.NavigatorRibbon32.png"))
+            using (var stream = assembly.GetManifestResourceStream("XlHub.Assets.Icons.NavigatorRibbon32.png"))
             {
                 if (stream == null)
                 {

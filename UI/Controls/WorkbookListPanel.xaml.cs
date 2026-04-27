@@ -4,11 +4,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using XlPilot.Models;
-using XlPilot.Services;
-using XlPilot.ViewModels;
+using XlHub.Models;
+using XlHub.Services;
+using XlHub.ViewModels;
 
-namespace XlPilot.UI.Controls
+namespace XlHub.UI.Controls
 {
     public partial class WorkbookListPanel : UserControl
     {

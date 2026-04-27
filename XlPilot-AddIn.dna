@@ -1,3 +1,0 @@
-<DnaLibrary Name="XL Pilot" RuntimeVersion="v4.0" Language="CS">
-  <ExternalLibrary Path="XlPilot.dll" ExplicitExports="true" LoadFromBytes="true" Pack="true" />
-</DnaLibrary>

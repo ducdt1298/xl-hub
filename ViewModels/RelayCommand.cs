@@ -1,7 +1,7 @@
 using System;
 using System.Windows.Input;
 
-namespace XlPilot.ViewModels
+namespace XlHub.ViewModels
 {
     public sealed class RelayCommand : ICommand
     {

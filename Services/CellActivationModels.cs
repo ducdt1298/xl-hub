@@ -1,6 +1,6 @@
 using System;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal sealed class CellActivationCompletion
     {

@@ -1,10 +1,10 @@
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
-using XlPilot.Services;
-using XlPilot.UI.Controls;
-using XlPilot.ViewModels;
+using XlHub.Services;
+using XlHub.UI.Controls;
+using XlHub.ViewModels;
 
-namespace XlPilot.UI
+namespace XlHub.UI
 {
     public sealed class TaskPaneHost : UserControl
     {

@@ -6,15 +6,19 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal static class WorkbookNotesMarkdownService
     {
-        private const string HeaderLine = "# XL Pilot Notes";
-        private const string NoteStartMarker = "<!-- xl-pilot-note-v1";
+        private const string HeaderLine = "# XL Hub Notes";
+        private const string NoteStartMarker = "<!-- xl-hub-note-v1";
+        private const string LegacyHeaderLine = "# XL Pilot Notes";
+        private const string LegacyNoteStartMarker = "<!-- xl-pilot-note-v1";
+        private const string LegacyBodyMarker = "<!-- xl-pilot-note-body -->";
+        private const string LegacyNoteEndMarker = "<!-- xl-pilot-note-end -->";
         private const string CommentEndMarker = "-->";
-        private const string BodyMarker = "<!-- xl-pilot-note-body -->";
-        private const string NoteEndMarker = "<!-- xl-pilot-note-end -->";
+        private const string BodyMarker = "<!-- xl-hub-note-body -->";
+        private const string NoteEndMarker = "<!-- xl-hub-note-end -->";
 
         private static readonly DataContractJsonSerializer MetadataSerializer =
             new DataContractJsonSerializer(typeof(WorkbookNoteMarkdownMetadata));
@@ -75,17 +79,18 @@ namespace XlPilot.Services
             }
 
             var text = NormalizeLineEndings(markdown).TrimStart('\uFEFF');
-            if (!text.StartsWith(HeaderLine, StringComparison.Ordinal))
+            var markers = ResolveMarkers(text);
+            if (markers == null)
             {
-                throw new FormatException("The Markdown file is not an XL Pilot notes export.");
+                throw new FormatException("The Markdown file is not an XL Hub notes export.");
             }
 
             var records = new List<WorkbookNoteRecord>();
-            var searchIndex = HeaderLine.Length;
+            var searchIndex = markers.HeaderLine.Length;
 
             while (true)
             {
-                var noteStartIndex = text.IndexOf(NoteStartMarker, searchIndex, StringComparison.Ordinal);
+                var noteStartIndex = text.IndexOf(markers.NoteStartMarker, searchIndex, StringComparison.Ordinal);
                 if (noteStartIndex < 0)
                 {
                     break;
@@ -115,14 +120,14 @@ namespace XlPilot.Services
                     ? headingLine.Substring(3)
                     : string.Empty;
 
-                var bodyMarkerIndex = text.IndexOf(BodyMarker, headingLineEnd, StringComparison.Ordinal);
+                var bodyMarkerIndex = text.IndexOf(markers.BodyMarker, headingLineEnd, StringComparison.Ordinal);
                 if (bodyMarkerIndex < 0)
                 {
                     throw new FormatException("A note is missing its body marker.");
                 }
 
                 var bodyStart = NextLineStart(text, FindLineEnd(text, bodyMarkerIndex));
-                var noteEndIndex = text.IndexOf(NoteEndMarker, bodyStart, StringComparison.Ordinal);
+                var noteEndIndex = text.IndexOf(markers.NoteEndMarker, bodyStart, StringComparison.Ordinal);
                 if (noteEndIndex < 0)
                 {
                     throw new FormatException("A note is missing its end marker.");
@@ -150,10 +155,22 @@ namespace XlPilot.Services
 
             if (records.Count == 0)
             {
-                throw new FormatException("The Markdown file does not contain any XL Pilot note blocks.");
+                throw new FormatException("The Markdown file does not contain any XL Hub note blocks.");
             }
 
             return records;
+        }
+
+        private static MarkdownMarkers ResolveMarkers(string text)
+        {
+            if (text.StartsWith(HeaderLine, StringComparison.Ordinal))
+            {
+                return new MarkdownMarkers(HeaderLine, NoteStartMarker, BodyMarker, NoteEndMarker);
+            }
+
+            return text.StartsWith(LegacyHeaderLine, StringComparison.Ordinal)
+                ? new MarkdownMarkers(LegacyHeaderLine, LegacyNoteStartMarker, LegacyBodyMarker, LegacyNoteEndMarker)
+                : null;
         }
 
         private static string SerializeMetadata(WorkbookNoteRecord note)
@@ -278,5 +295,28 @@ namespace XlPilot.Services
 
         [DataMember(Name = "updatedAtUtc", Order = 4)]
         public string UpdatedAtUtc { get; set; }
+    }
+
+    internal sealed class MarkdownMarkers
+    {
+        public MarkdownMarkers(
+            string headerLine,
+            string noteStartMarker,
+            string bodyMarker,
+            string noteEndMarker)
+        {
+            HeaderLine = headerLine;
+            NoteStartMarker = noteStartMarker;
+            BodyMarker = bodyMarker;
+            NoteEndMarker = noteEndMarker;
+        }
+
+        public string HeaderLine { get; }
+
+        public string NoteStartMarker { get; }
+
+        public string BodyMarker { get; }
+
+        public string NoteEndMarker { get; }
     }
 }

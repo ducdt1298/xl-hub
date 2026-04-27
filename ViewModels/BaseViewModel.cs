@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace XlPilot.ViewModels
+namespace XlHub.ViewModels
 {
     public abstract class BaseViewModel : INotifyPropertyChanged
     {

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Threading;
-using XlPilot.Models;
-using XlPilot.Services;
+using XlHub.Models;
+using XlHub.Services;
 
-namespace XlPilot.ViewModels
+namespace XlHub.ViewModels
 {
     internal sealed class NavigatorViewModel : BaseViewModel, IDisposable
     {

@@ -1,7 +1,7 @@
 using System.Windows;
-using XlPilot.Services;
+using XlHub.Services;
 
-namespace XlPilot.UI
+namespace XlHub.UI
 {
     public partial class NavigatorSettingsWindow : Window
     {

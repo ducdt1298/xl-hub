@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
-using XlPilot.ViewModels;
+using XlHub.ViewModels;
 
-namespace XlPilot.Models
+namespace XlHub.Models
 {
     internal sealed class WorkbookNoteItem : BaseViewModel
     {

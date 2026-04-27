@@ -8,9 +8,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using XlPilot.Models;
+using XlHub.Models;
 
-namespace XlPilot.UI.Controls
+namespace XlHub.UI.Controls
 {
     public sealed class SearchHighlightTextBlock : UserControl
     {

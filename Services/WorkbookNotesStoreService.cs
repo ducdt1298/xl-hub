@@ -8,7 +8,7 @@ using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal sealed class WorkbookNotesStoreService
     {
@@ -20,10 +20,7 @@ namespace XlPilot.Services
 
         public WorkbookNotesStoreService()
         {
-            var stateDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "XL Pilot");
-
+            var stateDirectory = AppStorageService.GetAppDataDirectory();
             _notesDirectoryPath = Path.Combine(stateDirectory, "notes");
             Directory.CreateDirectory(_notesDirectoryPath);
         }

@@ -1,6 +1,6 @@
-using XlPilot.Services;
+using XlHub.Services;
 
-namespace XlPilot
+namespace XlHub
 {
     internal static class AddInContext
     {

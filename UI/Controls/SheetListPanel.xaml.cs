@@ -4,11 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using XlPilot.Models;
-using XlPilot.Services;
-using XlPilot.ViewModels;
+using XlHub.Models;
+using XlHub.Services;
+using XlHub.ViewModels;
 
-namespace XlPilot.UI.Controls
+namespace XlHub.UI.Controls
 {
     public partial class SheetListPanel : UserControl
     {

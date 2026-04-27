@@ -1,6 +1,6 @@
 using ExcelDna.Integration;
 
-namespace XlPilot
+namespace XlHub
 {
     public class AddIn : IExcelAddIn
     {

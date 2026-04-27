@@ -1,6 +1,6 @@
-using XlPilot.ViewModels;
+using XlHub.ViewModels;
 
-namespace XlPilot.Models
+namespace XlHub.Models
 {
     public class SheetItem : BaseViewModel
     {

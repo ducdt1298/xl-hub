@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Excel = Microsoft.Office.Interop.Excel;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal static class ExcelWorkbookIdentity
     {

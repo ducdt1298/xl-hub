@@ -1,4 +1,4 @@
-namespace XlPilot.Models
+namespace XlHub.Models
 {
     public sealed class SearchTextSpan
     {

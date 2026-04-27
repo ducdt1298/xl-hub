@@ -2,7 +2,7 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="OnRibbonLoaded">
   <ribbon>
     <tabs>
-      <tab id="xlPilotTab" label="XL Pilot">
+      <tab id="xlHubTab" label="XL Hub">
         <group id="navigatorGroup" label="Navigation">
           <toggleButton
             id="toggleNavigatorPane"
@@ -22,9 +22,9 @@
             size="large"
             onAction="OnNavigatorSettingsClicked" />
           <button
-            id="aboutXlPilot"
+            id="aboutXlHub"
             label="About"
-            screentip="About XL Pilot"
+            screentip="About XL Hub"
             supertip="Show version and author information."
             imageMso="Info"
             size="large"

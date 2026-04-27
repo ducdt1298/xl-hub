@@ -5,10 +5,10 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using XlPilot.Services;
-using XlPilot.ViewModels;
+using XlHub.Services;
+using XlHub.ViewModels;
 
-namespace XlPilot.UI.Controls
+namespace XlHub.UI.Controls
 {
     public partial class SearchPanel : UserControl
     {

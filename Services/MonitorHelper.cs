@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal static class MonitorHelper
     {

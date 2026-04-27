@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using XlPilot.ViewModels;
+using XlHub.ViewModels;
 
-namespace XlPilot.Models
+namespace XlHub.Models
 {
     public class WorkbookItem : BaseViewModel
     {

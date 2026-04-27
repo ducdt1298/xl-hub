@@ -4,7 +4,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 
-namespace XlPilot.ViewModels
+namespace XlHub.ViewModels
 {
     public sealed class RangeObservableCollection<T> : ObservableCollection<T>
     {

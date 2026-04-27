@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Excel = Microsoft.Office.Interop.Excel;
-using XlPilot.Models;
+using XlHub.Models;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     [Flags]
     internal enum CatalogInvalidation

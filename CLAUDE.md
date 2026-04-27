@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**XL Pilot** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with three tabs: Navigator (workbook/sheet management), Search (find/replace), and Notes (markdown notes per workbook).
+**XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with three tabs: Navigator (workbook/sheet management), Search (find/replace), and Notes (markdown notes per workbook).
 
 ## Build Commands
 
@@ -17,8 +17,8 @@ dotnet build -c Release -p:RunExcelDnaBuild=false -p:RunExcelDnaPack=false
 ```
 
 Output files after full build:
-- `bin\Release\net472\publish\XlPilot-AddIn64-packed.xll` (Excel 64-bit)
-- `bin\Release\net472\publish\XlPilot-AddIn-packed.xll` (Excel 32-bit)
+- `bin\Release\net472\publish\XlHub-AddIn64-packed.xll` (Excel 64-bit)
+- `bin\Release\net472\publish\XlHub-AddIn-packed.xll` (Excel 32-bit)
 
 **Excel must be fully closed before rebuilding** — the XLL file is locked by the running process.
 
@@ -30,7 +30,7 @@ There is no test project or linting configuration in this repo.
 
 `AddIn.cs` implements `IExcelAddIn` (AutoOpen/AutoClose). On open it delegates to `AddInContext.cs`, a static service locator that creates:
 - `ExcelInteropService` — wires Excel application events
-- `PaneStateService` — reads/writes `%APPDATA%\XL Pilot\pane-state.ini`
+- `PaneStateService` — reads/writes `%APPDATA%\XL Hub\pane-state.ini`
 - `WorkbookNotesStoreService` — persists workbook notes
 
 `CTPManager.cs` (585 lines) manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
@@ -57,13 +57,13 @@ Excel COM events
 
 ### State Persistence
 
-`PaneStateService` reads and writes a plain INI file at `%APPDATA%\XL Pilot\pane-state.ini`. It stores: pane visibility, dock position, width, active tab, workbook/sheet list order, and hidden-sheet visibility. Delete this file to reset all pane state.
+`PaneStateService` reads and writes a plain INI file at `%APPDATA%\XL Hub\pane-state.ini`. It stores: pane visibility, dock position, width, active tab, workbook/sheet list order, and hidden-sheet visibility. Delete this file to reset all pane state.
 
 ## Project Files
 
 | File | Purpose |
 |------|---------|
-| `XlPilot-AddIn.dna` | Excel-DNA manifest: embeds DLL, sets `ExplicitExports=true` |
+| `XlHub-AddIn.dna` | Excel-DNA manifest: embeds DLL, sets `ExplicitExports=true` |
 | `NavigatorRibbon.xml` | Ribbon UI XML (embedded resource); defines toggle button and About |
 | `NavigatorRibbon.cs` | Ribbon callbacks: `OnNavigatorToggle`, `OnAboutClicked` |
 | `UI/Themes/OfficeTheme.xaml` | Shared WPF styles and brushes for Office-like appearance |

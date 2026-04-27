@@ -1,11 +1,11 @@
-<UserControl x:Class="XlPilot.UI.Controls.WorkbookListPanel"
+<UserControl x:Class="XlHub.UI.Controls.WorkbookListPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              MinHeight="90">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>

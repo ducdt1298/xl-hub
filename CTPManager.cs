@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using ExcelDna.Integration.CustomUI;
-using XlPilot.Services;
-using XlPilot.UI;
+using XlHub.Services;
+using XlHub.UI;
 using ExcelCustomTaskPane = ExcelDna.Integration.CustomUI.CustomTaskPane;
 using ExcelDockPosition = ExcelDna.Integration.CustomUI.MsoCTPDockPosition;
 
-namespace XlPilot
+namespace XlHub
 {
     internal static class CTPManager
     {
-        private const string PaneTitle = "XL Pilot";
+        private const string PaneTitle = "XL Hub";
         private static readonly Dictionary<int, ExcelCustomTaskPane> PanesByHwnd = new Dictionary<int, ExcelCustomTaskPane>();
         private static bool _isInitialized;
         private static bool _isBulkVisibilityUpdate;

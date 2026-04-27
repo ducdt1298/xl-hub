@@ -5,9 +5,9 @@ using System.Globalization;
 using System.Text;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
-using XlPilot.Models;
+using XlHub.Models;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal sealed class ExcelSearchService
     {

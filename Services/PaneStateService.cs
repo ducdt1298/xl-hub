@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using ExcelDna.Integration.CustomUI;
 
-namespace XlPilot.Services
+namespace XlHub.Services
 {
     internal sealed class PaneStateService : IDisposable
     {
@@ -22,10 +22,7 @@ namespace XlPilot.Services
 
         public PaneStateService()
         {
-            var stateDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "XL Pilot");
-
+            var stateDirectory = AppStorageService.GetAppDataDirectory();
             Directory.CreateDirectory(stateDirectory);
             _stateFilePath = Path.Combine(stateDirectory, "pane-state.ini");
             CurrentState = PaneState.Load(_stateFilePath);
@@ -261,7 +258,7 @@ namespace XlPilot.Services
 
         public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
 
-        public WorkbookMonitorMode WorkbookMonitorMode { get; set; } = XlPilot.Services.WorkbookMonitorMode.All;
+        public WorkbookMonitorMode WorkbookMonitorMode { get; set; } = XlHub.Services.WorkbookMonitorMode.All;
 
         public int SelectedTabIndex { get; set; }
 

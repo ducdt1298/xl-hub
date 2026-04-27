@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 
-namespace XlPilot.UI.Controls
+namespace XlHub.UI.Controls
 {
     internal static class UiTreeHelper
     {

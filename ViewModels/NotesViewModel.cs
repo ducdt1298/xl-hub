@@ -8,10 +8,10 @@ using System.Text;
 using System.Windows.Data;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using XlPilot.Models;
-using XlPilot.Services;
+using XlHub.Models;
+using XlHub.Services;
 
-namespace XlPilot.ViewModels
+namespace XlHub.ViewModels
 {
     internal sealed class NotesViewModel : BaseViewModel, IDisposable
     {
@@ -884,7 +884,7 @@ namespace XlPilot.ViewModels
         private string GetDefaultExportFileName()
         {
             var baseName = string.IsNullOrWhiteSpace(_currentWorkbookName)
-                ? "XL Pilot Notes"
+                ? "XL Hub Notes"
                 : Path.GetFileNameWithoutExtension(_currentWorkbookName);
 
             foreach (var invalidChar in Path.GetInvalidFileNameChars())
@@ -895,7 +895,7 @@ namespace XlPilot.ViewModels
             return string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}-notes.md",
-                string.IsNullOrWhiteSpace(baseName) ? "XL Pilot Notes" : baseName);
+                string.IsNullOrWhiteSpace(baseName) ? "XL Hub Notes" : baseName);
         }
 
         private WorkbookNoteItem CreateNoteItem(WorkbookNoteRecord record)
