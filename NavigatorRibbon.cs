@@ -60,8 +60,10 @@ namespace XlHub
                 return;
             }
 
+            IDisposable shortcutScope = null;
             try
             {
+                shortcutScope = AddInContext.ExcelService?.SuspendWorkbookShortcuts();
                 var currentState = paneStateService.CurrentState;
                 var dialog = new NavigatorSettingsWindow(
                     currentState.WorkbookMonitorMode,
@@ -94,6 +96,10 @@ namespace XlHub
                     "XL Hub",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
+            }
+            finally
+            {
+                shortcutScope?.Dispose();
             }
         }
 

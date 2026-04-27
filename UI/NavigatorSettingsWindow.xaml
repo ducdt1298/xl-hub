@@ -52,7 +52,6 @@
                              x:Name="SidebarListBox"
                              BorderThickness="0"
                              Background="Transparent"
-                             SelectedIndex="0"
                              SelectionChanged="SidebarListBox_SelectionChanged">
                         <ListBoxItem Content="Navigator"
                                      FontFamily="Segoe UI"

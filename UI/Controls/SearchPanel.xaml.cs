@@ -35,6 +35,7 @@ namespace XlHub.UI.Controls
         private bool _hasPendingResultFocusRestore;
         private bool _isPendingResultFocusActivationCompleted;
         private bool _isAwaitingMouseReleaseForResultFocusRestore;
+        private bool _suppressResultSelectionActivation;
         private SearchActivationSource _pendingResultFocusSource = SearchActivationSource.Programmatic;
 
         public SearchPanel()
@@ -92,6 +93,7 @@ namespace XlHub.UI.Controls
         {
             var selectionSource = _selectionChangeSource;
             _selectionChangeSource = ResultSelectionChangeSource.None;
+            var suppressActivation = _suppressResultSelectionActivation;
 
             if (ResultListView.SelectedItem == null)
             {
@@ -107,6 +109,12 @@ namespace XlHub.UI.Controls
 
             if (DataContext is SearchViewModel searchViewModel)
             {
+                if (suppressActivation)
+                {
+                    EnsureSelectedResultVisible();
+                    return;
+                }
+
                 if (selectionSource == ResultSelectionChangeSource.KeyboardNavigation)
                 {
                     searchViewModel.ActivateSelectedResult(
@@ -180,18 +188,24 @@ namespace XlHub.UI.Controls
             }
 
             _selectionChangeSource = ResultSelectionChangeSource.Mouse;
-            var wasSelected = ReferenceEquals(searchViewModel.SelectedResult, clickedResult);
-            item.IsSelected = true;
+            _suppressResultSelectionActivation = true;
+            try
+            {
+                searchViewModel.SelectedResult = clickedResult;
+                item.IsSelected = true;
+            }
+            finally
+            {
+                _suppressResultSelectionActivation = false;
+                _selectionChangeSource = ResultSelectionChangeSource.None;
+            }
+
             item.Focus();
             Keyboard.Focus(item);
 
-            if (wasSelected)
-            {
-                searchViewModel.ActivateSelectedResult(
-                    BeginResultFocusRestore(SearchActivationSource.Mouse),
-                    HandleSearchActivationCompleted);
-                _selectionChangeSource = ResultSelectionChangeSource.None;
-            }
+            searchViewModel.ActivateSelectedResult(
+                BeginResultFocusRestore(SearchActivationSource.Mouse),
+                HandleSearchActivationCompleted);
 
             e.Handled = true;
         }

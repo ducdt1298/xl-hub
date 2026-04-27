@@ -18,6 +18,9 @@ namespace XlHub.UI
             string prevWorkbookKey)
         {
             InitializeComponent();
+            SidebarListBox.SelectedIndex = 0;
+            ApplySelectedSettingsSection();
+
             SelectedMonitorMode = currentMode;
             SelectedNextKey = string.IsNullOrWhiteSpace(nextWorkbookKey)
                 ? PaneState.DefaultNextWorkbookKey
@@ -51,6 +54,19 @@ namespace XlHub.UI
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
+            if (string.Equals(SelectedNextKey, SelectedPrevKey, StringComparison.Ordinal))
+            {
+                SidebarListBox.SelectedIndex = 1;
+                ApplySelectedSettingsSection();
+                MessageBox.Show(
+                    this,
+                    "Choose different shortcuts for Next workbook and Previous workbook.",
+                    "XL Hub",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
             if (GroupByMonitorRadio.IsChecked == true)
             {
                 SelectedMonitorMode = WorkbookMonitorMode.GroupByMonitor;
@@ -69,7 +85,17 @@ namespace XlHub.UI
 
         private void SidebarListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            ApplySelectedSettingsSection();
+        }
+
+        private void ApplySelectedSettingsSection()
+        {
             var isKeyboard = SidebarListBox.SelectedIndex == 1;
+            if (NavigatorPanel == null || KeyboardPanel == null)
+            {
+                return;
+            }
+
             NavigatorPanel.Visibility = isKeyboard ? Visibility.Collapsed : Visibility.Visible;
             KeyboardPanel.Visibility = isKeyboard ? Visibility.Visible : Visibility.Collapsed;
         }

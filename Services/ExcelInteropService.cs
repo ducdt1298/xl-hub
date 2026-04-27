@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -20,6 +19,7 @@ namespace XlHub.Services
         private readonly Excel.AppEvents_Event _applicationEvents;
         private readonly ExcelCatalogSnapshotService _catalogService;
         private readonly ExcelSearchService _searchService;
+        private readonly WorkbookShortcutHookService _workbookShortcutHookService;
         private readonly WorkbookNotesStoreService _workbookNotesStoreService;
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
@@ -34,8 +34,6 @@ namespace XlHub.Services
         private bool _disposed;
         private int _invalidationBurstCount;
         private string _pendingWorkbookBeforeSaveNotesGroupKey;
-        private string _registeredNextKey;
-        private string _registeredPrevKey;
 
         public ExcelInteropService(
             PaneStateService paneStateService,
@@ -47,9 +45,12 @@ namespace XlHub.Services
             _applicationEvents = (Excel.AppEvents_Event)_application;
             _catalogService = new ExcelCatalogSnapshotService(_application);
             _searchService = new ExcelSearchService(_application);
+            _workbookShortcutHookService = new WorkbookShortcutHookService(
+                next => SwitchToAdjacentWorkbook(next));
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
+            UpdateWorkbookShortcutHook();
             AttachEvents();
             _paneStateService.StateChanged += OnPaneStateChanged;
             UpdateNativeSheetMetadataWatcherState(
@@ -128,6 +129,9 @@ namespace XlHub.Services
 
         public IReadOnlyList<SheetItem> GetSheetsForWorkbook(string workbookKey, bool includeHiddenSheets) =>
             _catalogService.GetSheetsForWorkbook(workbookKey, includeHiddenSheets);
+
+        public IDisposable SuspendWorkbookShortcuts() =>
+            _disposed ? null : _workbookShortcutHookService.Suspend();
 
         public void SwitchToAdjacentWorkbook(bool next)
         {
@@ -581,6 +585,7 @@ namespace XlHub.Services
 
             _disposed = true;
             _paneStateService.StateChanged -= OnPaneStateChanged;
+            _workbookShortcutHookService.Dispose();
             UpdateNativeSheetMetadataWatcherState(isPaneVisible: false, queueImmediateCheck: false);
             _nativeSheetMetadataWatcher.Dispose();
             DetachEvents();
@@ -600,13 +605,10 @@ namespace XlHub.Services
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
             _applicationEvents.WindowActivate += OnWindowActivate;
             _applicationEvents.WindowResize += OnWindowResize;
-            RegisterWorkbookShortcuts();
         }
 
         private void DetachEvents()
         {
-            UnregisterWorkbookShortcuts();
-
             try
             {
                 _applicationEvents.WorkbookOpen -= OnWorkbookOpen;
@@ -1054,7 +1056,7 @@ namespace XlHub.Services
         {
             if (e.ChangeKind == PaneStateChangeKind.WorkbookShortcutKeys)
             {
-                ExcelAsyncUtil.QueueAsMacro(RegisterWorkbookShortcuts);
+                UpdateWorkbookShortcutHook();
                 return;
             }
 
@@ -1067,61 +1069,12 @@ namespace XlHub.Services
             UpdateNativeSheetMetadataWatcherState(isPaneVisible, queueImmediateCheck: isPaneVisible);
         }
 
-        private void RegisterWorkbookShortcuts()
+        private void UpdateWorkbookShortcutHook()
         {
-            try
-            {
-                var state = _paneStateService.CurrentState;
-                var nextKey = state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey;
-                var prevKey = state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey;
-                var xllName = Path.GetFileName(ExcelDnaUtil.XllPath);
-                var nextProcedure = $"'{xllName}'!SwitchToNextWorkbook";
-                var prevProcedure = $"'{xllName}'!SwitchToPreviousWorkbook";
-
-                if (!string.IsNullOrEmpty(_registeredNextKey) &&
-                    !string.Equals(_registeredNextKey, nextKey, StringComparison.Ordinal))
-                {
-                    _application.OnKey(_registeredNextKey);
-                }
-
-                if (!string.IsNullOrEmpty(_registeredPrevKey) &&
-                    !string.Equals(_registeredPrevKey, prevKey, StringComparison.Ordinal))
-                {
-                    _application.OnKey(_registeredPrevKey);
-                }
-
-                _application.OnKey(nextKey, nextProcedure);
-                _application.OnKey(prevKey, prevProcedure);
-                _registeredNextKey = nextKey;
-                _registeredPrevKey = prevKey;
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(RegisterWorkbookShortcuts), exception);
-            }
-        }
-
-        private void UnregisterWorkbookShortcuts()
-        {
-            try
-            {
-                if (!string.IsNullOrEmpty(_registeredNextKey))
-                {
-                    _application.OnKey(_registeredNextKey);
-                }
-
-                if (!string.IsNullOrEmpty(_registeredPrevKey))
-                {
-                    _application.OnKey(_registeredPrevKey);
-                }
-
-                _registeredNextKey = null;
-                _registeredPrevKey = null;
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(UnregisterWorkbookShortcuts), exception);
-            }
+            var state = _paneStateService.CurrentState;
+            _workbookShortcutHookService.UpdateShortcuts(
+                state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey,
+                state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)
