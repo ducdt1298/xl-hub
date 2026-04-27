@@ -4,7 +4,6 @@
              MinHeight="90">
     <UserControl.Resources>
         <ResourceDictionary>
-            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/XlPilot;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
@@ -70,7 +69,6 @@
                                        Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
                                        FontFamily="Segoe UI Symbol"
                                        FontSize="11"
-                                       Visibility="{Binding DataContext.CanReorderWorkbooks, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}"
                                        PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
                                        MouseMove="DragHandle_MouseMove" />
 

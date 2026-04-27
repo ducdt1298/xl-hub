@@ -34,6 +34,7 @@ namespace XlPilot.ViewModels
         private int _totalWorkbookCount;
         private int _workbookGroupingVersion;
         private string[] _lastWorkbookOrderKeys = Array.Empty<string>();
+        private string _lastWorkbookGroupingSignature;
 
         public NavigatorViewModel(
             ExcelInteropService excelService,
@@ -102,9 +103,6 @@ namespace XlPilot.ViewModels
 
         public int WorkbookGroupingVersion => _workbookGroupingVersion;
 
-        public bool CanReorderWorkbooks =>
-            true;
-
         public WorkbookItem ActiveWorkbook
         {
             get => _activeWorkbook;
@@ -158,14 +156,14 @@ namespace XlPilot.ViewModels
                 _totalWorkbookCount = totalWorkbookCount;
                 _lastWorkbookOrderKeys = workbookOrderKeys;
                 var workbookSequenceChanged = SyncWorkbooks(items);
-                if (workbookSequenceChanged && CanReorderWorkbooks)
+                if (workbookSequenceChanged)
                 {
                     PersistWorkbookOrderIfChanged("workbook catalog refresh");
                 }
 
                 OnPropertyChanged(nameof(CanCloseWorkbook));
                 CloseWorkbookCommand.RaiseCanExecuteChanged();
-                NotifyWorkbookGroupingMayHaveChanged();
+                NotifyWorkbookGroupingMayHaveChanged(items);
             });
         }
 
@@ -614,8 +612,8 @@ namespace XlPilot.ViewModels
                 RunOnDispatcher(() =>
                 {
                     ClearWorkbookDragState();
+                    _lastWorkbookGroupingSignature = null;
                     OnPropertyChanged(nameof(IsGroupedByMonitor));
-                    OnPropertyChanged(nameof(CanReorderWorkbooks));
                     RefreshWorkbooks();
                 });
                 return;
@@ -668,13 +666,21 @@ namespace XlPilot.ViewModels
                    _paneStateService.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.All;
         }
 
-        private void NotifyWorkbookGroupingMayHaveChanged()
+        private void NotifyWorkbookGroupingMayHaveChanged(IReadOnlyList<WorkbookItem> items)
         {
             if (!IsGroupedByMonitor)
+            {
+                _lastWorkbookGroupingSignature = null;
+                return;
+            }
+
+            var groupingSignature = BuildWorkbookGroupingSignature(items);
+            if (string.Equals(_lastWorkbookGroupingSignature, groupingSignature, StringComparison.Ordinal))
             {
                 return;
             }
 
+            _lastWorkbookGroupingSignature = groupingSignature;
             _workbookGroupingVersion++;
             OnPropertyChanged(nameof(WorkbookGroupingVersion));
         }
@@ -1036,6 +1042,17 @@ namespace XlPilot.ViewModels
                 : (string.IsNullOrWhiteSpace(workbook.FullPath)
                     ? workbook.Name
                     : workbook.FullPath));
+        }
+
+        private static string BuildWorkbookGroupingSignature(IReadOnlyList<WorkbookItem> items)
+        {
+            return string.Join(
+                "\u001e",
+                (items ?? Array.Empty<WorkbookItem>()).Select(item =>
+                    string.Concat(
+                        GetWorkbookOrderKey(item) ?? string.Empty,
+                        "\u001f",
+                        item?.MonitorLabel ?? string.Empty)));
         }
     }
 }

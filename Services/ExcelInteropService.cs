@@ -1376,7 +1376,7 @@ namespace XlPilot.Services
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
 
         private void OnWindowResize(Excel.Workbook workbook, Excel.Window window) =>
-            InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
+            InvalidateCatalog(CatalogInvalidation.ActiveContext);
 
         private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
         {
