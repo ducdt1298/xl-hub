@@ -33,6 +33,8 @@ namespace XlHub.Services
         private bool _nativeSheetMetadataWatchQueued;
         private bool _disposed;
         private int _invalidationBurstCount;
+        private int _workbookSyncApplyDepth;
+        private int _workbookSyncActivationVersion;
         private string _pendingWorkbookBeforeSaveNotesGroupKey;
 
         public ExcelInteropService(
@@ -977,7 +979,40 @@ namespace XlHub.Services
             }
         }
 
-        private void TryApplyWorkbookPosition(string workbookKey, WorkbookSyncPosition position)
+        private void TryApplyWorkbookPositionForActivation(
+            string workbookKey,
+            int? expectedWindowHandle,
+            WorkbookSyncPosition position,
+            int requestVersion)
+        {
+            if (_disposed ||
+                requestVersion != Volatile.Read(ref _workbookSyncActivationVersion) ||
+                !IsActiveWorkbookWindow(workbookKey, expectedWindowHandle))
+            {
+                return;
+            }
+
+            Interlocked.Increment(ref _workbookSyncApplyDepth);
+            try
+            {
+                if (requestVersion != Volatile.Read(ref _workbookSyncActivationVersion) ||
+                    !IsActiveWorkbookWindow(workbookKey, expectedWindowHandle))
+                {
+                    return;
+                }
+
+                TryApplyWorkbookPosition(workbookKey, expectedWindowHandle, position);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _workbookSyncApplyDepth);
+            }
+        }
+
+        private void TryApplyWorkbookPosition(
+            string workbookKey,
+            int? expectedWindowHandle,
+            WorkbookSyncPosition position)
         {
             try
             {
@@ -987,8 +1022,16 @@ namespace XlHub.Services
                     return;
                 }
 
-                var window = FindWorkbookWindow(workbook, null);
+                var activeWindowHandle = ReadActiveWindowHandle();
+                var targetWindowHandle = expectedWindowHandle ?? activeWindowHandle;
+                var window = FindWorkbookWindow(workbook, targetWindowHandle);
                 if (window == null)
+                {
+                    return;
+                }
+
+                if (targetWindowHandle.HasValue &&
+                    ReadWindowHandle(window) != targetWindowHandle.Value)
                 {
                     return;
                 }
@@ -997,22 +1040,83 @@ namespace XlHub.Services
                 if (position.SheetIndex >= 1 && position.SheetIndex <= worksheetCount)
                 {
                     var targetSheet = workbook.Worksheets[position.SheetIndex] as Excel.Worksheet;
-                    targetSheet?.Activate();
+                    var currentSheet = workbook.ActiveSheet as Excel.Worksheet;
+                    if (targetSheet != null &&
+                        (currentSheet == null ||
+                         !string.Equals(currentSheet.Name, targetSheet.Name, StringComparison.Ordinal)))
+                    {
+                        targetSheet.Activate();
+                    }
                 }
 
-                window.ScrollRow = Math.Max(1, position.ScrollRow);
-                window.ScrollColumn = Math.Max(1, position.ScrollColumn);
+                if (!IsActiveWorkbookWindow(workbookKey, expectedWindowHandle))
+                {
+                    return;
+                }
+
+                var scrollRow = Math.Max(1, position.ScrollRow);
+                var scrollColumn = Math.Max(1, position.ScrollColumn);
+                if (Math.Max(1, Convert.ToInt32(window.ScrollRow)) != scrollRow)
+                {
+                    window.ScrollRow = scrollRow;
+                }
+
+                if (Math.Max(1, Convert.ToInt32(window.ScrollColumn)) != scrollColumn)
+                {
+                    window.ScrollColumn = scrollColumn;
+                }
+
+                if (!IsActiveWorkbookWindow(workbookKey, expectedWindowHandle))
+                {
+                    return;
+                }
 
                 if (workbook.ActiveSheet is Excel.Worksheet activeSheet)
                 {
                     var row = Math.Max(1, position.ActiveRow);
                     var column = Math.Max(1, position.ActiveColumn);
-                    ((Excel.Range)activeSheet.Cells[row, column]).Select();
+                    var activeCell = GetWindowActiveCell(window);
+                    if (Convert.ToInt32(activeCell?.Row ?? 0) != row ||
+                        Convert.ToInt32(activeCell?.Column ?? 0) != column)
+                    {
+                        ((Excel.Range)activeSheet.Cells[row, column]).Select();
+                    }
                 }
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(TryApplyWorkbookPosition), exception);
+            }
+        }
+
+        private bool IsActiveWorkbookWindow(string workbookKey, int? expectedWindowHandle)
+        {
+            if (string.IsNullOrWhiteSpace(workbookKey))
+            {
+                return false;
+            }
+
+            try
+            {
+                var activeWorkbookKey = ExcelWorkbookIdentity.ResolveKey(_application?.ActiveWorkbook);
+                if (!ExcelWorkbookIdentity.EqualsKey(activeWorkbookKey, workbookKey))
+                {
+                    return false;
+                }
+
+                if (!expectedWindowHandle.HasValue)
+                {
+                    return true;
+                }
+
+                var activeWindowHandle = ReadActiveWindowHandle();
+                return activeWindowHandle.HasValue &&
+                       activeWindowHandle.Value == expectedWindowHandle.Value;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(IsActiveWorkbookWindow), exception);
+                return false;
             }
         }
 
@@ -1830,6 +1934,11 @@ namespace XlHub.Services
         {
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog | CatalogInvalidation.ActiveContext);
 
+            if (Volatile.Read(ref _workbookSyncApplyDepth) > 0)
+            {
+                return;
+            }
+
             var activatedKey = ExcelWorkbookIdentity.ResolveKey(workbook);
             if (string.IsNullOrWhiteSpace(activatedKey))
             {
@@ -1851,7 +1960,14 @@ namespace XlHub.Services
                 return;
             }
 
-            ExcelAsyncUtil.QueueAsMacro(() => TryApplyWorkbookPosition(activatedKey, position));
+            var activatedWindowHandle = ReadWindowHandle(window);
+            var requestVersion = Interlocked.Increment(ref _workbookSyncActivationVersion);
+            ExcelAsyncUtil.QueueAsMacro(
+                () => TryApplyWorkbookPositionForActivation(
+                    activatedKey,
+                    activatedWindowHandle,
+                    position,
+                    requestVersion));
         }
 
         private void OnWindowResize(Excel.Workbook workbook, Excel.Window window) =>
