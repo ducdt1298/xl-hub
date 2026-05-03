@@ -74,7 +74,6 @@ namespace XlHub.UI
             var savedRefs = entry.Workbooks ?? new List<WorkspaceWorkbookRef>();
             var items = new List<WorkbookEditItem>();
 
-            // Open workbooks first — checked if already saved in this workspace
             foreach (var wb in openWorkbooks)
             {
                 var inWorkspace = savedRefs.Any(r =>
@@ -84,11 +83,11 @@ namespace XlHub.UI
                     Name = wb.Name,
                     FullPath = wb.FullPath,
                     IsChecked = inWorkspace,
-                    IsOpen = true
+                    IsOpen = true,
+                    IsMissing = false
                 });
             }
 
-            // Workspace workbooks that are not currently open — shown at reduced opacity
             foreach (var r in savedRefs)
             {
                 var isOpen = openWorkbooks.Any(wb =>
@@ -100,7 +99,8 @@ namespace XlHub.UI
                         Name = r.Name,
                         FullPath = r.FullPath,
                         IsChecked = true,
-                        IsOpen = false
+                        IsOpen = false,
+                        IsMissing = !File.Exists(r.FullPath)
                     });
                 }
             }
@@ -286,7 +286,13 @@ namespace XlHub.UI
             public string FullPath { get; set; }
             public bool IsChecked { get; set; }
             public bool IsOpen { get; set; }
-            public string DisplayLabel => IsOpen ? Name : Name + " (not open)";
+            public bool IsMissing { get; set; }
+            public string StatusLabel => IsMissing ? "Missing" : IsOpen ? "Open" : "Saved only";
+            public string StatusHint => IsMissing
+                ? "This workbook is saved in the workspace, but its file could not be found on disk."
+                : IsOpen
+                    ? "This workbook is currently open in Excel."
+                    : "This workbook is saved in the workspace but is not currently open.";
         }
     }
 }
