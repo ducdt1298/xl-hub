@@ -1,0 +1,467 @@
+<UserControl x:Class="XlHub.UI.Controls.WorkspacesTabPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinWidth="220"
+             MinHeight="180">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+
+            <Style x:Key="WorkspaceCardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+            </Style>
+
+            <Style x:Key="WorkspaceCaptionTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+                <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="WorkspaceCountTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="9" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="WorkspaceHeaderTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="WorkspaceIconButtonStyle"
+                   TargetType="Button"
+                   BasedOn="{StaticResource SearchIconButtonStyle}">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="MinWidth" Value="24" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+            </Style>
+
+            <Style x:Key="WorkspaceGlyphTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="WorkspaceListItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="1" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="ItemBorder"
+                                    Margin="1"
+                                    Padding="6,4"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="1"
+                                    CornerRadius="5">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="WorkspaceWorkbookListItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="1" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="ItemBorder"
+                                    Margin="1,0"
+                                    Padding="3,2"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="1"
+                                    CornerRadius="5">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="#F8FCF9" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="WorkbookStatusBadgeBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource NavigatorMonitorActiveBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorMonitorActiveBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="5,1" />
+                <Setter Property="Margin" Value="6,0,0,0" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsOpen}" Value="False">
+                        <Setter Property="Background" Value="{StaticResource NavigatorBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                        <Setter Property="Background" Value="#FDEBEC" />
+                        <Setter Property="BorderBrush" Value="{StaticResource NavigatorDangerBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="WorkbookStatusBadgeTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="8" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsOpen}" Value="False">
+                        <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource NavigatorDangerBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="WorkspaceEmptyStateTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="14" />
+            </Style>
+
+            <Style x:Key="WorkspaceTabSplitterStyle" TargetType="GridSplitter">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="ShowsPreview" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border x:Name="Divider"
+                                        Width="1"
+                                        Height="1"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Background="{StaticResource NavigatorBorderBrush}" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Tag" Value="Vertical">
+                                    <Setter TargetName="Divider" Property="Width" Value="1" />
+                                    <Setter TargetName="Divider" Property="Height" Value="Auto" />
+                                    <Setter TargetName="Divider" Property="VerticalAlignment" Value="Stretch" />
+                                </Trigger>
+                                <Trigger Property="Tag" Value="Horizontal">
+                                    <Setter TargetName="Divider" Property="Width" Value="Auto" />
+                                    <Setter TargetName="Divider" Property="Height" Value="1" />
+                                    <Setter TargetName="Divider" Property="HorizontalAlignment" Value="Stretch" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Divider" Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid x:Name="LayoutRoot" Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="TopPaneRow" Height="*" />
+            <RowDefinition x:Name="PaneSplitterRow" Height="0" />
+            <RowDefinition x:Name="BottomPaneRow" Height="0" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftPaneColumn" Width="188" MinWidth="136" />
+            <ColumnDefinition x:Name="PaneSplitterColumn" Width="8" />
+            <ColumnDefinition x:Name="RightPaneColumn" Width="*" MinWidth="220" />
+        </Grid.ColumnDefinitions>
+
+        <Border x:Name="WorkspaceListPane"
+                Grid.Row="0"
+                Grid.RowSpan="3"
+                Grid.Column="0"
+                Style="{StaticResource WorkspaceCardBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0"
+                           Margin="6,6,6,4">
+                    <Button x:Name="NewButton"
+                            Style="{StaticResource WorkspaceIconButtonStyle}"
+                            ToolTip="New workspace"
+                            DockPanel.Dock="Right"
+                            Click="NewButton_Click">
+                        <TextBlock Text="&#xE710;"
+                                   Style="{StaticResource WorkspaceGlyphTextStyle}" />
+                    </Button>
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="WORKSPACES"
+                                   Style="{StaticResource WorkspaceCaptionTextStyle}" />
+                        <TextBlock Text="{Binding WorkspaceCountText}"
+                                   Style="{StaticResource WorkspaceCountTextStyle}" />
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid Grid.Row="1">
+                    <ListBox x:Name="WorkspaceListBox"
+                             ItemsSource="{Binding Workspaces}"
+                             SelectedItem="{Binding SelectedWorkspace, Mode=TwoWay}"
+                             ItemContainerStyle="{StaticResource WorkspaceListItemStyle}"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Workbooks.Count, StringFormat={}{0} workbook(s)}"
+                                               Margin="0,1,0,0"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9"
+                                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                               Opacity="0.78"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <TextBlock Text="No workspaces yet. Create one from the plus button.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource WorkspaceEmptyStateTextStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasWorkspaces}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <GridSplitter x:Name="LayoutSplitter"
+                      Grid.Row="0"
+                      Grid.RowSpan="3"
+                      Grid.Column="1"
+                      ResizeBehavior="PreviousAndNext"
+                      Style="{StaticResource WorkspaceTabSplitterStyle}"
+                      Tag="Vertical" />
+
+        <Border x:Name="WorkspaceDetailPane"
+                Grid.Row="0"
+                Grid.RowSpan="3"
+                Grid.Column="2"
+                Style="{StaticResource WorkspaceCardBorderStyle}">
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="IsEnabled" Value="False" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSelectedWorkspace}" Value="True">
+                                <Setter Property="IsEnabled" Value="True" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+
+                <Grid x:Name="DetailContent"
+                      Margin="6">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelectedWorkspace}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0"
+                          Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="NAME"
+                                   Style="{StaticResource WorkspaceCaptionTextStyle}" />
+
+                        <WrapPanel Grid.Column="1"
+                                   HorizontalAlignment="Right">
+                            <Button x:Name="OpenButton"
+                                    Style="{StaticResource WorkspaceIconButtonStyle}"
+                                    ToolTip="Open workspace"
+                                    Margin="0,0,4,0"
+                                    Command="{Binding OpenSelectedWorkspaceCommand}">
+                                <TextBlock Text="&#xE8E5;"
+                                           Style="{StaticResource WorkspaceGlyphTextStyle}" />
+                            </Button>
+                            <Button x:Name="SaveButton"
+                                    Style="{StaticResource WorkspaceIconButtonStyle}"
+                                    ToolTip="Save workspace"
+                                    Margin="0,0,4,0"
+                                    Command="{Binding SaveSelectedWorkspaceCommand}">
+                                <TextBlock Text="&#xE74E;"
+                                           Style="{StaticResource WorkspaceGlyphTextStyle}" />
+                            </Button>
+                            <Button x:Name="DeleteButton"
+                                    Style="{StaticResource WorkspaceIconButtonStyle}"
+                                    ToolTip="Delete workspace"
+                                    Command="{Binding DeleteSelectedWorkspaceCommand}">
+                                <TextBlock Text="&#xE74D;"
+                                           Style="{StaticResource WorkspaceGlyphTextStyle}" />
+                            </Button>
+                        </WrapPanel>
+                    </Grid>
+
+                    <TextBox x:Name="NameBox"
+                             Grid.Row="1"
+                             FontFamily="Segoe UI"
+                             FontSize="11"
+                             Padding="5,3"
+                             Margin="0,0,0,8"
+                             MaxLength="100"
+                             Text="{Binding WorkspaceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Grid.Row="2"
+                               Text="WORKBOOKS"
+                               Style="{StaticResource WorkspaceCaptionTextStyle}"
+                               Margin="0,0,0,4" />
+
+                    <Border Grid.Row="3"
+                            Style="{StaticResource WorkspaceCardBorderStyle}">
+                        <ListBox x:Name="WorkbookCheckList"
+                                 ItemsSource="{Binding EditableWorkbooks}"
+                                 ItemContainerStyle="{StaticResource WorkspaceWorkbookListItemStyle}"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                              HorizontalAlignment="Stretch"
+                                              HorizontalContentAlignment="Stretch"
+                                              FontFamily="Segoe UI"
+                                              FontSize="10"
+                                              Foreground="{StaticResource NavigatorTextBrush}"
+                                              Padding="2,1"
+                                              ToolTip="{Binding FullPath}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding Name}"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource NavigatorDangerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <Border Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource WorkbookStatusBadgeBorderStyle}"
+                                                    ToolTip="{Binding StatusHint}">
+                                                <TextBlock Text="{Binding StatusLabel}"
+                                                           Style="{StaticResource WorkbookStatusBadgeTextStyle}" />
+                                            </Border>
+                                        </Grid>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+
+                <TextBlock Text="Select a workspace to edit.">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource WorkspaceEmptyStateTextStyle}">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelectedWorkspace}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

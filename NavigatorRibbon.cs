@@ -73,7 +73,9 @@ namespace XlHub
                     currentState.LinkedWorkbookKey,
                     currentState.WorkbookSyncClosePolicy,
                     currentState.PanelPositionMode,
-                    currentState.HorizontalLayoutOnPortrait);
+                    currentState.HorizontalLayoutOnPortrait,
+                    currentState.ShowNotesTab,
+                    currentState.ShowWorkspacesTab);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
                 {
@@ -96,6 +98,8 @@ namespace XlHub
                     paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);
                     paneStateService.UpdatePanelPositionMode(dialog.SelectedPanelPositionMode);
                     paneStateService.UpdateHorizontalLayoutOnPortrait(dialog.SelectedHorizontalLayoutOnPortrait);
+                    paneStateService.UpdateShowNotesTab(dialog.SelectedShowNotesTab);
+                    paneStateService.UpdateShowWorkspacesTab(dialog.SelectedShowWorkspacesTab);
                     InvalidateRibbon();
                 }
             }

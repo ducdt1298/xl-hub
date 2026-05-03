@@ -19,7 +19,9 @@ namespace XlHub.UI
             string linkedWorkbookKey,
             WorkbookSyncClosePolicy syncClosePolicy,
             PanelPositionMode panelPositionMode,
-            bool horizontalLayoutOnPortrait)
+            bool horizontalLayoutOnPortrait,
+            bool showNotesTab,
+            bool showWorkspacesTab)
         {
             InitializeComponent();
             SidebarListBox.SelectedIndex = 0;
@@ -56,6 +58,8 @@ namespace XlHub.UI
             PerMonitorPositionRadio.IsChecked = panelPositionMode == PanelPositionMode.PerMonitor;
 
             HorizontalLayoutOnPortraitCheckbox.IsChecked = horizontalLayoutOnPortrait;
+            ShowNotesTabCheckbox.IsChecked = showNotesTab;
+            ShowWorkspacesTabCheckbox.IsChecked = showWorkspacesTab;
 
             NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
@@ -82,6 +86,12 @@ namespace XlHub.UI
 
         internal bool SelectedHorizontalLayoutOnPortrait =>
             HorizontalLayoutOnPortraitCheckbox.IsChecked == true;
+
+        internal bool SelectedShowNotesTab =>
+            ShowNotesTabCheckbox.IsChecked == true;
+
+        internal bool SelectedShowWorkspacesTab =>
+            ShowWorkspacesTabCheckbox.IsChecked == true;
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {

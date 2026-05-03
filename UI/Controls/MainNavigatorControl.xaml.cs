@@ -94,11 +94,12 @@ namespace XlHub.UI.Controls
             AddInContext.PaneStateService.StateChanged += PaneStateService_StateChanged;
 
             ApplyNavigatorLayout();
+            ApplyTabVisibility();
             ApplySharedPaneRatioIfNeeded();
 
             if (!_isSelectedTabApplied)
             {
-                ApplySelectedTabIndex(AddInContext.PaneStateService?.CurrentState.SelectedTabIndex ?? 0);
+                ApplySelectedTabKey(ResolveSelectedTabKeyFromState());
                 _isSelectedTabApplied = true;
             }
         }
@@ -168,9 +169,16 @@ namespace XlHub.UI.Controls
                 return;
             }
 
-            if (e.ChangeKind == PaneStateChangeKind.SelectedTabIndex)
+            if (e.ChangeKind == PaneStateChangeKind.SelectedTabKey)
             {
-                ApplySelectedTabIndex(AddInContext.PaneStateService.CurrentState.SelectedTabIndex);
+                ApplySelectedTabKey(AddInContext.PaneStateService.CurrentState.SelectedTabKey);
+                return;
+            }
+
+            if (e.ChangeKind == PaneStateChangeKind.ShowNotesTab ||
+                e.ChangeKind == PaneStateChangeKind.ShowWorkspacesTab)
+            {
+                ApplyTabVisibility();
                 return;
             }
 
@@ -215,9 +223,7 @@ namespace XlHub.UI.Controls
                 return;
             }
 
-            AddInContext.PaneStateService?.UpdateSelectedTabIndex(
-                RootTabControl.SelectedIndex,
-                _windowHandle);
+            AddInContext.PaneStateService?.UpdateSelectedTabKey(GetSelectedTabKey(), _windowHandle);
         }
 
         private void ApplyPaneRatio(double ratio)
@@ -397,24 +403,107 @@ namespace XlHub.UI.Controls
                    activeWindowHandle.Value == _windowHandle.Value;
         }
 
-        private void ApplySelectedTabIndex(int selectedTabIndex)
+        private void ApplyTabVisibility()
         {
-            if (RootTabControl == null || RootTabControl.Items.Count == 0)
+            if (AddInContext.PaneStateService == null ||
+                NotesTabItem == null ||
+                WorkspacesTabItem == null)
             {
                 return;
             }
 
-            selectedTabIndex = Math.Max(0, Math.Min(RootTabControl.Items.Count - 1, selectedTabIndex));
+            var state = AddInContext.PaneStateService.CurrentState;
+            NotesTabItem.Visibility = state.ShowNotesTab ? Visibility.Visible : Visibility.Collapsed;
+            WorkspacesTabItem.Visibility = state.ShowWorkspacesTab ? Visibility.Visible : Visibility.Collapsed;
+
+            var resolvedKey = ResolveSelectedTabKeyFromState();
+            if (!string.Equals(state.SelectedTabKey, resolvedKey, StringComparison.OrdinalIgnoreCase))
+            {
+                AddInContext.PaneStateService.UpdateSelectedTabKey(resolvedKey, _windowHandle);
+            }
+
+            ApplySelectedTabKey(resolvedKey);
+        }
+
+        private string ResolveSelectedTabKeyFromState()
+        {
+            var selectedTabKey = NavigatorTabKeys.Normalize(
+                AddInContext.PaneStateService?.CurrentState.SelectedTabKey);
+            return IsTabVisible(selectedTabKey)
+                ? selectedTabKey
+                : NavigatorTabKeys.Navigator;
+        }
+
+        private void ApplySelectedTabKey(string selectedTabKey)
+        {
+            if (RootTabControl == null)
+            {
+                return;
+            }
+
+            var targetTabItem = GetTabItemByKey(selectedTabKey);
+            if (targetTabItem == null || targetTabItem.Visibility != Visibility.Visible)
+            {
+                targetTabItem = NavigatorTabItem;
+            }
 
             _isApplyingSelectedTab = true;
             try
             {
-                RootTabControl.SelectedIndex = selectedTabIndex;
+                RootTabControl.SelectedItem = targetTabItem;
             }
             finally
             {
                 _isApplyingSelectedTab = false;
             }
+        }
+
+        private string GetSelectedTabKey()
+        {
+            return RootTabControl?.SelectedItem is TabItem selectedTabItem
+                ? GetTabKey(selectedTabItem)
+                : NavigatorTabKeys.Navigator;
+        }
+
+        private bool IsTabVisible(string tabKey)
+        {
+            var tabItem = GetTabItemByKey(tabKey);
+            return tabItem != null && tabItem.Visibility == Visibility.Visible;
+        }
+
+        private TabItem GetTabItemByKey(string tabKey)
+        {
+            switch (NavigatorTabKeys.Normalize(tabKey))
+            {
+                case NavigatorTabKeys.Search:
+                    return SearchTabItem;
+                case NavigatorTabKeys.Notes:
+                    return NotesTabItem;
+                case NavigatorTabKeys.Workspaces:
+                    return WorkspacesTabItem;
+                default:
+                    return NavigatorTabItem;
+            }
+        }
+
+        private string GetTabKey(TabItem tabItem)
+        {
+            if (ReferenceEquals(tabItem, SearchTabItem))
+            {
+                return NavigatorTabKeys.Search;
+            }
+
+            if (ReferenceEquals(tabItem, NotesTabItem))
+            {
+                return NavigatorTabKeys.Notes;
+            }
+
+            if (ReferenceEquals(tabItem, WorkspacesTabItem))
+            {
+                return NavigatorTabKeys.Workspaces;
+            }
+
+            return NavigatorTabKeys.Navigator;
         }
 
         private static T FindAncestor<T>(DependencyObject current)

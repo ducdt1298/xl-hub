@@ -41,7 +41,8 @@ namespace XlHub.ViewModels
         public NavigatorViewModel(
             ExcelInteropService excelService,
             PaneStateService paneStateService,
-            WorkbookNotesStoreService notesStoreService)
+            WorkbookNotesStoreService notesStoreService,
+            WorkspaceStoreService workspaceStoreService)
         {
             _excelService = excelService;
             _paneStateService = paneStateService;
@@ -51,6 +52,7 @@ namespace XlHub.ViewModels
             Sheets = new ObservableCollection<SheetItem>();
             Search = new SearchViewModel(_excelService);
             Notes = new NotesViewModel(_excelService, notesStoreService);
+            Workspaces = new WorkspacesViewModel(_excelService, workspaceStoreService);
 
             SwitchWorkbookCommand = new RelayCommand(
                 parameter =>
@@ -109,6 +111,8 @@ namespace XlHub.ViewModels
         public SearchViewModel Search { get; }
 
         public NotesViewModel Notes { get; }
+
+        public WorkspacesViewModel Workspaces { get; }
 
         public bool IsGroupedByMonitor =>
             _paneStateService?.CurrentState.WorkbookMonitorMode == WorkbookMonitorMode.GroupByMonitor;
@@ -591,6 +595,7 @@ namespace XlHub.ViewModels
             SetContextTargetSheet(null);
             Search.Dispose();
             Notes.Dispose();
+            Workspaces.Dispose();
         }
 
         private int? ResolvePreferredWorkbookWindowHandle(WorkbookItem workbook)

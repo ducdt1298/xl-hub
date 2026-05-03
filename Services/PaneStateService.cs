@@ -134,11 +134,11 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateSelectedTabIndex(int selectedTabIndex, int? sourceWindowHandle = null)
+        public void UpdateSelectedTabKey(string selectedTabKey, int? sourceWindowHandle = null)
         {
             UpdateState(
-                state => state.SelectedTabIndex = Math.Max(0, Math.Min(2, selectedTabIndex)),
-                PaneStateChangeKind.SelectedTabIndex,
+                state => state.SelectedTabKey = NavigatorTabKeys.Normalize(selectedTabKey),
+                PaneStateChangeKind.SelectedTabKey,
                 sourceWindowHandle);
         }
 
@@ -156,6 +156,22 @@ namespace XlHub.Services
             UpdateState(
                 state => state.HorizontalLayoutOnPortrait = enabled,
                 PaneStateChangeKind.HorizontalLayoutOnPortrait,
+                null);
+        }
+
+        public void UpdateShowNotesTab(bool enabled)
+        {
+            UpdateState(
+                state => state.ShowNotesTab = enabled,
+                PaneStateChangeKind.ShowNotesTab,
+                null);
+        }
+
+        public void UpdateShowWorkspacesTab(bool enabled)
+        {
+            UpdateState(
+                state => state.ShowWorkspacesTab = enabled,
+                PaneStateChangeKind.ShowWorkspacesTab,
                 null);
         }
 
@@ -308,6 +324,47 @@ namespace XlHub.Services
         PerMonitor = 1
     }
 
+    internal static class NavigatorTabKeys
+    {
+        public const string Navigator = "navigator";
+        public const string Search = "search";
+        public const string Notes = "notes";
+        public const string Workspaces = "workspaces";
+
+        public static string Normalize(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return Navigator;
+            }
+
+            switch (key.Trim().ToLowerInvariant())
+            {
+                case Search:
+                    return Search;
+                case Notes:
+                    return Notes;
+                case Workspaces:
+                    return Workspaces;
+                default:
+                    return Navigator;
+            }
+        }
+
+        public static string FromLegacyIndex(int selectedTabIndex)
+        {
+            switch (selectedTabIndex)
+            {
+                case 1:
+                    return Search;
+                case 2:
+                    return Notes;
+                default:
+                    return Navigator;
+            }
+        }
+    }
+
     internal enum PaneStateChangeKind
     {
         PaneVisibility,
@@ -321,10 +378,12 @@ namespace XlHub.Services
         WorkbookShortcutKeys,
         WorkbookSyncGroups,
         WorkbookSyncClosePolicy,
-        SelectedTabIndex,
+        SelectedTabKey,
         PanelPositionMode,
         MonitorDockPosition,
-        HorizontalLayoutOnPortrait
+        HorizontalLayoutOnPortrait,
+        ShowNotesTab,
+        ShowWorkspacesTab
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -351,6 +410,7 @@ namespace XlHub.Services
         internal const string DefaultNextWorkbookKey = "%1";
         internal const string DefaultPrevWorkbookKey = "%`";
         internal const string DefaultLinkedWorkbookKey = "%2";
+        internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
 
         public bool IsPaneVisible { get; set; }
 
@@ -378,7 +438,7 @@ namespace XlHub.Services
 
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; } = WorkbookSyncClosePolicy.BreakSync;
 
-        public int SelectedTabIndex { get; set; }
+        public string SelectedTabKey { get; set; } = DefaultSelectedTabKey;
 
         public PanelPositionMode PanelPositionMode { get; set; } = PanelPositionMode.Shared;
 
@@ -386,6 +446,10 @@ namespace XlHub.Services
             = new Dictionary<string, MsoCTPDockPosition>(StringComparer.OrdinalIgnoreCase);
 
         public bool HorizontalLayoutOnPortrait { get; set; }
+
+        public bool ShowNotesTab { get; set; } = true;
+
+        public bool ShowWorkspacesTab { get; set; }
 
         public PaneState Clone()
         {
@@ -404,12 +468,14 @@ namespace XlHub.Services
                 LinkedWorkbookKey = LinkedWorkbookKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
-                SelectedTabIndex = SelectedTabIndex,
+                SelectedTabKey = SelectedTabKey,
                 PanelPositionMode = PanelPositionMode,
                 MonitorDockPositions = new Dictionary<string, MsoCTPDockPosition>(
                     MonitorDockPositions ?? new Dictionary<string, MsoCTPDockPosition>(),
                     StringComparer.OrdinalIgnoreCase),
-                HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait
+                HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
+                ShowNotesTab = ShowNotesTab,
+                ShowWorkspacesTab = ShowWorkspacesTab
             };
         }
 
@@ -429,10 +495,12 @@ namespace XlHub.Services
                    string.Equals(LinkedWorkbookKey, other.LinkedWorkbookKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
-                   SelectedTabIndex == other.SelectedTabIndex &&
+                   string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
                    PanelPositionMode == other.PanelPositionMode &&
                    MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
-                   HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait;
+                   HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait &&
+                   ShowNotesTab == other.ShowNotesTab &&
+                   ShowWorkspacesTab == other.ShowWorkspacesTab;
         }
 
         public static PaneState Load(string path)
@@ -543,10 +611,14 @@ namespace XlHub.Services
                 {
                     state.WorkbookSyncClosePolicy = (WorkbookSyncClosePolicy)syncClosePolicy;
                 }
-                else if (key.Equals(nameof(SelectedTabIndex), StringComparison.OrdinalIgnoreCase) &&
+                else if (key.Equals(nameof(SelectedTabKey), StringComparison.OrdinalIgnoreCase))
+                {
+                    state.SelectedTabKey = NavigatorTabKeys.Normalize(value);
+                }
+                else if (key.Equals("SelectedTabIndex", StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedTabIndex))
                 {
-                    state.SelectedTabIndex = Math.Max(0, Math.Min(2, selectedTabIndex));
+                    state.SelectedTabKey = NavigatorTabKeys.FromLegacyIndex(selectedTabIndex);
                 }
                 else if (key.Equals(nameof(PanelPositionMode), StringComparison.OrdinalIgnoreCase) &&
                          int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var posMode) &&
@@ -558,6 +630,16 @@ namespace XlHub.Services
                          bool.TryParse(value, out var horizontalLayout))
                 {
                     state.HorizontalLayoutOnPortrait = horizontalLayout;
+                }
+                else if (key.Equals(nameof(ShowNotesTab), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var showNotesTab))
+                {
+                    state.ShowNotesTab = showNotesTab;
+                }
+                else if (key.Equals(nameof(ShowWorkspacesTab), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var showWorkspacesTab))
+                {
+                    state.ShowWorkspacesTab = showWorkspacesTab;
                 }
                 else if (key.Equals(nameof(MonitorDockPositions), StringComparison.OrdinalIgnoreCase))
                 {
@@ -593,10 +675,12 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(LinkedWorkbookKey)}={LinkedWorkbookKey}")
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
-                .AppendLine($"{nameof(SelectedTabIndex)}={SelectedTabIndex.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")
                 .AppendLine($"{nameof(PanelPositionMode)}={((int)PanelPositionMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(MonitorDockPositions)}={SerializeMonitorDockPositions()}")
                 .AppendLine($"{nameof(HorizontalLayoutOnPortrait)}={HorizontalLayoutOnPortrait}")
+                .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")
+                .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);

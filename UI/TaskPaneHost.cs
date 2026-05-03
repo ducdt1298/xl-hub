@@ -27,7 +27,8 @@ namespace XlHub.UI
             _viewModel = new NavigatorViewModel(
                 AddInContext.ExcelService,
                 AddInContext.PaneStateService,
-                AddInContext.NotesStoreService);
+                AddInContext.NotesStoreService,
+                AddInContext.WorkspaceStoreService);
             _navigatorControl.DataContext = _viewModel;
 
             _elementHost = new ElementHost

@@ -19,7 +19,9 @@
                     Style="{StaticResource NavigatorRootTabControlStyle}"
                     PreviewMouseLeftButtonDown="RootTabControl_PreviewMouseLeftButtonDown"
                     SelectionChanged="RootTabControl_SelectionChanged">
-            <TabItem Header="Navigator" Style="{StaticResource NavigatorRootTabItemStyle}">
+            <TabItem x:Name="NavigatorTabItem"
+                     Header="Navigator"
+                     Style="{StaticResource NavigatorRootTabItemStyle}">
                 <Grid x:Name="NavigatorGrid" Margin="6">
                     <Grid.RowDefinitions>
                         <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
@@ -39,12 +41,22 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="Search" Style="{StaticResource NavigatorRootTabItemStyle}">
+            <TabItem x:Name="SearchTabItem"
+                     Header="Search"
+                     Style="{StaticResource NavigatorRootTabItemStyle}">
                 <controls:SearchPanel Margin="6" DataContext="{Binding Search}" />
             </TabItem>
 
-            <TabItem Header="Notes" Style="{StaticResource NavigatorRootTabItemStyle}">
+            <TabItem x:Name="NotesTabItem"
+                     Header="Notes"
+                     Style="{StaticResource NavigatorRootTabItemStyle}">
                 <controls:NotesPanel x:Name="NotesTabPanel" Margin="6" DataContext="{Binding Notes}" />
+            </TabItem>
+
+            <TabItem x:Name="WorkspacesTabItem"
+                     Header="Workspaces"
+                     Style="{StaticResource NavigatorRootTabItemStyle}">
+                <controls:WorkspacesTabPanel Margin="6" DataContext="{Binding Workspaces}" />
             </TabItem>
         </TabControl>
     </Border>
