@@ -10,10 +10,13 @@ namespace XlHub
 
         public static WorkbookNotesStoreService NotesStoreService { get; private set; }
 
+        public static WorkspaceStoreService WorkspaceStoreService { get; private set; }
+
         public static void Initialize()
         {
             PaneStateService = new PaneStateService();
             NotesStoreService = new WorkbookNotesStoreService();
+            WorkspaceStoreService = new WorkspaceStoreService();
             ExcelService = new ExcelInteropService(PaneStateService, NotesStoreService);
             CTPManager.Initialize();
         }
@@ -27,6 +30,7 @@ namespace XlHub
             ExcelService = null;
             PaneStateService = null;
             NotesStoreService = null;
+            WorkspaceStoreService = null;
         }
     }
 }

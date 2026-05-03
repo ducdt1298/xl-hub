@@ -286,6 +286,26 @@ namespace XlHub.Services
             });
         }
 
+        public void OpenWorkbookByPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    _application.Workbooks.Open(path);
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(OpenWorkbookByPath), exception);
+                }
+            });
+        }
+
         public void CloseWorkbook(string workbookKey)
         {
             if (string.IsNullOrWhiteSpace(workbookKey))

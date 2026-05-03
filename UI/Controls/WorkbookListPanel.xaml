@@ -20,8 +20,27 @@
             <Button Content="⛓"
                     Style="{StaticResource WorkbookHeaderSyncButtonStyle}"
                     ToolTip="Pair workbooks for sync"
+                    Margin="2,0,2,0"
                     DockPanel.Dock="Right"
                     Command="{Binding ToggleSyncPairingModeCommand}" />
+            <Button x:Name="SaveWorkspaceButton"
+                    Style="{StaticResource WorkbookHeaderSyncButtonStyle}"
+                    ToolTip="Save workspace"
+                    Margin="4,0,0,0"
+                    DockPanel.Dock="Right"
+                    Click="SaveWorkspaceButton_Click">
+                <Viewbox Width="14" Height="14" Stretch="Uniform">
+                    <Path Data="M3.5,3.75 H7.25 V12.25 H3.5 Z
+                                M8.75,3.75 H12.5 V7.25 H8.75 Z
+                                M8.75,8.75 H12.5 V12.25 H8.75 Z"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.5"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          SnapsToDevicePixels="True" />
+                </Viewbox>
+            </Button>
             <TextBlock Text="WORKBOOKS"
                        Style="{StaticResource NavigatorSectionLabelStyle}"
                        DockPanel.Dock="Left" />

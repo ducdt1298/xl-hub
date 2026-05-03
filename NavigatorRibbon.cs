@@ -18,6 +18,7 @@ namespace XlHub
     {
         private static IRibbonUI _ribbon;
         private static Image _navigatorImage;
+        private static Image _workspacesImage;
         private static Image _settingsImage;
 
         public override string GetCustomUI(string ribbonId)
@@ -112,6 +113,35 @@ namespace XlHub
             }
         }
 
+        public void OnWorkspacesClicked(IRibbonControl control)
+        {
+            IDisposable shortcutScope = null;
+            try
+            {
+                shortcutScope = AddInContext.ExcelService?.SuspendWorkbookShortcuts();
+                var dialog = new WorkspacesManagerDialog();
+                var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+                if (ownerHandle.HasValue)
+                {
+                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                }
+
+                dialog.ShowDialog();
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(
+                    $"Unable to open Workspaces.\r\n{exception.Message}",
+                    "XL Hub",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                shortcutScope?.Dispose();
+            }
+        }
+
         public void OnAboutClicked(IRibbonControl control)
         {
             var assembly = Assembly.GetExecutingAssembly();
@@ -160,6 +190,30 @@ namespace XlHub
                 }
 
                 return _navigatorImage;
+            }
+        }
+
+        public object GetWorkspacesImage(IRibbonControl control)
+        {
+            if (_workspacesImage != null)
+            {
+                return _workspacesImage;
+            }
+
+            var assembly = Assembly.GetExecutingAssembly();
+            using (var stream = assembly.GetManifestResourceStream("XlHub.Assets.Icons.WorkspaceRibbon32.png"))
+            {
+                if (stream == null)
+                {
+                    return null;
+                }
+
+                using (var sourceImage = Image.FromStream(stream))
+                {
+                    _workspacesImage = new Bitmap(sourceImage);
+                }
+
+                return _workspacesImage;
             }
         }
 

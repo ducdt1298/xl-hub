@@ -14,6 +14,14 @@
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
           <button
+            id="workspacesButton"
+            label="Workspaces"
+            screentip="Manage workspaces"
+            supertip="Save and reopen named lists of workbooks."
+            getImage="GetWorkspacesImage"
+            size="large"
+            onAction="OnWorkspacesClicked" />
+          <button
             id="navigatorSettings"
             label="Settings"
             screentip="Navigator settings"

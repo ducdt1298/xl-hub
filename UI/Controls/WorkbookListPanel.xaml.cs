@@ -164,6 +164,31 @@ namespace XlHub.UI.Controls
             }
         }
 
+        private void SaveWorkspaceButton_Click(object sender, RoutedEventArgs e)
+        {
+            var vm = DataContext as NavigatorViewModel;
+            if (vm == null)
+            {
+                return;
+            }
+
+            IDisposable shortcutScope = null;
+            try
+            {
+                shortcutScope = AddInContext.ExcelService?.SuspendWorkbookShortcuts();
+                var dialog = new SaveWorkspaceDialog(vm.Workbooks);
+                dialog.Owner = Window.GetWindow(this);
+                if (dialog.ShowDialog() == true && dialog.ResultEntry != null)
+                {
+                    AddInContext.WorkspaceStoreService?.Save(dialog.ResultEntry);
+                }
+            }
+            finally
+            {
+                shortcutScope?.Dispose();
+            }
+        }
+
         private void WorkbookListPanel_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (e.OldValue is NavigatorViewModel oldViewModel)
