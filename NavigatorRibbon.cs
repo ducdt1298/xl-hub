@@ -191,21 +191,62 @@ namespace XlHub
                 return _navigatorImage;
             }
 
-            var assembly = Assembly.GetExecutingAssembly();
-            using (var stream = assembly.GetManifestResourceStream("XlHub.Assets.Icons.NavigatorRibbon32.png"))
+            _navigatorImage = CreateNavigatorImage();
+            return _navigatorImage;
+        }
+
+        private static Image CreateNavigatorImage()
+        {
+            var green = Color.FromArgb(33, 115, 70);
+            var bg = Color.FromArgb(248, 250, 248);
+            var softGreen = Color.FromArgb(226, 239, 218);
+
+            var image = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(image))
             {
-                if (stream == null)
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+
+                var frameRect = new RectangleF(4.5f, 5f, 23f, 22f);
+                using (var framePath = CreateRoundedRectanglePath(frameRect, 3f))
                 {
-                    return null;
+                    using (var bgBrush = new SolidBrush(bg))
+                        g.FillPath(bgBrush, framePath);
+
+                    g.SetClip(framePath);
+                    using (var sideBgBrush = new SolidBrush(softGreen))
+                        g.FillRectangle(sideBgBrush, 20f, 5f, 7.5f, 22f);
+                    using (var paneBrush = new SolidBrush(green))
+                        g.FillRectangle(paneBrush, 21.5f, 5f, 6f, 22f);
+                    g.ResetClip();
+
+                    using (var borderPen = new Pen(green, 1.8f))
+                        g.DrawPath(borderPen, framePath);
                 }
 
-                using (var sourceImage = Image.FromStream(stream))
+                using (var dividerPen = new Pen(green, 1.4f))
+                    g.DrawLine(dividerPen, 20.5f, 6.5f, 20.5f, 25.5f);
+
+                using (var linePen = new Pen(green, 2f))
                 {
-                    _navigatorImage = new Bitmap(sourceImage);
+                    linePen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    linePen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    g.DrawLine(linePen, 8f, 11f, 16.5f, 11f);
+                    g.DrawLine(linePen, 8f, 16f, 16.5f, 16f);
+                    g.DrawLine(linePen, 8f, 21f, 14.5f, 21f);
                 }
 
-                return _navigatorImage;
+                using (var togglePen = new Pen(Color.White, 1.8f))
+                {
+                    togglePen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    togglePen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    g.DrawLine(togglePen, 24.5f, 12f, 22.5f, 16f);
+                    g.DrawLine(togglePen, 22.5f, 16f, 24.5f, 20f);
+                }
             }
+
+            return image;
         }
 
         public object GetWorkspacesImage(IRibbonControl control)
@@ -284,36 +325,35 @@ namespace XlHub
 
         private static Image CreateGoToImage()
         {
+            var green = Color.FromArgb(33, 115, 70);
+            var softGreen = Color.FromArgb(226, 239, 218);
+
             var image = new Bitmap(32, 32);
             using (var g = Graphics.FromImage(image))
-            using (var gridPen = new Pen(Color.FromArgb(150, 150, 150), 1f))
-            using (var highlightBrush = new SolidBrush(Color.FromArgb(33, 115, 70)))
-            using (var crosshairPen = new Pen(Color.FromArgb(33, 115, 70), 2f))
-            using (var borderPen = new Pen(Color.FromArgb(100, 100, 100), 1.5f))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
 
-                const float gx = 3f, gy = 2f, gw = 23f, gh = 18f;
-                var col1 = gx + gw / 3f;
-                var col2 = gx + 2f * gw / 3f;
-                var row1 = gy + gh / 3f;
-                var row2 = gy + 2f * gh / 3f;
+                using (var fillBrush = new SolidBrush(softGreen))
+                    g.FillEllipse(fillBrush, 10.5f, 10.5f, 11f, 11f);
 
-                g.FillRectangle(highlightBrush, col2, gy, gw - (col2 - gx), gh / 3f);
+                using (var ringPen = new Pen(green, 2f))
+                using (var hairPen = new Pen(green, 2.2f))
+                using (var centerBrush = new SolidBrush(green))
+                {
+                    ringPen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    ringPen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    hairPen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    hairPen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
 
-                g.DrawRectangle(borderPen, gx, gy, gw, gh);
-                g.DrawLine(gridPen, col1, gy, col1, gy + gh);
-                g.DrawLine(gridPen, col2, gy, col2, gy + gh);
-                g.DrawLine(gridPen, gx, row1, gx + gw, row1);
-                g.DrawLine(gridPen, gx, row2, gx + gw, row2);
-
-                const float cx = 16f, cy = 27f, r = 3.5f;
-                g.DrawEllipse(crosshairPen, cx - r, cy - r, r * 2, r * 2);
-                g.DrawLine(crosshairPen, cx - r - 3f, cy, cx - r - 0.5f, cy);
-                g.DrawLine(crosshairPen, cx + r + 0.5f, cy, cx + r + 3f, cy);
-                g.DrawLine(crosshairPen, cx, cy - r - 3f, cx, cy - r - 0.5f);
-                g.DrawLine(crosshairPen, cx, cy + r + 0.5f, cx, cy + r + 3f);
+                    g.DrawEllipse(ringPen, 8.5f, 8.5f, 15f, 15f);
+                    g.DrawLine(hairPen, 16f, 4.5f, 16f, 9f);
+                    g.DrawLine(hairPen, 16f, 23f, 16f, 27.5f);
+                    g.DrawLine(hairPen, 4.5f, 16f, 9f, 16f);
+                    g.DrawLine(hairPen, 23f, 16f, 27.5f, 16f);
+                    g.FillEllipse(centerBrush, 14f, 14f, 4f, 4f);
+                }
             }
 
             return image;

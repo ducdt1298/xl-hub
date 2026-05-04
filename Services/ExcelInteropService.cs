@@ -170,7 +170,7 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(OpenGoToDialog), exception);
                 System.Windows.Forms.MessageBox.Show(
-                    $"Không thể mở Go To.\r\n{exception.Message}",
+                    $"Unable to open Go To.\r\n{exception.Message}",
                     "XL Hub",
                     System.Windows.Forms.MessageBoxButtons.OK,
                     System.Windows.Forms.MessageBoxIcon.Error);
@@ -186,7 +186,7 @@ namespace XlHub.Services
             error = null;
             if (_disposed)
             {
-                error = "XL Hub hiện không sẵn sàng.";
+                error = "XL Hub is not ready.";
                 return false;
             }
 
@@ -198,7 +198,7 @@ namespace XlHub.Services
             var workbook = GetActiveWorkbookForNavigation();
             if (workbook == null)
             {
-                error = "Không có workbook Excel hợp lệ đang hoạt động.";
+                error = "No valid Excel workbook is active.";
                 return false;
             }
 
@@ -1274,13 +1274,13 @@ namespace XlHub.Services
             error = null;
             if (workbook == null)
             {
-                error = "Không có workbook Excel hợp lệ đang hoạt động.";
+                error = "No valid Excel workbook is active.";
                 return false;
             }
 
             if (target == null)
             {
-                error = "Đích Go To không hợp lệ.";
+                error = "Invalid Go To target.";
                 return false;
             }
 
@@ -1291,13 +1291,13 @@ namespace XlHub.Services
 
             if (target.RowNumber < 1 || target.RowNumber > GoToParser.MaxExcelRow)
             {
-                error = $"Số dòng phải nằm trong khoảng 1 đến {GoToParser.MaxExcelRow}.";
+                error = $"Row number must be between 1 and {GoToParser.MaxExcelRow}.";
                 return false;
             }
 
             if (targetColumn < 1 || targetColumn > GoToParser.MaxExcelColumn)
             {
-                error = $"Số cột phải nằm trong khoảng 1 đến {GoToParser.MaxExcelColumn}.";
+                error = $"Column number must be between 1 and {GoToParser.MaxExcelColumn}.";
                 return false;
             }
 
@@ -1306,7 +1306,7 @@ namespace XlHub.Services
                 var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
                 if (string.IsNullOrWhiteSpace(workbookKey))
                 {
-                    error = "Không xác định được workbook đang hoạt động.";
+                    error = "Unable to determine the active workbook.";
                     return false;
                 }
 
@@ -1318,8 +1318,8 @@ namespace XlHub.Services
                 if (!(targetSheetObject is Excel.Worksheet targetWorksheet))
                 {
                     error = string.IsNullOrWhiteSpace(target.SheetName)
-                        ? "Sheet hiện tại không hỗ trợ Go To."
-                        : $"Không tìm thấy worksheet \"{target.SheetName}\" trong workbook đang hoạt động.";
+                        ? "The current sheet does not support Go To."
+                        : $"Worksheet \"{target.SheetName}\" not found in the active workbook.";
                     return false;
                 }
 
@@ -1328,7 +1328,7 @@ namespace XlHub.Services
                 var targetCell = targetWorksheet.Cells[target.RowNumber, targetColumn] as Excel.Range;
                 if (targetCell == null)
                 {
-                    error = "Không thể xác định ô đích.";
+                    error = "Unable to determine the target cell.";
                     return false;
                 }
 
@@ -1338,13 +1338,13 @@ namespace XlHub.Services
             catch (COMException exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(TryNavigateToTarget), exception);
-                error = "Excel không thể đi tới vị trí này.";
+                error = "Excel cannot navigate to this location.";
                 return false;
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(TryNavigateToTarget), exception);
-                error = "Có lỗi xảy ra khi thực hiện Go To.";
+                error = "An error occurred while performing Go To.";
                 return false;
             }
         }
@@ -1356,7 +1356,7 @@ namespace XlHub.Services
 
             if (target == null)
             {
-                error = "Đích Go To không hợp lệ.";
+                error = "Invalid Go To target.";
                 return false;
             }
 
@@ -1364,7 +1364,7 @@ namespace XlHub.Services
             {
                 if (!TryGetActiveCellPosition(out _, out targetColumn))
                 {
-                    error = "Không xác định được cột đang chọn hiện tại.";
+                    error = "Unable to determine the current active column.";
                     return false;
                 }
 
@@ -1373,7 +1373,7 @@ namespace XlHub.Services
 
             if (!target.ColumnNumber.HasValue)
             {
-                error = "Thiếu thông tin cột đích.";
+                error = "Missing target column information.";
                 return false;
             }
 

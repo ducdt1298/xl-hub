@@ -56,7 +56,7 @@ namespace XlHub.UI
             var excelService = AddInContext.ExcelService;
             if (excelService == null)
             {
-                ShowError("XL Hub hiện không sẵn sàng.");
+                ShowError("XL Hub is not ready.");
                 return;
             }
 
@@ -78,7 +78,7 @@ namespace XlHub.UI
         private void ShowError(string error)
         {
             ErrorTextBlock.Text = string.IsNullOrWhiteSpace(error)
-                ? "Không thể thực hiện Go To."
+                ? "Unable to perform Go To."
                 : error;
             ErrorTextBlock.Visibility = Visibility.Visible;
 

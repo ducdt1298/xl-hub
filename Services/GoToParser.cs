@@ -35,7 +35,7 @@ namespace XlHub.Services
 
             if (string.IsNullOrWhiteSpace(input))
             {
-                error = "Hãy nhập dòng, dòng:cột hoặc địa chỉ ô.";
+                error = "Enter a row, row:col, or cell address.";
                 return false;
             }
 
@@ -46,7 +46,7 @@ namespace XlHub.Services
 
             if (string.IsNullOrWhiteSpace(referenceText))
             {
-                error = "Thiếu vị trí cần đi tới sau tên sheet.";
+                error = "Missing target position after sheet name.";
                 return false;
             }
 
@@ -70,7 +70,7 @@ namespace XlHub.Services
 
             if (string.IsNullOrWhiteSpace(error))
             {
-                error = "Cú pháp Go To không hợp lệ.";
+                error = "Invalid Go To syntax.";
             }
 
             return false;
@@ -110,7 +110,7 @@ namespace XlHub.Services
                         index++;
                         if (index >= input.Length || input[index] != '!')
                         {
-                            error = "Tên sheet có dấu nháy chưa đúng cú pháp.";
+                            error = "Quoted sheet name has invalid syntax.";
                             return false;
                         }
 
@@ -146,14 +146,14 @@ namespace XlHub.Services
                 return true;
             }
 
-            error = "Tên sheet không được để trống.";
+            error = "Sheet name cannot be empty.";
             return false;
         }
 
         private static bool TryParseRowOnly(string input, out int rowNumber, out string error)
         {
             error = null;
-            return TryParsePositiveInteger(input, MaxExcelRow, "Số dòng", out rowNumber, out error);
+            return TryParsePositiveInteger(input, MaxExcelRow, "Row", out rowNumber, out error);
         }
 
         private static bool TryParseLineAndColumn(
@@ -174,12 +174,12 @@ namespace XlHub.Services
 
             var rowText = input.Substring(0, separatorIndex).Trim();
             var columnText = input.Substring(separatorIndex + 1).Trim();
-            if (!TryParsePositiveInteger(rowText, MaxExcelRow, "Số dòng", out rowNumber, out error))
+            if (!TryParsePositiveInteger(rowText, MaxExcelRow, "Row", out rowNumber, out error))
             {
                 return false;
             }
 
-            return TryParsePositiveInteger(columnText, MaxExcelColumn, "Số cột", out columnNumber, out error);
+            return TryParsePositiveInteger(columnText, MaxExcelColumn, "Column", out columnNumber, out error);
         }
 
         private static bool TryParseA1Reference(
@@ -213,17 +213,17 @@ namespace XlHub.Services
             var rowToken = normalized.Substring(index);
             if (!TryConvertColumnName(columnToken, out columnNumber))
             {
-                error = "Địa chỉ ô có cột không hợp lệ.";
+                error = "Cell address has an invalid column.";
                 return false;
             }
 
             if (columnNumber > MaxExcelColumn)
             {
-                error = $"Số cột không được lớn hơn {MaxExcelColumn.ToString(CultureInfo.InvariantCulture)}.";
+                error = $"Column cannot be greater than {MaxExcelColumn.ToString(CultureInfo.InvariantCulture)}.";
                 return false;
             }
 
-            if (!TryParsePositiveInteger(rowToken, MaxExcelRow, "Số dòng", out rowNumber, out error))
+            if (!TryParsePositiveInteger(rowToken, MaxExcelRow, "Row", out rowNumber, out error))
             {
                 return false;
             }
@@ -232,7 +232,7 @@ namespace XlHub.Services
             {
                 if (!char.IsDigit(normalized[characterIndex]))
                 {
-                    error = "Địa chỉ ô không hợp lệ.";
+                    error = "Invalid cell address.";
                     return false;
                 }
             }
@@ -252,13 +252,13 @@ namespace XlHub.Services
 
             if (!int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out value) || value <= 0)
             {
-                error = $"{label} phải là số nguyên dương.";
+                error = $"{label} must be a positive integer.";
                 return false;
             }
 
             if (value > maxValue)
             {
-                error = $"{label} không được lớn hơn {maxValue.ToString(CultureInfo.InvariantCulture)}.";
+                error = $"{label} cannot be greater than {maxValue.ToString(CultureInfo.InvariantCulture)}.";
                 return false;
             }
 

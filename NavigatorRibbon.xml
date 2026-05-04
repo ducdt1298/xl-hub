@@ -18,8 +18,8 @@
           <button
             id="goToButton"
             label="Go&#xA0;To"
-            screentip="Đi tới dòng, cột hoặc ô"
-            supertip="Mở Go To để nhảy nhanh tới dòng, cột hoặc địa chỉ ô trong workbook đang hoạt động."
+            screentip="Navigate to a row, column, or cell"
+            supertip="Open Go To to jump quickly to a row, column, or cell address in the active workbook."
             getImage="GetGoToImage"
             size="large"
             onAction="OnGoToClicked" />

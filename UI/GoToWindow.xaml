@@ -38,7 +38,7 @@
 
             <TextBlock Grid.Row="1"
                        Margin="0,4,0,0"
-                       Text="Nhập dòng, dòng:cột hoặc địa chỉ A1. Có thể thêm prefix sheet."
+                       Text="Enter a row, row:col, or A1 address. Optionally prefix with a sheet name."
                        FontFamily="Segoe UI"
                        FontSize="11"
                        Foreground="{StaticResource NavigatorMutedBrush}"
@@ -55,7 +55,7 @@
 
             <StackPanel Grid.Row="3"
                         Margin="0,8,0,0">
-                <TextBlock Text="Ví dụ: 120, 120:5, C120, Sheet2!C120, 'Sheet 2'!120:5"
+                <TextBlock Text="Examples: 120, 120:5, C120, Sheet2!C120, 'Sheet 2'!120:5"
                            Style="{StaticResource SearchResultSummaryTextStyle}"
                            Margin="0" />
                 <TextBlock x:Name="ErrorTextBlock"
@@ -67,13 +67,13 @@
                         Margin="0,12,0,0"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right">
-                <Button Content="Đóng"
+                <Button Content="Close"
                         Width="78"
                         MinHeight="26"
                         Margin="0,0,8,0"
                         IsCancel="True"
                         Click="CancelButton_Click" />
-                <Button Content="Đi tới"
+                <Button Content="Go"
                         Width="86"
                         MinHeight="26"
                         IsDefault="True"
