@@ -334,6 +334,9 @@ namespace XlHub.ViewModels
             item.OpenWorkspaceWorkbookCommand = new RelayCommand(
                 _ => OpenSingleWorkspaceWorkbook(item),
                 _ => item.CanOpenWorkspaceWorkbook);
+            item.CloseWorkspaceWorkbookCommand = new RelayCommand(
+                _ => CloseSingleWorkspaceWorkbook(item),
+                _ => item.CanCloseWorkspaceWorkbook);
             item.RevealInFileExplorerCommand = new RelayCommand(
                 _ => RevealWorkspaceWorkbookInExplorer(item),
                 _ => item.CanRevealInFileExplorer);
@@ -1349,6 +1352,27 @@ namespace XlHub.ViewModels
             _excelService.OpenWorkbookByPath(item.FullPath);
         }
 
+        private void CloseSingleWorkspaceWorkbook(WorkspaceWorkbookItem item)
+        {
+            if (item == null || !item.CanCloseWorkspaceWorkbook)
+            {
+                return;
+            }
+
+            var normalizedPath = NormalizePath(item.FullPath);
+            if (string.IsNullOrWhiteSpace(normalizedPath))
+            {
+                return;
+            }
+
+            var openWorkbooks = GetOpenWorkbookLookup();
+            if (openWorkbooks.TryGetValue(normalizedPath, out var openWorkbook) &&
+                !string.IsNullOrWhiteSpace(openWorkbook?.Key))
+            {
+                _excelService.CloseWorkbook(openWorkbook.Key);
+            }
+        }
+
         private void RevealWorkspaceWorkbookInExplorer(WorkspaceWorkbookItem item)
         {
             if (item == null || !item.CanRevealInFileExplorer)
@@ -1730,6 +1754,7 @@ namespace XlHub.ViewModels
             {
                 item.UseSuggestedVersionCommand?.RaiseCanExecuteChanged();
                 item.OpenWorkspaceWorkbookCommand?.RaiseCanExecuteChanged();
+                item.CloseWorkspaceWorkbookCommand?.RaiseCanExecuteChanged();
                 item.RevealInFileExplorerCommand?.RaiseCanExecuteChanged();
             }
 
@@ -1895,6 +1920,8 @@ namespace XlHub.ViewModels
 
             public RelayCommand OpenWorkspaceWorkbookCommand { get; set; }
 
+            public RelayCommand CloseWorkspaceWorkbookCommand { get; set; }
+
             public RelayCommand RevealInFileExplorerCommand { get; set; }
 
             public string Name
@@ -1920,7 +1947,13 @@ namespace XlHub.ViewModels
             public bool IsOpen
             {
                 get => _isOpen;
-                set => SetProperty(ref _isOpen, value);
+                set
+                {
+                    if (SetProperty(ref _isOpen, value))
+                    {
+                        OnPropertyChanged(nameof(CanCloseWorkspaceWorkbook));
+                    }
+                }
             }
 
             public bool IsChecked
@@ -2032,6 +2065,10 @@ namespace XlHub.ViewModels
                 IsChecked &&
                 HasWorkspacePath(FullPath) &&
                 File.Exists(FullPath);
+
+            public bool CanCloseWorkspaceWorkbook =>
+                IsOpen &&
+                HasWorkspacePath(FullPath);
 
             public bool CanRevealInFileExplorer =>
                 HasWorkspacePath(FullPath) &&

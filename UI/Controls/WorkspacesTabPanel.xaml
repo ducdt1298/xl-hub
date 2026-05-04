@@ -637,6 +637,8 @@
                                                          Closed="WorkbookContextMenu_Closed">
                                                 <MenuItem Header="Open"
                                                           Command="{Binding OpenWorkspaceWorkbookCommand}" />
+                                                <MenuItem Header="Close"
+                                                          Command="{Binding CloseWorkspaceWorkbookCommand}" />
                                                 <MenuItem Header="Reveal in File Explorer"
                                                           Command="{Binding RevealInFileExplorerCommand}" />
                                                 <MenuItem Header="Use newer version"
