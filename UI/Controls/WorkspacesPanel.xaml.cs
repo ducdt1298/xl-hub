@@ -49,6 +49,19 @@ namespace XlHub.UI.Controls
             }
         }
 
+        private void WorkbookContextMenu_Closed(object sender, RoutedEventArgs e)
+        {
+            var contextMenu = sender as ContextMenu;
+            var placementTarget = contextMenu?.PlacementTarget as DependencyObject;
+            var listBoxItem = UiTreeHelper.FindAncestor<ListBoxItem>(placementTarget);
+            if (listBoxItem != null)
+            {
+                listBoxItem.IsSelected = false;
+            }
+
+            WorkbookCheckList?.UnselectAll();
+        }
+
         private void WorkspacesPanel_Loaded(object sender, RoutedEventArgs e)
         {
             ApplyResponsiveLayout();

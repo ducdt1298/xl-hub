@@ -1,4 +1,5 @@
 <UserControl x:Class="XlHub.UI.Controls.WorkbookListPanel"
+             x:Name="WorkbookListPanelRoot"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              MinHeight="90">
@@ -78,6 +79,12 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>
+                            <Grid.ContextMenu>
+                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem Header="Reveal in File Explorer"
+                                              Click="RevealInFileExplorerMenuItem_Click" />
+                                </ContextMenu>
+                            </Grid.ContextMenu>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
@@ -177,8 +184,7 @@
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
                                     Command="{Binding DataContext.CloseWorkbookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding}"
-                                    IsEnabled="{Binding DataContext.CanCloseWorkbook, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    CommandParameter="{Binding}" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

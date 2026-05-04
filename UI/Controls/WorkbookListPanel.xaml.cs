@@ -189,6 +189,20 @@ namespace XlHub.UI.Controls
             }
         }
 
+        private void RevealInFileExplorerMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not WorkbookItem workbookItem ||
+                DataContext is not NavigatorViewModel viewModel ||
+                viewModel.RevealWorkbookInFileExplorerCommand == null ||
+                !viewModel.RevealWorkbookInFileExplorerCommand.CanExecute(workbookItem))
+            {
+                return;
+            }
+
+            viewModel.RevealWorkbookInFileExplorerCommand.Execute(workbookItem);
+            e.Handled = true;
+        }
+
         private void WorkbookListPanel_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (e.OldValue is NavigatorViewModel oldViewModel)

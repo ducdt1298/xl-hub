@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows.Threading;
 using XlHub.Models;
@@ -68,6 +70,10 @@ namespace XlHub.ViewModels
                 parameter => _excelService.CloseWorkbook((parameter as WorkbookItem)?.Key),
                 parameter => parameter is WorkbookItem && CanCloseWorkbook);
 
+            RevealWorkbookInFileExplorerCommand = new RelayCommand(
+                parameter => RevealWorkbookInFileExplorer(parameter as WorkbookItem),
+                parameter => CanRevealWorkbookInFileExplorer(parameter as WorkbookItem));
+
             ToggleSyncCommand = new RelayCommand(
                 parameter => ExecuteToggleSync(parameter as WorkbookItem),
                 parameter => parameter is WorkbookItem);
@@ -101,6 +107,8 @@ namespace XlHub.ViewModels
         public RelayCommand SwitchWorkbookCommand { get; }
 
         public RelayCommand CloseWorkbookCommand { get; }
+
+        public RelayCommand RevealWorkbookInFileExplorerCommand { get; }
 
         public RelayCommand ToggleSyncCommand { get; }
 
@@ -150,7 +158,7 @@ namespace XlHub.ViewModels
             }
         }
 
-        public bool CanCloseWorkbook => _totalWorkbookCount > 1;
+        public bool CanCloseWorkbook => _totalWorkbookCount > 0;
 
         public void AttachWindowHandle(int windowHandle)
         {
@@ -596,6 +604,31 @@ namespace XlHub.ViewModels
             Search.Dispose();
             Notes.Dispose();
             Workspaces.Dispose();
+        }
+
+        private bool CanRevealWorkbookInFileExplorer(WorkbookItem workbook)
+        {
+            return workbook != null &&
+                   !string.IsNullOrWhiteSpace(workbook.FullPath) &&
+                   Path.IsPathRooted(workbook.FullPath) &&
+                   File.Exists(workbook.FullPath);
+        }
+
+        private void RevealWorkbookInFileExplorer(WorkbookItem workbook)
+        {
+            if (!CanRevealWorkbookInFileExplorer(workbook))
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start("explorer.exe", "/select,\"" + workbook.FullPath + "\"");
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RevealWorkbookInFileExplorer), exception);
+            }
         }
 
         private int? ResolvePreferredWorkbookWindowHandle(WorkbookItem workbook)

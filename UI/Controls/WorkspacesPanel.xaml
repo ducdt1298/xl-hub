@@ -9,12 +9,20 @@
                 <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+
+            <SolidColorBrush x:Key="WorkspaceWarningBrush" Color="#8A6D00" />
+            <SolidColorBrush x:Key="WorkspaceWarningBorderBrush" Color="#F0C85A" />
+            <SolidColorBrush x:Key="WorkspaceWarningBackgroundBrush" Color="#FFF4CE" />
+            <SolidColorBrush x:Key="WorkspaceInfoBorderBrush" Color="#B6D7C3" />
+            <SolidColorBrush x:Key="WorkspaceInfoBackgroundBrush" Color="#E2EFDA" />
+
             <Style x:Key="WorkspaceCardBorderStyle" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Padding" Value="2" />
+                <Setter Property="Padding" Value="0" />
                 <Setter Property="SnapsToDevicePixels" Value="True" />
             </Style>
 
@@ -23,6 +31,24 @@
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+            </Style>
+
+            <Style x:Key="WorkspaceActionButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="MinWidth" Value="72" />
+                <Setter Property="MinHeight" Value="26" />
+            </Style>
+
+            <Style x:Key="WorkspaceInlineActionButtonStyle"
+                   TargetType="Button"
+                   BasedOn="{StaticResource SearchIconButtonStyle}">
+                <Setter Property="MinWidth" Value="54" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="Margin" Value="4,0,0,0" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+                <Setter Property="FontSize" Value="10" />
             </Style>
 
             <Style x:Key="WorkspaceListItemStyle" TargetType="ListBoxItem">
@@ -81,17 +107,13 @@
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
                                 </Trigger>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource NavigatorGreenBrush}" />
-                                    <Setter TargetName="ItemBorder" Property="Background" Value="#F8FCF9" />
-                                </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
             </Style>
 
-            <Style x:Key="WorkbookStatusBadgeBorderStyle" TargetType="Border">
+            <Style x:Key="WorkspaceStatusBadgeBorderStyle" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource NavigatorMonitorActiveBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource NavigatorMonitorActiveBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
@@ -99,30 +121,60 @@
                 <Setter Property="Padding" Value="7,1" />
                 <Setter Property="Margin" Value="8,0,0,0" />
                 <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsOpen}" Value="False">
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Muted">
                         <Setter Property="Background" Value="{StaticResource NavigatorBackgroundBrush}" />
                         <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
                     </DataTrigger>
-                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Info">
+                        <Setter Property="Background" Value="{StaticResource WorkspaceInfoBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource WorkspaceInfoBorderBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Warning">
+                        <Setter Property="Background" Value="{StaticResource WorkspaceWarningBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource WorkspaceWarningBorderBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Danger">
                         <Setter Property="Background" Value="#FDEBEC" />
                         <Setter Property="BorderBrush" Value="{StaticResource NavigatorDangerBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
 
-            <Style x:Key="WorkbookStatusBadgeTextStyle" TargetType="TextBlock">
+            <Style x:Key="WorkspaceStatusBadgeTextStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="Segoe UI" />
                 <Setter Property="FontSize" Value="10" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
                 <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsOpen}" Value="False">
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Muted">
                         <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
                     </DataTrigger>
-                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Info">
+                        <Setter Property="Foreground" Value="{StaticResource NavigatorGreenBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Warning">
+                        <Setter Property="Foreground" Value="{StaticResource WorkspaceWarningBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding BadgeTone}" Value="Danger">
                         <Setter Property="Foreground" Value="{StaticResource NavigatorDangerBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
+            </Style>
+
+            <Style x:Key="WorkspaceReviewSummaryTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="WorkspacePathTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
 
             <Style x:Key="WorkspaceGridSplitterStyle" TargetType="GridSplitter">
@@ -178,12 +230,30 @@
                                            FontWeight="SemiBold"
                                            Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Workbooks.Count, StringFormat={}{0} workbook(s)}"
+                                <TextBlock Text="{Binding WorkbookCountText}"
                                            Margin="0,1,0,0"
                                            FontFamily="Segoe UI"
                                            FontSize="10"
                                            Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
                                            Opacity="0.75" />
+                                <TextBlock Text="{Binding ReviewSummaryText}"
+                                           Margin="0,3,0,0"
+                                           FontFamily="Segoe UI"
+                                           FontSize="10"
+                                           Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                           Opacity="0.88"
+                                           TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasReviewAlerts}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -217,6 +287,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -235,12 +307,110 @@
                          MaxLength="100"
                          Text="{Binding WorkspaceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                <TextBlock Grid.Row="2"
+                <Border Grid.Row="2"
+                        Margin="0,0,0,10"
+                        Padding="10,8"
+                        Background="{StaticResource NavigatorHoverBrush}"
+                        BorderBrush="{StaticResource NavigatorBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{Binding HasWorkspaceReviewSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="{Binding WorkspaceReviewSummaryText}"
+                               Style="{StaticResource WorkspaceReviewSummaryTextStyle}"
+                               Foreground="{StaticResource NavigatorTextBrush}" />
+                </Border>
+
+                <Border Grid.Row="3"
+                        Margin="0,0,0,10"
+                        Padding="10"
+                        Background="{StaticResource NavigatorPanelBrush}"
+                        BorderBrush="{StaticResource NavigatorBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{Binding HasFamilyReviewItems, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="Version families"
+                                   Style="{StaticResource WorkspaceSectionTitleStyle}"
+                                   Margin="0,0,0,6" />
+
+                        <ScrollViewer Grid.Row="1"
+                                      MaxHeight="168"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding FamilyReviewItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,8"
+                                                Padding="10"
+                                                Background="{StaticResource NavigatorBackgroundBrush}"
+                                                BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <StackPanel>
+                                                <DockPanel LastChildFill="False">
+                                                    <TextBlock Text="{Binding FamilyDisplayName}"
+                                                               FontFamily="Segoe UI"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource NavigatorTextBrush}"
+                                                               Margin="0,0,8,0" />
+                                                    <Border Style="{StaticResource WorkspaceStatusBadgeBorderStyle}"
+                                                            ToolTip="{Binding StatusHint}">
+                                                        <TextBlock Text="{Binding BadgeText}"
+                                                                   Style="{StaticResource WorkspaceStatusBadgeTextStyle}" />
+                                                    </Border>
+                                                </DockPanel>
+
+                                                <TextBlock Text="{Binding CurrentVersionsText, StringFormat=Current versions: {0}}"
+                                                           Margin="0,4,0,0"
+                                                           Style="{StaticResource WorkspaceReviewSummaryTextStyle}" />
+
+                                                <TextBlock Text="{Binding ReviewSummaryText}"
+                                                           Margin="0,3,0,0"
+                                                           Style="{StaticResource WorkspaceReviewSummaryTextStyle}"
+                                                           Foreground="{StaticResource NavigatorTextBrush}" />
+
+                                                <ItemsControl ItemsSource="{Binding SuggestedVersions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,6,0,0">
+                                                                <Button DockPanel.Dock="Right"
+                                                                        Style="{StaticResource WorkspaceInlineActionButtonStyle}"
+                                                                        Content="Add newer version"
+                                                                        Command="{Binding AddSuggestedVersionCommand}" />
+                                                                <StackPanel Margin="0,0,8,0">
+                                                                    <TextBlock Text="{Binding Name}"
+                                                                               FontFamily="Segoe UI"
+                                                                               FontSize="10"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="{StaticResource NavigatorTextBrush}" />
+                                                                    <TextBlock Text="{Binding FullPath}"
+                                                                               Style="{StaticResource WorkspacePathTextStyle}" />
+                                                                </StackPanel>
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <TextBlock Grid.Row="4"
                            Text="Workbooks"
                            Style="{StaticResource WorkspaceSectionTitleStyle}"
                            Margin="0,0,0,4" />
 
-                <Border Grid.Row="3"
+                <Border Grid.Row="5"
                         Style="{StaticResource WorkspaceCardBorderStyle}"
                         Margin="0,0,0,10">
                     <ListBox x:Name="WorkbookCheckList"
@@ -253,41 +423,60 @@
                             <DataTemplate>
                                 <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                           HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Center"
                                           HorizontalContentAlignment="Stretch"
+                                          VerticalContentAlignment="Center"
                                           FontFamily="Segoe UI"
                                           FontSize="11"
                                           Foreground="{StaticResource NavigatorTextBrush}"
-                                          Padding="2,1"
+                                          MinHeight="26"
+                                          Padding="2,0"
+                                          FocusVisualStyle="{x:Null}"
                                           ToolTip="{Binding FullPath}">
-                                    <Grid>
+                                    <CheckBox.ContextMenu>
+                                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                     Closed="WorkbookContextMenu_Closed">
+                                            <MenuItem Header="Open"
+                                                      Command="{Binding OpenWorkspaceWorkbookCommand}" />
+                                            <MenuItem Header="Reveal in File Explorer"
+                                                      Command="{Binding RevealInFileExplorerCommand}" />
+                                            <MenuItem Header="Use newer version"
+                                                      Command="{Binding UseSuggestedVersionCommand}"
+                                                      Visibility="{Binding CanUseSuggestedVersion, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        </ContextMenu>
+                                    </CheckBox.ContextMenu>
+                                    <Grid MinHeight="26"
+                                          VerticalAlignment="Center">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
                                         <TextBlock Grid.Column="0"
+                                                   Margin="0,0,8,0"
                                                    VerticalAlignment="Center"
                                                    Text="{Binding Name}"
-                                                   TextTrimming="CharacterEllipsis">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource NavigatorDangerBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource NavigatorTextBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
 
-                                        <Border Grid.Column="1"
-                                                VerticalAlignment="Center"
-                                                Style="{StaticResource WorkbookStatusBadgeBorderStyle}"
-                                                ToolTip="{Binding StatusHint}">
-                                            <TextBlock Text="{Binding StatusLabel}"
-                                                       Style="{StaticResource WorkbookStatusBadgeTextStyle}" />
-                                        </Border>
+                                        <WrapPanel Grid.Column="1"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center">
+                                            <Border Style="{StaticResource WorkspaceStatusBadgeBorderStyle}"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="{Binding StatusHint}">
+                                                <TextBlock Text="{Binding BadgeText}"
+                                                           Style="{StaticResource WorkspaceStatusBadgeTextStyle}" />
+                                            </Border>
+                                            <Button Style="{StaticResource WorkspaceInlineActionButtonStyle}"
+                                                    VerticalAlignment="Center"
+                                                    Content="Use newer version"
+                                                    Command="{Binding UseSuggestedVersionCommand}"
+                                                    Visibility="{Binding CanUseSuggestedVersion, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        </WrapPanel>
                                     </Grid>
                                 </CheckBox>
                             </DataTemplate>
@@ -295,31 +484,22 @@
                     </ListBox>
                 </Border>
 
-                <WrapPanel Grid.Row="4"
+                <WrapPanel Grid.Row="6"
                            HorizontalAlignment="Right"
                            ItemHeight="26">
                     <Button x:Name="OpenButton"
                             Content="Open"
-                            FontFamily="Segoe UI"
-                            FontSize="12"
-                            MinWidth="72"
-                            MinHeight="26"
+                            Style="{StaticResource WorkspaceActionButtonStyle}"
                             Margin="0,0,8,0"
                             Command="{Binding OpenSelectedWorkspaceCommand}" />
                     <Button x:Name="SaveButton"
                             Content="Save"
-                            FontFamily="Segoe UI"
-                            FontSize="12"
-                            MinWidth="72"
-                            MinHeight="26"
+                            Style="{StaticResource WorkspaceActionButtonStyle}"
                             Margin="0,0,8,0"
                             Command="{Binding SaveSelectedWorkspaceCommand}" />
                     <Button x:Name="DeleteButton"
                             Content="Delete"
-                            FontFamily="Segoe UI"
-                            FontSize="12"
-                            MinWidth="72"
-                            MinHeight="26"
+                            Style="{StaticResource WorkspaceActionButtonStyle}"
                             Command="{Binding DeleteSelectedWorkspaceCommand}" />
                 </WrapPanel>
             </Grid>

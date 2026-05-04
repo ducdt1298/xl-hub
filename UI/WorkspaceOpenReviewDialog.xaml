@@ -1,0 +1,196 @@
+<Window x:Class="XlHub.UI.WorkspaceOpenReviewDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Review Workspace Changes"
+        Width="760"
+        Height="520"
+        MinWidth="640"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="ReviewCardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+            </Style>
+
+            <Style x:Key="ReviewListItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="ItemBorder"
+                                    BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Background="{TemplateBinding Background}"
+                                    Padding="10,8">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="ReviewSectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Background="{StaticResource NavigatorBackgroundBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="14,12,14,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="{Binding TitleText}"
+                           FontFamily="Segoe UI"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource NavigatorTextBrush}"
+                           Margin="0,0,0,8" />
+
+                <TextBlock Grid.Row="1"
+                           Text="{Binding SummaryText}"
+                           FontFamily="Segoe UI"
+                           FontSize="11"
+                           Foreground="{StaticResource NavigatorMutedBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10" />
+
+                <Border Grid.Row="2"
+                        Style="{StaticResource ReviewCardBorderStyle}">
+                    <ListBox ItemsSource="{Binding ReviewItems}"
+                             ItemContainerStyle="{StaticResource ReviewListItemStyle}"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <DockPanel Grid.Row="0" LastChildFill="False">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource NavigatorTextBrush}"
+                                                   Margin="0,0,8,0" />
+                                        <Border Background="{StaticResource NavigatorHoverBrush}"
+                                                BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="7,1">
+                                            <TextBlock Text="{Binding ActionText}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource NavigatorGreenBrush}" />
+                                        </Border>
+                                    </DockPanel>
+
+                                    <TextBlock Grid.Row="1"
+                                               Text="{Binding DetailText}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               Foreground="{StaticResource NavigatorTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding CurrentPath}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               Foreground="{StaticResource NavigatorMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+
+                                    <TextBlock Grid.Row="3"
+                                               Text="{Binding SuggestedPath}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               Foreground="{StaticResource NavigatorGreenBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <Trigger Property="Text" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="1"
+                    Background="{StaticResource NavigatorPanelBrush}"
+                    BorderBrush="{StaticResource NavigatorBorderBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="8">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Right">
+                    <Button Content="Apply all suggested changes &amp; open"
+                            MinWidth="198"
+                            MinHeight="26"
+                            Margin="0,0,8,0"
+                            IsDefault="True"
+                            Click="ApplyAllButton_Click" />
+                    <Button Content="Keep current workspace &amp; open"
+                            MinWidth="188"
+                            MinHeight="26"
+                            Margin="0,0,8,0"
+                            Click="KeepCurrentButton_Click" />
+                    <Button Content="Cancel"
+                            Width="88"
+                            MinHeight="26"
+                            IsCancel="True"
+                            Click="CancelButton_Click" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

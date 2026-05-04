@@ -19,6 +19,8 @@ namespace XlHub.Services
             _filePath = Path.Combine(AppStorageService.GetAppDataDirectory(), "workspaces.json");
         }
 
+        public event EventHandler StoreChanged;
+
         public List<WorkspaceEntry> LoadAll()
         {
             lock (_syncRoot)
@@ -51,6 +53,7 @@ namespace XlHub.Services
                 return;
             }
 
+            var shouldNotify = false;
             lock (_syncRoot)
             {
                 var list = LoadAll();
@@ -66,6 +69,12 @@ namespace XlHub.Services
                 }
 
                 WriteAll(list);
+                shouldNotify = true;
+            }
+
+            if (shouldNotify)
+            {
+                RaiseStoreChanged();
             }
         }
 
@@ -76,11 +85,23 @@ namespace XlHub.Services
                 return;
             }
 
+            var shouldNotify = false;
             lock (_syncRoot)
             {
                 var list = LoadAll();
-                list.RemoveAll(w => string.Equals(w.Id, id, StringComparison.OrdinalIgnoreCase));
+                var removedCount = list.RemoveAll(w => string.Equals(w.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (removedCount == 0)
+                {
+                    return;
+                }
+
                 WriteAll(list);
+                shouldNotify = true;
+            }
+
+            if (shouldNotify)
+            {
+                RaiseStoreChanged();
             }
         }
 
@@ -111,6 +132,18 @@ namespace XlHub.Services
                     }
                 }
                 catch { }
+            }
+        }
+
+        private void RaiseStoreChanged()
+        {
+            try
+            {
+                StoreChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RaiseStoreChanged), exception);
             }
         }
     }
