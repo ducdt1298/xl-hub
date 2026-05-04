@@ -284,6 +284,7 @@ namespace XlHub.Services
                     WorkbookName = record.WorkbookName ?? string.Empty,
                     SheetName = record.SheetName ?? string.Empty,
                     CellAddress = record.CellAddress ?? string.Empty,
+                    NamedRangeName = record.NamedRangeName ?? string.Empty,
                     CreatedAtUtc = record.CreatedAtUtc ?? DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                     UpdatedAtUtc = record.UpdatedAtUtc ?? DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                 })
@@ -415,5 +416,8 @@ namespace XlHub.Services
 
         [DataMember(Order = 8)]
         public string UpdatedAtUtc { get; set; }
+
+        [DataMember(Order = 9, EmitDefaultValue = false)]
+        public string NamedRangeName { get; set; }
     }
 }

@@ -13,6 +13,7 @@ namespace XlHub.Models
         private string _workbookName;
         private string _sheetName;
         private string _cellAddress;
+        private string _namedRangeName;
         private DateTime _createdAtUtc;
         private DateTime _updatedAtUtc;
 
@@ -74,6 +75,12 @@ namespace XlHub.Models
                     OnPropertyChanged(nameof(LocationText));
                 }
             }
+        }
+
+        public string NamedRangeName
+        {
+            get => _namedRangeName;
+            set => SetProperty(ref _namedRangeName, value);
         }
 
         public DateTime CreatedAtUtc

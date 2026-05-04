@@ -81,7 +81,8 @@ namespace XlHub
                     ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
                     ShowNotesTab = currentState.ShowNotesTab,
-                    ShowWorkspacesTab = currentState.ShowWorkspacesTab
+                    ShowWorkspacesTab = currentState.ShowWorkspacesTab,
+                    UseNamedRangesForNotes = currentState.UseNamedRangesForNotes
                 };
                 var dialog = new NavigatorSettingsWindow(snapshot);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
@@ -118,6 +119,7 @@ namespace XlHub
                     paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);
                     paneStateService.UpdateShowNotesTab(result.ShowNotesTab);
                     paneStateService.UpdateShowWorkspacesTab(result.ShowWorkspacesTab);
+                    paneStateService.UpdateUseNamedRangesForNotes(result.UseNamedRangesForNotes);
                     InvalidateRibbon();
                 }
             }

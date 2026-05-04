@@ -16,6 +16,7 @@ namespace XlHub.Services
         private const int NativeSheetMetadataWatcherIntervalMilliseconds = 750;
         private const int ShowWindowRestore = 9;
         private const string PersonalWorkbookName = "PERSONAL.XLSB";
+        private const string NoteNamedRangePrefix = "XLHub_Note_";
 
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
@@ -69,6 +70,8 @@ namespace XlHub.Services
         public event EventHandler SheetCatalogChanged;
 
         public event EventHandler ActiveWindowChanged;
+
+        public event EventHandler WorkbookNoteLocationsChanged;
 
         public event EventHandler<WorkbookNotesMigrationEventArgs> WorkbookNotesMigrationRequested;
 
@@ -125,6 +128,91 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(GetActiveCellAddress), exception);
                 return null;
+            }
+        }
+
+        public NoteNamedRangeCreationResult TryCreateNoteNamedRangeForActiveCell(string noteId)
+        {
+            if (_disposed)
+            {
+                return new NoteNamedRangeCreationResult(
+                    false,
+                    error: new InvalidOperationException("Cell activation service is no longer available."));
+            }
+
+            try
+            {
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new NoteNamedRangeCreationResult(
+                        false,
+                        error: new InvalidOperationException("No supported active workbook is available."));
+                }
+
+                if (!(_application?.ActiveCell is Excel.Range activeCell))
+                {
+                    return new NoteNamedRangeCreationResult(
+                        false,
+                        error: new InvalidOperationException("No active cell is available."));
+                }
+
+                var worksheet = activeCell.Worksheet as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    return new NoteNamedRangeCreationResult(
+                        false,
+                        error: new InvalidOperationException("No supported active worksheet is available."));
+                }
+
+                var namedRangeName = BuildNoteNamedRangeName(noteId);
+                TryDeleteWorkbookName(workbook, namedRangeName);
+
+                var refersToFormula = BuildRefersToFormula(worksheet, activeCell);
+                var createdName = workbook.Names.Add(
+                    Name: namedRangeName,
+                    RefersTo: refersToFormula);
+                if (createdName != null)
+                {
+                    createdName.Visible = false;
+                }
+
+                var location = CreateLocationFromRange(activeCell);
+                return new NoteNamedRangeCreationResult(
+                    true,
+                    namedRangeName,
+                    location.SheetName,
+                    location.CellAddress);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryCreateNoteNamedRangeForActiveCell), exception);
+                return new NoteNamedRangeCreationResult(false, error: exception);
+            }
+        }
+
+        public NoteCellLocation TryResolveNoteNamedRange(string workbookKey, string namedRangeName)
+        {
+            if (string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotRequested);
+            }
+
+            try
+            {
+                var workbook = FindWorkbookByKey(workbookKey);
+                if (workbook == null)
+                {
+                    return new NoteCellLocation(NoteNamedRangeResolveStatus.NotFound);
+                }
+
+                return TryResolveNoteNamedRange(workbook, namedRangeName, out _);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryResolveNoteNamedRange), exception);
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
             }
         }
 
@@ -745,6 +833,114 @@ namespace XlHub.Services
             });
         }
 
+        public void ActivateNoteCell(
+            string workbookKey,
+            string sheetName,
+            string cellAddress,
+            string namedRangeName,
+            Action<CellActivationCompletion> onCompleted = null)
+        {
+            if (string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                ActivateCell(workbookKey, sheetName, cellAddress, onCompleted);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(workbookKey))
+            {
+                PublishCellActivationCompletion(
+                    onCompleted,
+                    new CellActivationCompletion(
+                        false,
+                        new InvalidOperationException("A workbook is required.")));
+                return;
+            }
+
+            if (_disposed)
+            {
+                PublishCellActivationCompletion(
+                    onCompleted,
+                    new CellActivationCompletion(
+                        false,
+                        new InvalidOperationException("Cell activation service is no longer available.")));
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The workbook for this note is no longer open.")));
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    var location = TryResolveNoteNamedRange(workbook, namedRangeName, out var targetRange);
+                    if (!location.IsResolved || targetRange == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                CreateNamedRangeActivationException(location)));
+                        return;
+                    }
+
+                    var targetWorksheet = targetRange.Worksheet as Excel.Worksheet;
+                    targetWorksheet?.Activate();
+                    targetRange.Select();
+
+                    PublishCellActivationCompletion(
+                        onCompleted,
+                        new CellActivationCompletion(
+                            true,
+                            sheetName: location.SheetName,
+                            cellAddress: location.CellAddress));
+                }
+                catch (COMException exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ActivateNoteCell), exception);
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ActivateNoteCell), exception);
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
+                }
+            });
+        }
+
+        public void DeleteNoteNamedRange(string workbookKey, string namedRangeName)
+        {
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                string.IsNullOrWhiteSpace(namedRangeName) ||
+                _disposed)
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    TryDeleteWorkbookName(workbook, namedRangeName);
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(DeleteNoteNamedRange), exception);
+                }
+            });
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -769,6 +965,7 @@ namespace XlHub.Services
             _applicationEvents.WorkbookActivate += OnWorkbookActivate;
             _applicationEvents.WorkbookAfterSave += OnWorkbookAfterSave;
             _applicationEvents.SheetBeforeDelete += OnSheetBeforeDelete;
+            _applicationEvents.SheetChange += OnSheetChange;
             _applicationEvents.SheetActivate += OnSheetActivate;
             _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
@@ -787,6 +984,7 @@ namespace XlHub.Services
                 _applicationEvents.WorkbookActivate -= OnWorkbookActivate;
                 _applicationEvents.WorkbookAfterSave -= OnWorkbookAfterSave;
                 _applicationEvents.SheetBeforeDelete -= OnSheetBeforeDelete;
+                _applicationEvents.SheetChange -= OnSheetChange;
                 _applicationEvents.SheetActivate -= OnSheetActivate;
                 _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
@@ -1588,6 +1786,193 @@ namespace XlHub.Services
             }
         }
 
+        private NoteCellLocation TryResolveNoteNamedRange(
+            Excel.Workbook workbook,
+            string namedRangeName,
+            out Excel.Range targetRange)
+        {
+            targetRange = null;
+
+            if (workbook == null || string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotRequested);
+            }
+
+            var workbookName = FindWorkbookName(workbook, namedRangeName);
+            if (workbookName == null)
+            {
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotFound);
+            }
+
+            try
+            {
+                targetRange = GetFirstCell(workbookName.RefersToRange as Excel.Range);
+                return targetRange == null
+                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.Failed)
+                    : CreateLocationFromRange(targetRange);
+            }
+            catch (COMException exception)
+            {
+                return NameRefersToInvalidReference(workbookName)
+                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.InvalidReference, error: exception)
+                    : new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryResolveNoteNamedRange), exception);
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
+            }
+        }
+
+        private static Excel.Name FindWorkbookName(Excel.Workbook workbook, string namedRangeName)
+        {
+            if (workbook == null || string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                return null;
+            }
+
+            try
+            {
+                return workbook.Names.Item(namedRangeName) as Excel.Name;
+            }
+            catch (Exception)
+            {
+            }
+
+            try
+            {
+                foreach (Excel.Name workbookName in workbook.Names)
+                {
+                    try
+                    {
+                        if (string.Equals(workbookName.Name, namedRangeName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return workbookName;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            return null;
+        }
+
+        private static void TryDeleteWorkbookName(Excel.Workbook workbook, string namedRangeName)
+        {
+            try
+            {
+                var workbookName = FindWorkbookName(workbook, namedRangeName);
+                workbookName?.Delete();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryDeleteWorkbookName), exception);
+            }
+        }
+
+        private static Excel.Range GetFirstCell(Excel.Range range)
+        {
+            if (range == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                dynamic cells = range.Cells;
+                return cells[1, 1] as Excel.Range;
+            }
+            catch (Exception)
+            {
+                return range;
+            }
+        }
+
+        private static NoteCellLocation CreateLocationFromRange(Excel.Range range)
+        {
+            if (range == null)
+            {
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed);
+            }
+
+            try
+            {
+                var worksheet = range.Worksheet as Excel.Worksheet;
+                var sheetName = worksheet?.Name ?? string.Empty;
+                dynamic rangeDynamic = range;
+                var cellAddress = rangeDynamic.Address[false, false, Excel.XlReferenceStyle.xlA1] as string;
+                return string.IsNullOrWhiteSpace(sheetName) || string.IsNullOrWhiteSpace(cellAddress)
+                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.Failed)
+                    : new NoteCellLocation(NoteNamedRangeResolveStatus.Resolved, sheetName, cellAddress);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CreateLocationFromRange), exception);
+                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
+            }
+        }
+
+        private static bool NameRefersToInvalidReference(Excel.Name workbookName)
+        {
+            try
+            {
+                var refersTo = workbookName?.RefersTo as string;
+                return !string.IsNullOrWhiteSpace(refersTo) &&
+                       refersTo.IndexOf("#REF!", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static InvalidOperationException CreateNamedRangeActivationException(NoteCellLocation location)
+        {
+            switch (location?.Status ?? NoteNamedRangeResolveStatus.Failed)
+            {
+                case NoteNamedRangeResolveStatus.NotFound:
+                    return new InvalidOperationException("The named range saved with this note could not be found.");
+                case NoteNamedRangeResolveStatus.InvalidReference:
+                    return new InvalidOperationException("The cell saved with this note was deleted.");
+                default:
+                    return new InvalidOperationException("The named range saved with this note could not be resolved.");
+            }
+        }
+
+        private static string BuildNoteNamedRangeName(string noteId)
+        {
+            var source = string.IsNullOrWhiteSpace(noteId)
+                ? Guid.NewGuid().ToString("N")
+                : noteId.Trim();
+            var characters = source
+                .Select(character => char.IsLetterOrDigit(character) || character == '_' ? character : '_')
+                .ToArray();
+            var suffix = new string(characters).Trim('_');
+            if (string.IsNullOrWhiteSpace(suffix))
+            {
+                suffix = Guid.NewGuid().ToString("N");
+            }
+
+            return NoteNamedRangePrefix + suffix;
+        }
+
+        private static string BuildRefersToFormula(Excel.Worksheet worksheet, Excel.Range range)
+        {
+            dynamic rangeDynamic = range;
+            var address = rangeDynamic.Address[true, true, Excel.XlReferenceStyle.xlA1, false] as string;
+            return "=" + QuoteWorksheetName(worksheet?.Name) + "!" + address;
+        }
+
+        private static string QuoteWorksheetName(string sheetName)
+        {
+            return "'" + (sheetName ?? string.Empty).Replace("'", "''") + "'";
+        }
+
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
             if (e.ChangeKind == PaneStateChangeKind.WorkbookShortcutKeys)
@@ -2098,6 +2483,9 @@ namespace XlHub.Services
             }
         }
 
+        private void RaiseWorkbookNoteLocationsChanged() =>
+            RaiseEventSafely(WorkbookNoteLocationsChanged, nameof(WorkbookNoteLocationsChanged));
+
         private void OnWorkbookOpen(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
@@ -2169,6 +2557,9 @@ namespace XlHub.Services
 
         private void OnSheetBeforeDelete(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
+
+        private void OnSheetChange(object sheet, Excel.Range target) =>
+            RaiseWorkbookNoteLocationsChanged();
 
         private void OnSheetActivate(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);

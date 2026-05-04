@@ -146,6 +146,7 @@ namespace XlHub.Services
                     Body = body,
                     SheetName = metadata.SheetName ?? string.Empty,
                     CellAddress = metadata.CellAddress ?? string.Empty,
+                    NamedRangeName = metadata.NamedRangeName ?? string.Empty,
                     CreatedAtUtc = metadata.CreatedAtUtc,
                     UpdatedAtUtc = metadata.UpdatedAtUtc
                 });
@@ -180,6 +181,7 @@ namespace XlHub.Services
                 Id = note.Id ?? string.Empty,
                 SheetName = note.SheetName ?? string.Empty,
                 CellAddress = note.CellAddress ?? string.Empty,
+                NamedRangeName = note.NamedRangeName ?? string.Empty,
                 CreatedAtUtc = note.CreatedAtUtc ?? DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 UpdatedAtUtc = note.UpdatedAtUtc ?? DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
             };
@@ -295,6 +297,9 @@ namespace XlHub.Services
 
         [DataMember(Name = "updatedAtUtc", Order = 4)]
         public string UpdatedAtUtc { get; set; }
+
+        [DataMember(Name = "namedRangeName", Order = 5, EmitDefaultValue = false)]
+        public string NamedRangeName { get; set; }
     }
 
     internal sealed class MarkdownMarkers

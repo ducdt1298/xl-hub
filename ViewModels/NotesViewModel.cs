@@ -19,6 +19,7 @@ namespace XlHub.ViewModels
         private readonly WorkbookNotesStoreService _notesStoreService;
         private readonly Dispatcher _dispatcher;
         private readonly DispatcherTimer _saveDebounceTimer;
+        private readonly DispatcherTimer _locationRefreshDebounceTimer;
 
         private WorkbookNoteItem _selectedNote;
         private string _searchText = string.Empty;
@@ -69,9 +70,17 @@ namespace XlHub.ViewModels
                 _dispatcher);
             _saveDebounceTimer.Stop();
 
+            _locationRefreshDebounceTimer = new DispatcherTimer(
+                TimeSpan.FromMilliseconds(250),
+                DispatcherPriority.Background,
+                OnLocationRefreshDebounceTick,
+                _dispatcher);
+            _locationRefreshDebounceTimer.Stop();
+
             _excelService.WorkbookCatalogChanged += OnWorkbookContextChanged;
             _excelService.SheetCatalogChanged += OnWorkbookContextChanged;
             _excelService.ActiveWindowChanged += OnWorkbookContextChanged;
+            _excelService.WorkbookNoteLocationsChanged += OnWorkbookNoteLocationsChanged;
             _excelService.WorkbookNotesMigrationRequested += OnWorkbookNotesMigrationRequested;
 
             SyncActiveWorkbookContext(forceReload: true);
@@ -173,9 +182,12 @@ namespace XlHub.ViewModels
 
             _saveDebounceTimer.Stop();
             _saveDebounceTimer.Tick -= OnSaveDebounceTick;
+            _locationRefreshDebounceTimer.Stop();
+            _locationRefreshDebounceTimer.Tick -= OnLocationRefreshDebounceTick;
             _excelService.WorkbookCatalogChanged -= OnWorkbookContextChanged;
             _excelService.SheetCatalogChanged -= OnWorkbookContextChanged;
             _excelService.ActiveWindowChanged -= OnWorkbookContextChanged;
+            _excelService.WorkbookNoteLocationsChanged -= OnWorkbookNoteLocationsChanged;
             _excelService.WorkbookNotesMigrationRequested -= OnWorkbookNotesMigrationRequested;
             UnsubscribeFromSelectedNote();
         }
@@ -183,6 +195,12 @@ namespace XlHub.ViewModels
         private void OnWorkbookContextChanged(object sender, EventArgs e)
         {
             SyncActiveWorkbookContext(forceReload: false);
+            QueueNamedRangeLocationRefresh();
+        }
+
+        private void OnWorkbookNoteLocationsChanged(object sender, EventArgs e)
+        {
+            QueueNamedRangeLocationRefresh();
         }
 
         private void SyncActiveWorkbookContext(bool forceReload)
@@ -269,6 +287,7 @@ namespace XlHub.ViewModels
                 .ToList();
 
             ReplaceNotes(notes, notes.FirstOrDefault());
+            RefreshNamedRangeLocationsForCurrentWorkbook(persistChanges: true);
             StatusText = loadResult.HadReadError
                 ? "Could not read this workbook's notes. Started with an empty list."
                 : string.Format(
@@ -289,15 +308,41 @@ namespace XlHub.ViewModels
             SetSearchText(string.Empty, refreshVisibleNotes: true);
 
             var now = DateTime.UtcNow;
+            var noteId = Guid.NewGuid().ToString("N");
+            var sheetName = _excelService.GetActiveSheetName() ?? string.Empty;
+            var cellAddress = _excelService.GetActiveCellAddress() ?? string.Empty;
+            var namedRangeName = string.Empty;
+            var namedRangeCreationFailed = false;
+
+            if (ShouldUseNamedRangesForNewNotes())
+            {
+                var namedRangeResult = _excelService.TryCreateNoteNamedRangeForActiveCell(noteId);
+                if (namedRangeResult?.IsSuccess == true)
+                {
+                    namedRangeName = namedRangeResult.NamedRangeName ?? string.Empty;
+                    sheetName = string.IsNullOrWhiteSpace(namedRangeResult.SheetName)
+                        ? sheetName
+                        : namedRangeResult.SheetName;
+                    cellAddress = string.IsNullOrWhiteSpace(namedRangeResult.CellAddress)
+                        ? cellAddress
+                        : namedRangeResult.CellAddress;
+                }
+                else
+                {
+                    namedRangeCreationFailed = true;
+                }
+            }
+
             var note = new WorkbookNoteItem
             {
-                Id = Guid.NewGuid().ToString("N"),
+                Id = noteId,
                 Title = string.Empty,
                 Body = string.Empty,
                 WorkbookKey = _currentWorkbookKey,
                 WorkbookName = _currentWorkbookName,
-                SheetName = _excelService.GetActiveSheetName() ?? string.Empty,
-                CellAddress = _excelService.GetActiveCellAddress() ?? string.Empty,
+                SheetName = sheetName,
+                CellAddress = cellAddress,
+                NamedRangeName = namedRangeName,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now
             };
@@ -306,7 +351,7 @@ namespace XlHub.ViewModels
             RefreshVisibleNotes(note);
             OnPropertyChanged(nameof(HasNotes));
             RaiseCommandStates();
-            PersistNotes();
+            PersistNotes(namedRangeCreationFailed ? "Saved note without named range." : "Saved.");
         }
 
         private void DeleteSelectedNote()
@@ -321,6 +366,9 @@ namespace XlHub.ViewModels
             var removedNote = SelectedNote;
             var removedIndex = GetVisibleNotesSnapshot()
                 .FindIndex(note => ReferenceEquals(note, removedNote));
+            _excelService.DeleteNoteNamedRange(
+                string.IsNullOrWhiteSpace(removedNote.WorkbookKey) ? _currentWorkbookKey : removedNote.WorkbookKey,
+                removedNote.NamedRangeName);
             Notes.Remove(removedNote);
             RefreshVisibleNotes(preferredVisibleIndex: removedIndex);
 
@@ -340,15 +388,25 @@ namespace XlHub.ViewModels
             StatusText = "Navigating...";
 
             var targetNote = SelectedNote;
-            _excelService.ActivateCell(
+            _excelService.ActivateNoteCell(
                 targetNote.WorkbookKey,
                 targetNote.SheetName,
                 targetNote.CellAddress,
+                targetNote.NamedRangeName,
                 completion => RunOnDispatcher(() =>
                 {
                     if (_disposed)
                     {
                         return;
+                    }
+
+                    if (completion?.IsSuccess == true)
+                    {
+                        ApplyResolvedLocationToNote(
+                            targetNote,
+                            completion.SheetName,
+                            completion.CellAddress,
+                            persistChanges: true);
                     }
 
                     StatusText = completion?.IsSuccess == true
@@ -482,6 +540,12 @@ namespace XlHub.ViewModels
             FlushPendingSave();
         }
 
+        private void OnLocationRefreshDebounceTick(object sender, EventArgs e)
+        {
+            _locationRefreshDebounceTimer.Stop();
+            RefreshNamedRangeLocationsForCurrentWorkbook(persistChanges: true);
+        }
+
         private void SelectedNote_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (_disposed ||
@@ -549,7 +613,104 @@ namespace XlHub.ViewModels
             PersistNotes();
         }
 
-        private void PersistNotes(string successStatusText = "Saved.")
+        private void QueueNamedRangeLocationRefresh()
+        {
+            RunOnDispatcher(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _locationRefreshDebounceTimer.Stop();
+                _locationRefreshDebounceTimer.Start();
+            });
+        }
+
+        private void RefreshNamedRangeLocationsForCurrentWorkbook(bool persistChanges)
+        {
+            if (_disposed || !HasActiveWorkbook || Notes.Count == 0)
+            {
+                return;
+            }
+
+            var changed = false;
+            foreach (var note in Notes)
+            {
+                if (note == null || string.IsNullOrWhiteSpace(note.NamedRangeName))
+                {
+                    continue;
+                }
+
+                var location = _excelService.TryResolveNoteNamedRange(_currentWorkbookKey, note.NamedRangeName);
+                if (!location.IsResolved)
+                {
+                    continue;
+                }
+
+                changed |= ApplyResolvedLocationToNote(
+                    note,
+                    location.SheetName,
+                    location.CellAddress,
+                    persistChanges: false);
+            }
+
+            if (!changed)
+            {
+                return;
+            }
+
+            RefreshVisibleNotes(SelectedNote, allowSelectionChange: false);
+            if (persistChanges)
+            {
+                PersistNotes(updateStatusText: false);
+            }
+        }
+
+        private bool ApplyResolvedLocationToNote(
+            WorkbookNoteItem note,
+            string sheetName,
+            string cellAddress,
+            bool persistChanges)
+        {
+            if (note == null)
+            {
+                return false;
+            }
+
+            var changed = false;
+            _isInternalNoteMutation = true;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(sheetName) &&
+                    !string.Equals(note.SheetName, sheetName, StringComparison.Ordinal))
+                {
+                    note.SheetName = sheetName;
+                    changed = true;
+                }
+
+                if (!string.IsNullOrWhiteSpace(cellAddress) &&
+                    !string.Equals(note.CellAddress, cellAddress, StringComparison.Ordinal))
+                {
+                    note.CellAddress = cellAddress;
+                    changed = true;
+                }
+            }
+            finally
+            {
+                _isInternalNoteMutation = false;
+            }
+
+            if (changed && persistChanges)
+            {
+                RefreshVisibleNotes(note, allowSelectionChange: false);
+                PersistNotes(updateStatusText: false);
+            }
+
+            return changed;
+        }
+
+        private void PersistNotes(string successStatusText = "Saved.", bool updateStatusText = true)
         {
             try
             {
@@ -569,6 +730,7 @@ namespace XlHub.ViewModels
                             WorkbookName = _currentWorkbookName,
                             SheetName = note.SheetName ?? string.Empty,
                             CellAddress = note.CellAddress ?? string.Empty,
+                            NamedRangeName = note.NamedRangeName ?? string.Empty,
                             CreatedAtUtc = note.CreatedAtUtc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture),
                             UpdatedAtUtc = note.UpdatedAtUtc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
                         })
@@ -576,7 +738,10 @@ namespace XlHub.ViewModels
                 };
 
                 _notesStoreService.SaveWorkbookNotes(document);
-                StatusText = successStatusText;
+                if (updateStatusText)
+                {
+                    StatusText = successStatusText;
+                }
             }
             catch (Exception exception)
             {
@@ -789,6 +954,7 @@ namespace XlHub.ViewModels
                 WorkbookName = _currentWorkbookName,
                 SheetName = note?.SheetName ?? string.Empty,
                 CellAddress = note?.CellAddress ?? string.Empty,
+                NamedRangeName = note?.NamedRangeName ?? string.Empty,
                 CreatedAtUtc = createdAtUtc.ToString("o", CultureInfo.InvariantCulture),
                 UpdatedAtUtc = updatedAtUtc.ToString("o", CultureInfo.InvariantCulture)
             };
@@ -803,6 +969,23 @@ namespace XlHub.ViewModels
                 updatedAtUtc = createdAtUtc;
             }
 
+            var sheetName = record.SheetName ?? string.Empty;
+            var cellAddress = record.CellAddress ?? string.Empty;
+            var namedRangeName = record.NamedRangeName ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                var location = _excelService.TryResolveNoteNamedRange(_currentWorkbookKey, namedRangeName);
+                if (location.IsResolved)
+                {
+                    sheetName = location.SheetName ?? sheetName;
+                    cellAddress = location.CellAddress ?? cellAddress;
+                }
+                else
+                {
+                    namedRangeName = string.Empty;
+                }
+            }
+
             return new WorkbookNoteRecord
             {
                 Id = record.Id,
@@ -810,8 +993,9 @@ namespace XlHub.ViewModels
                 Body = record.Body ?? string.Empty,
                 WorkbookKey = _currentWorkbookKey,
                 WorkbookName = _currentWorkbookName,
-                SheetName = record.SheetName ?? string.Empty,
-                CellAddress = record.CellAddress ?? string.Empty,
+                SheetName = sheetName,
+                CellAddress = cellAddress,
+                NamedRangeName = namedRangeName,
                 CreatedAtUtc = createdAtUtc.ToString("o", CultureInfo.InvariantCulture),
                 UpdatedAtUtc = updatedAtUtc.ToString("o", CultureInfo.InvariantCulture)
             };
@@ -866,6 +1050,11 @@ namespace XlHub.ViewModels
                    value.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0;
         }
 
+        private static bool ShouldUseNamedRangesForNewNotes()
+        {
+            return AddInContext.PaneStateService?.CurrentState.UseNamedRangesForNotes != false;
+        }
+
         private string GetDefaultNotesDirectory()
         {
             if (!string.IsNullOrWhiteSpace(_currentWorkbookFullPath))
@@ -912,6 +1101,7 @@ namespace XlHub.ViewModels
                 WorkbookName = _currentWorkbookName,
                 SheetName = record.SheetName ?? string.Empty,
                 CellAddress = record.CellAddress ?? string.Empty,
+                NamedRangeName = record.NamedRangeName ?? string.Empty,
                 CreatedAtUtc = createdAtUtc,
                 UpdatedAtUtc = updatedAtUtc < createdAtUtc ? createdAtUtc : updatedAtUtc
             };

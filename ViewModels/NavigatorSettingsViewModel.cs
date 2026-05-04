@@ -30,6 +30,8 @@ namespace XlHub.ViewModels
         public bool ShowNotesTab { get; set; }
 
         public bool ShowWorkspacesTab { get; set; }
+
+        public bool UseNamedRangesForNotes { get; set; } = true;
     }
 
     internal sealed class NavigatorSettingsViewModel : BaseViewModel
@@ -46,6 +48,7 @@ namespace XlHub.ViewModels
         private int _performanceMonitorIntervalSeconds;
         private bool _showNotesTab;
         private bool _showWorkspacesTab;
+        private bool _useNamedRangesForNotes;
         private string _nextWorkbookKey;
         private string _prevWorkbookKey;
         private string _linkedWorkbookKey;
@@ -59,6 +62,7 @@ namespace XlHub.ViewModels
             {
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Tabs, "Tabs", "Visible tabs"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Navigator, "Navigator", "Layout and workbooks"),
+                new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Notes, "Notes", "Cell links"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Panel, "Panel", "Pane position"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Performance, "Performance", "Monitor display"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Keyboard, "Keyboard", "Shortcuts")
@@ -108,6 +112,7 @@ namespace XlHub.ViewModels
                 snapshot.PerformanceMonitorIntervalSeconds);
             ShowNotesTab = snapshot.ShowNotesTab;
             ShowWorkspacesTab = snapshot.ShowWorkspacesTab;
+            UseNamedRangesForNotes = snapshot.UseNamedRangesForNotes;
             NextWorkbookKey = NormalizeShortcut(snapshot.NextWorkbookKey, PaneState.DefaultNextWorkbookKey);
             PrevWorkbookKey = NormalizeShortcut(snapshot.PrevWorkbookKey, PaneState.DefaultPrevWorkbookKey);
             LinkedWorkbookKey = NormalizeShortcut(snapshot.LinkedWorkbookKey, PaneState.DefaultLinkedWorkbookKey);
@@ -194,6 +199,12 @@ namespace XlHub.ViewModels
         {
             get => _showWorkspacesTab;
             set => SetProperty(ref _showWorkspacesTab, value);
+        }
+
+        public bool UseNamedRangesForNotes
+        {
+            get => _useNamedRangesForNotes;
+            set => SetProperty(ref _useNamedRangesForNotes, value);
         }
 
         public string NextWorkbookKey
@@ -367,7 +378,8 @@ namespace XlHub.ViewModels
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
                 ShowNotesTab = ShowNotesTab,
-                ShowWorkspacesTab = ShowWorkspacesTab
+                ShowWorkspacesTab = ShowWorkspacesTab,
+                UseNamedRangesForNotes = UseNamedRangesForNotes
             };
         }
 
@@ -469,6 +481,7 @@ namespace XlHub.ViewModels
         public const string Panel = "Panel";
         public const string Performance = "Performance";
         public const string Tabs = "Tabs";
+        public const string Notes = "Notes";
         public const string Keyboard = "Keyboard";
     }
 }

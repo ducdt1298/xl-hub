@@ -178,6 +178,14 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateUseNamedRangesForNotes(bool enabled)
+        {
+            UpdateState(
+                state => state.UseNamedRangesForNotes = enabled,
+                PaneStateChangeKind.UseNamedRangesForNotes,
+                null);
+        }
+
         public void UpdateShowPerformanceMonitor(bool enabled)
         {
             UpdateState(
@@ -403,6 +411,7 @@ namespace XlHub.Services
         HorizontalLayoutOnPortrait,
         ShowNotesTab,
         ShowWorkspacesTab,
+        UseNamedRangesForNotes,
         ShowPerformanceMonitor,
         PerformanceMonitorIntervalSeconds
     }
@@ -481,6 +490,8 @@ namespace XlHub.Services
 
         public bool ShowWorkspacesTab { get; set; }
 
+        public bool UseNamedRangesForNotes { get; set; } = true;
+
         public bool ShowPerformanceMonitor { get; set; } = true;
 
         public int PerformanceMonitorIntervalSeconds { get; set; } = DefaultPerformanceMonitorIntervalSeconds;
@@ -511,6 +522,7 @@ namespace XlHub.Services
                 HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
                 ShowNotesTab = ShowNotesTab,
                 ShowWorkspacesTab = ShowWorkspacesTab,
+                UseNamedRangesForNotes = UseNamedRangesForNotes,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds
             };
@@ -539,6 +551,7 @@ namespace XlHub.Services
                    HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait &&
                    ShowNotesTab == other.ShowNotesTab &&
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
+                   UseNamedRangesForNotes == other.UseNamedRangesForNotes &&
                    ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
                    PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds;
         }
@@ -686,6 +699,11 @@ namespace XlHub.Services
                 {
                     state.ShowWorkspacesTab = showWorkspacesTab;
                 }
+                else if (key.Equals(nameof(UseNamedRangesForNotes), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var useNamedRangesForNotes))
+                {
+                    state.UseNamedRangesForNotes = useNamedRangesForNotes;
+                }
                 else if (key.Equals(nameof(ShowPerformanceMonitor), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var showPerformanceMonitor))
                 {
@@ -738,6 +756,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(HorizontalLayoutOnPortrait)}={HorizontalLayoutOnPortrait}")
                 .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")
                 .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
+                .AppendLine($"{nameof(UseNamedRangesForNotes)}={UseNamedRangesForNotes}")
                 .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
                 .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();

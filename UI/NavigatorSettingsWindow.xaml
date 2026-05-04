@@ -255,6 +255,34 @@
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Notes">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <TextBlock Text="Notes"
+                                       Style="{StaticResource SettingsTitleTextStyle}" />
+                            <TextBlock Text="Control how notes stay linked to workbook cells."
+                                       Style="{StaticResource SettingsSubtitleTextStyle}" />
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <CheckBox Content="Use named ranges for new cell-linked notes"
+                                              IsChecked="{Binding UseNamedRangesForNotes, Mode=TwoWay}"
+                                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                                    <TextBlock Text="When enabled, new notes create hidden workbook names so their cell links follow row and column insertions or deletions."
+                                               Style="{StaticResource SettingsHelpTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
                                         <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Panel">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
