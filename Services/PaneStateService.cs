@@ -428,14 +428,17 @@ namespace XlHub.Services
         internal const double MinNotesPaneRatio = 0.30;
         internal const double MaxNotesPaneRatio = 0.75;
         internal const double RatioComparisonEpsilon = 0.0001;
-        internal const string DefaultNextWorkbookKey = "%1";
-        internal const string DefaultPrevWorkbookKey = "%`";
-        internal const string DefaultLinkedWorkbookKey = "%2";
+        internal const string DefaultNextWorkbookKey = "%2";
+        internal const string DefaultPrevWorkbookKey = "%1";
+        internal const string DefaultLinkedWorkbookKey = "%`";
         internal const string DefaultGoToShortcutKey = "^g";
         internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
         internal const int DefaultPerformanceMonitorIntervalSeconds = 5;
         internal const int MinPerformanceMonitorIntervalSeconds = 1;
         internal const int MaxPerformanceMonitorIntervalSeconds = 60;
+        private const string LegacyDefaultNextWorkbookKey = "%1";
+        private const string LegacyDefaultPrevWorkbookKey = "%`";
+        private const string LegacyDefaultLinkedWorkbookKey = "%2";
 
         public bool IsPaneVisible { get; set; }
 
@@ -708,6 +711,7 @@ namespace XlHub.Services
                 }
             }
 
+            state.ApplyLegacyDefaultShortcutMigration();
             return state;
         }
 
@@ -821,6 +825,20 @@ namespace XlHub.Services
             }
 
             return true;
+        }
+
+        private void ApplyLegacyDefaultShortcutMigration()
+        {
+            if (!string.Equals(NextWorkbookKey, LegacyDefaultNextWorkbookKey, StringComparison.Ordinal) ||
+                !string.Equals(PrevWorkbookKey, LegacyDefaultPrevWorkbookKey, StringComparison.Ordinal) ||
+                !string.Equals(LinkedWorkbookKey, LegacyDefaultLinkedWorkbookKey, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            NextWorkbookKey = DefaultNextWorkbookKey;
+            PrevWorkbookKey = DefaultPrevWorkbookKey;
+            LinkedWorkbookKey = DefaultLinkedWorkbookKey;
         }
     }
 

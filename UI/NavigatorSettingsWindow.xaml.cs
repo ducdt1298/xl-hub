@@ -1,122 +1,30 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using XlHub.Services;
+using XlHub.ViewModels;
 
 namespace XlHub.UI
 {
     public partial class NavigatorSettingsWindow : Window
     {
-        private const string PressingPrompt = "Press a key...";
+        private readonly NavigatorSettingsViewModel _viewModel;
 
-        internal NavigatorSettingsWindow(
-            WorkbookMonitorMode currentMode,
-            string nextWorkbookKey,
-            string prevWorkbookKey,
-            string linkedWorkbookKey,
-            string goToShortcutKey,
-            WorkbookSyncClosePolicy syncClosePolicy,
-            PanelPositionMode panelPositionMode,
-            bool horizontalLayoutOnPortrait,
-            bool showPerformanceMonitor,
-            int performanceMonitorIntervalSeconds,
-            bool showNotesTab,
-            bool showWorkspacesTab)
+        internal NavigatorSettingsWindow(NavigatorSettingsSnapshot snapshot)
         {
             InitializeComponent();
-            SidebarListBox.SelectedIndex = 0;
-            ApplySelectedSettingsSection();
-
-            SelectedMonitorMode = currentMode;
-            SelectedNextKey = string.IsNullOrWhiteSpace(nextWorkbookKey)
-                ? PaneState.DefaultNextWorkbookKey
-                : nextWorkbookKey;
-            SelectedPrevKey = string.IsNullOrWhiteSpace(prevWorkbookKey)
-                ? PaneState.DefaultPrevWorkbookKey
-                : prevWorkbookKey;
-            SelectedLinkedKey = string.IsNullOrWhiteSpace(linkedWorkbookKey)
-                ? PaneState.DefaultLinkedWorkbookKey
-                : linkedWorkbookKey;
-            SelectedGoToKey = string.IsNullOrWhiteSpace(goToShortcutKey)
-                ? PaneState.DefaultGoToShortcutKey
-                : goToShortcutKey;
-
-            switch (currentMode)
-            {
-                case WorkbookMonitorMode.GroupByMonitor:
-                    GroupByMonitorRadio.IsChecked = true;
-                    break;
-                case WorkbookMonitorMode.CurrentMonitorOnly:
-                    ThisMonitorOnlyRadio.IsChecked = true;
-                    break;
-                default:
-                    AllWorkbooksRadio.IsChecked = true;
-                    break;
-            }
-
-            BreakSyncRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.BreakSync;
-            CascadeCloseRadio.IsChecked = syncClosePolicy == WorkbookSyncClosePolicy.CascadeClose;
-
-            SharedPositionRadio.IsChecked = panelPositionMode != PanelPositionMode.PerMonitor;
-            PerMonitorPositionRadio.IsChecked = panelPositionMode == PanelPositionMode.PerMonitor;
-
-            HorizontalLayoutOnPortraitCheckbox.IsChecked = horizontalLayoutOnPortrait;
-            ShowPerformanceMonitorCheckbox.IsChecked = showPerformanceMonitor;
-            SelectPerformanceMonitorInterval(performanceMonitorIntervalSeconds);
-            ShowNotesTabCheckbox.IsChecked = showNotesTab;
-            ShowWorkspacesTabCheckbox.IsChecked = showWorkspacesTab;
-
-            NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
-            PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
-            LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
-            GoToKeyBox.Text = FormatKeyForDisplay(SelectedGoToKey);
+            _viewModel = new NavigatorSettingsViewModel(snapshot);
+            DataContext = _viewModel;
         }
 
-        internal WorkbookMonitorMode SelectedMonitorMode { get; private set; }
-
-        internal string SelectedNextKey { get; private set; }
-
-        internal string SelectedPrevKey { get; private set; }
-
-        internal string SelectedLinkedKey { get; private set; }
-
-        internal string SelectedGoToKey { get; private set; }
-
-        internal WorkbookSyncClosePolicy SelectedSyncClosePolicy =>
-            CascadeCloseRadio.IsChecked == true
-                ? WorkbookSyncClosePolicy.CascadeClose
-                : WorkbookSyncClosePolicy.BreakSync;
-
-        internal PanelPositionMode SelectedPanelPositionMode =>
-            PerMonitorPositionRadio.IsChecked == true
-                ? PanelPositionMode.PerMonitor
-                : PanelPositionMode.Shared;
-
-        internal bool SelectedHorizontalLayoutOnPortrait =>
-            HorizontalLayoutOnPortraitCheckbox.IsChecked == true;
-
-        internal bool SelectedShowPerformanceMonitor =>
-            ShowPerformanceMonitorCheckbox.IsChecked == true;
-
-        internal int SelectedPerformanceMonitorIntervalSeconds =>
-            GetSelectedPerformanceMonitorIntervalSeconds();
-
-        internal bool SelectedShowNotesTab =>
-            ShowNotesTabCheckbox.IsChecked == true;
-
-        internal bool SelectedShowWorkspacesTab =>
-            ShowWorkspacesTabCheckbox.IsChecked == true;
+        internal NavigatorSettingsSnapshot Result { get; private set; }
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
-            if (HasDuplicateShortcuts())
+            if (_viewModel.HasDuplicateShortcuts())
             {
-                SidebarListBox.SelectedIndex = 1;
-                ApplySelectedSettingsSection();
+                _viewModel.SelectKeyboardSection();
                 MessageBox.Show(
                     this,
                     "Choose different shortcuts for Next workbook, Previous workbook, Linked workbook, and Go To.",
@@ -126,193 +34,67 @@ namespace XlHub.UI
                 return;
             }
 
-            if (GroupByMonitorRadio.IsChecked == true)
-            {
-                SelectedMonitorMode = WorkbookMonitorMode.GroupByMonitor;
-            }
-            else if (ThisMonitorOnlyRadio.IsChecked == true)
-            {
-                SelectedMonitorMode = WorkbookMonitorMode.CurrentMonitorOnly;
-            }
-            else
-            {
-                SelectedMonitorMode = WorkbookMonitorMode.All;
-            }
-
+            Result = _viewModel.CreateSnapshot();
             DialogResult = true;
         }
 
-        private void SidebarListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void ShortcutKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            ApplySelectedSettingsSection();
-        }
-
-        private void ApplySelectedSettingsSection()
-        {
-            var isKeyboard = SidebarListBox.SelectedIndex == 1;
-            if (NavigatorPanel == null || KeyboardPanel == null)
+            e.Handled = true;
+            if (sender is not TextBox textBox ||
+                !TryGetShortcutTarget(textBox.Tag, out var target))
             {
                 return;
             }
 
-            NavigatorPanel.Visibility = isKeyboard ? Visibility.Collapsed : Visibility.Visible;
-            KeyboardPanel.Visibility = isKeyboard ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private void SelectPerformanceMonitorInterval(int seconds)
-        {
-            var normalizedSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(seconds);
-            foreach (var item in PerformanceMonitorIntervalComboBox.Items)
-            {
-                if (item is ComboBoxItem comboBoxItem &&
-                    int.TryParse(comboBoxItem.Tag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemSeconds) &&
-                    itemSeconds == normalizedSeconds)
-                {
-                    PerformanceMonitorIntervalComboBox.SelectedItem = comboBoxItem;
-                    return;
-                }
-            }
-
-            PerformanceMonitorIntervalComboBox.SelectedIndex = 2;
-        }
-
-        private int GetSelectedPerformanceMonitorIntervalSeconds()
-        {
-            if (PerformanceMonitorIntervalComboBox.SelectedItem is ComboBoxItem comboBoxItem &&
-                int.TryParse(comboBoxItem.Tag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
-            {
-                return PaneState.ClampPerformanceMonitorIntervalSeconds(seconds);
-            }
-
-            return PaneState.DefaultPerformanceMonitorIntervalSeconds;
-        }
-
-        private void NextKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            e.Handled = true;
             var captured = TryCaptureKey(e);
             if (captured == null)
             {
                 return;
             }
 
-            SelectedNextKey = captured;
-            NextKeyBox.Text = FormatKeyForDisplay(captured);
+            _viewModel.SetShortcut(target, captured);
+            _viewModel.EndShortcutCapture(target);
         }
 
-        private void PrevKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        private void ShortcutKeyBox_GotFocus(object sender, RoutedEventArgs e)
         {
-            e.Handled = true;
-            var captured = TryCaptureKey(e);
-            if (captured == null)
+            if (sender is TextBox textBox &&
+                TryGetShortcutTarget(textBox.Tag, out var target))
             {
-                return;
-            }
-
-            SelectedPrevKey = captured;
-            PrevKeyBox.Text = FormatKeyForDisplay(captured);
-        }
-
-        private void LinkedKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            e.Handled = true;
-            var captured = TryCaptureKey(e);
-            if (captured == null)
-            {
-                return;
-            }
-
-            SelectedLinkedKey = captured;
-            LinkedKeyBox.Text = FormatKeyForDisplay(captured);
-        }
-
-        private void GoToKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            e.Handled = true;
-            var captured = TryCaptureKey(e);
-            if (captured == null)
-            {
-                return;
-            }
-
-            SelectedGoToKey = captured;
-            GoToKeyBox.Text = FormatKeyForDisplay(captured);
-        }
-
-        private void KeyBox_GotFocus(object sender, RoutedEventArgs e)
-        {
-            if (sender is TextBox textBox)
-            {
-                textBox.Text = PressingPrompt;
+                _viewModel.BeginShortcutCapture(target);
             }
         }
 
-        private void KeyBox_LostFocus(object sender, RoutedEventArgs e)
+        private void ShortcutKeyBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            if (sender is TextBox textBox)
+            if (sender is TextBox textBox &&
+                TryGetShortcutTarget(textBox.Tag, out var target))
             {
-                var key = ReferenceEquals(textBox, NextKeyBox)
-                    ? SelectedNextKey
-                    : ReferenceEquals(textBox, PrevKeyBox)
-                        ? SelectedPrevKey
-                        : ReferenceEquals(textBox, LinkedKeyBox)
-                            ? SelectedLinkedKey
-                            : SelectedGoToKey;
-                textBox.Text = FormatKeyForDisplay(key);
+                _viewModel.EndShortcutCapture(target);
             }
         }
 
-        private void ResetNextKey_Click(object sender, RoutedEventArgs e)
+        private static bool TryGetShortcutTarget(object tag, out ShortcutTarget target)
         {
-            SelectedNextKey = PaneState.DefaultNextWorkbookKey;
-            NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
-        }
-
-        private void ResetPrevKey_Click(object sender, RoutedEventArgs e)
-        {
-            SelectedPrevKey = PaneState.DefaultPrevWorkbookKey;
-            PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
-        }
-
-        private void ResetLinkedKey_Click(object sender, RoutedEventArgs e)
-        {
-            SelectedLinkedKey = PaneState.DefaultLinkedWorkbookKey;
-            LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
-        }
-
-        private void ResetGoToKey_Click(object sender, RoutedEventArgs e)
-        {
-            SelectedGoToKey = PaneState.DefaultGoToShortcutKey;
-            GoToKeyBox.Text = FormatKeyForDisplay(SelectedGoToKey);
-        }
-
-        private bool HasDuplicateShortcuts()
-        {
-            var shortcuts = new[]
+            switch (tag?.ToString())
             {
-                SelectedNextKey,
-                SelectedPrevKey,
-                SelectedLinkedKey,
-                SelectedGoToKey
-            };
-
-            for (var leftIndex = 0; leftIndex < shortcuts.Length; leftIndex++)
-            {
-                if (string.IsNullOrWhiteSpace(shortcuts[leftIndex]))
-                {
-                    continue;
-                }
-
-                for (var rightIndex = leftIndex + 1; rightIndex < shortcuts.Length; rightIndex++)
-                {
-                    if (string.Equals(shortcuts[leftIndex], shortcuts[rightIndex], StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
+                case "Next":
+                    target = ShortcutTarget.Next;
+                    return true;
+                case "Previous":
+                    target = ShortcutTarget.Previous;
+                    return true;
+                case "Linked":
+                    target = ShortcutTarget.Linked;
+                    return true;
+                case "GoTo":
+                    target = ShortcutTarget.GoTo;
+                    return true;
+                default:
+                    target = default;
+                    return false;
             }
-
-            return false;
         }
 
         private static string TryCaptureKey(KeyEventArgs e)
@@ -433,53 +215,6 @@ namespace XlHub.UI
                 default:
                     return null;
             }
-        }
-
-        private static string FormatKeyForDisplay(string onKey)
-        {
-            if (string.IsNullOrEmpty(onKey))
-            {
-                return string.Empty;
-            }
-
-            var parts = new List<string>();
-            var index = 0;
-            while (index < onKey.Length &&
-                   (onKey[index] == '%' || onKey[index] == '^' || onKey[index] == '+'))
-            {
-                switch (onKey[index])
-                {
-                    case '%':
-                        parts.Add("Alt");
-                        break;
-                    case '^':
-                        parts.Add("Ctrl");
-                        break;
-                    case '+':
-                        parts.Add("Shift");
-                        break;
-                }
-
-                index++;
-            }
-
-            if (index >= onKey.Length)
-            {
-                return string.Join(" + ", parts);
-            }
-
-            var remainder = onKey.Substring(index);
-            if (remainder.StartsWith("{", StringComparison.Ordinal) &&
-                remainder.EndsWith("}", StringComparison.Ordinal))
-            {
-                parts.Add(remainder.Substring(1, remainder.Length - 2));
-            }
-            else
-            {
-                parts.Add(remainder.ToUpperInvariant());
-            }
-
-            return string.Join(" + ", parts);
         }
     }
 }

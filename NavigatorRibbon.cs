@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using ExcelDna.Integration.CustomUI;
 using XlHub.Services;
 using XlHub.UI;
+using XlHub.ViewModels;
 using IRibbonControl = ExcelDna.Integration.CustomUI.IRibbonControl;
 using IRibbonUI = ExcelDna.Integration.CustomUI.IRibbonUI;
 
@@ -67,19 +68,22 @@ namespace XlHub
             {
                 shortcutScope = AddInContext.ExcelService?.SuspendWorkbookShortcuts();
                 var currentState = paneStateService.CurrentState;
-                var dialog = new NavigatorSettingsWindow(
-                    currentState.WorkbookMonitorMode,
-                    currentState.NextWorkbookKey,
-                    currentState.PrevWorkbookKey,
-                    currentState.LinkedWorkbookKey,
-                    currentState.GoToShortcutKey,
-                    currentState.WorkbookSyncClosePolicy,
-                    currentState.PanelPositionMode,
-                    currentState.HorizontalLayoutOnPortrait,
-                    currentState.ShowPerformanceMonitor,
-                    currentState.PerformanceMonitorIntervalSeconds,
-                    currentState.ShowNotesTab,
-                    currentState.ShowWorkspacesTab);
+                var snapshot = new NavigatorSettingsSnapshot
+                {
+                    WorkbookMonitorMode = currentState.WorkbookMonitorMode,
+                    NextWorkbookKey = currentState.NextWorkbookKey,
+                    PrevWorkbookKey = currentState.PrevWorkbookKey,
+                    LinkedWorkbookKey = currentState.LinkedWorkbookKey,
+                    GoToShortcutKey = currentState.GoToShortcutKey,
+                    WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
+                    PanelPositionMode = currentState.PanelPositionMode,
+                    HorizontalLayoutOnPortrait = currentState.HorizontalLayoutOnPortrait,
+                    ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
+                    PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
+                    ShowNotesTab = currentState.ShowNotesTab,
+                    ShowWorkspacesTab = currentState.ShowWorkspacesTab
+                };
+                var dialog = new NavigatorSettingsWindow(snapshot);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
                 {
@@ -88,26 +92,32 @@ namespace XlHub
 
                 if (dialog.ShowDialog() == true)
                 {
-                    paneStateService.UpdateWorkbookMonitorMode(dialog.SelectedMonitorMode);
-                    if (!string.Equals(dialog.SelectedNextKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(dialog.SelectedPrevKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(dialog.SelectedLinkedKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(dialog.SelectedGoToKey, currentState.GoToShortcutKey, StringComparison.Ordinal))
+                    var result = dialog.Result;
+                    if (result == null)
                     {
-                        paneStateService.UpdateWorkbookShortcutKeys(
-                            dialog.SelectedNextKey,
-                            dialog.SelectedPrevKey,
-                            dialog.SelectedLinkedKey,
-                            dialog.SelectedGoToKey);
+                        return;
                     }
 
-                    paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);
-                    paneStateService.UpdatePanelPositionMode(dialog.SelectedPanelPositionMode);
-                    paneStateService.UpdateHorizontalLayoutOnPortrait(dialog.SelectedHorizontalLayoutOnPortrait);
-                    paneStateService.UpdateShowPerformanceMonitor(dialog.SelectedShowPerformanceMonitor);
-                    paneStateService.UpdatePerformanceMonitorIntervalSeconds(dialog.SelectedPerformanceMonitorIntervalSeconds);
-                    paneStateService.UpdateShowNotesTab(dialog.SelectedShowNotesTab);
-                    paneStateService.UpdateShowWorkspacesTab(dialog.SelectedShowWorkspacesTab);
+                    paneStateService.UpdateWorkbookMonitorMode(result.WorkbookMonitorMode);
+                    if (!string.Equals(result.NextWorkbookKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.PrevWorkbookKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.LinkedWorkbookKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.GoToShortcutKey, currentState.GoToShortcutKey, StringComparison.Ordinal))
+                    {
+                        paneStateService.UpdateWorkbookShortcutKeys(
+                            result.NextWorkbookKey,
+                            result.PrevWorkbookKey,
+                            result.LinkedWorkbookKey,
+                            result.GoToShortcutKey);
+                    }
+
+                    paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);
+                    paneStateService.UpdatePanelPositionMode(result.PanelPositionMode);
+                    paneStateService.UpdateHorizontalLayoutOnPortrait(result.HorizontalLayoutOnPortrait);
+                    paneStateService.UpdateShowPerformanceMonitor(result.ShowPerformanceMonitor);
+                    paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);
+                    paneStateService.UpdateShowNotesTab(result.ShowNotesTab);
+                    paneStateService.UpdateShowWorkspacesTab(result.ShowWorkspacesTab);
                     InvalidateRibbon();
                 }
             }
