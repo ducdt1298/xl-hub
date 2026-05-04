@@ -285,35 +285,35 @@ namespace XlHub
         private static Image CreateGoToImage()
         {
             var image = new Bitmap(32, 32);
-            using (var graphics = Graphics.FromImage(image))
-            using (var accentBrush = new SolidBrush(Color.FromArgb(33, 115, 70)))
-            using (var framePen = new Pen(Color.FromArgb(33, 115, 70), 2f))
-            using (var fillBrush = new SolidBrush(Color.FromArgb(226, 239, 218)))
-            using (var glyphBrush = new SolidBrush(Color.White))
+            using (var g = Graphics.FromImage(image))
+            using (var gridPen = new Pen(Color.FromArgb(150, 150, 150), 1f))
+            using (var highlightBrush = new SolidBrush(Color.FromArgb(33, 115, 70)))
+            using (var crosshairPen = new Pen(Color.FromArgb(33, 115, 70), 2f))
+            using (var borderPen = new Pen(Color.FromArgb(100, 100, 100), 1.5f))
             {
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.Clear(Color.Transparent);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
 
-                using (var framePath = CreateRoundedRectanglePath(new RectangleF(4f, 5f, 24f, 22f), 5f))
-                {
-                    graphics.FillPath(fillBrush, framePath);
-                    graphics.DrawPath(framePen, framePath);
-                }
-                graphics.FillRectangle(accentBrush, 8f, 10f, 9f, 2.6f);
-                graphics.FillRectangle(accentBrush, 8f, 15f, 13f, 2.6f);
-                graphics.FillRectangle(accentBrush, 8f, 20f, 7f, 2.6f);
+                const float gx = 3f, gy = 2f, gw = 23f, gh = 18f;
+                var col1 = gx + gw / 3f;
+                var col2 = gx + 2f * gw / 3f;
+                var row1 = gy + gh / 3f;
+                var row2 = gy + 2f * gh / 3f;
 
-                var arrow = new[]
-                {
-                    new PointF(21f, 11f),
-                    new PointF(27f, 16f),
-                    new PointF(21f, 21f),
-                    new PointF(21f, 18.1f),
-                    new PointF(16.5f, 18.1f),
-                    new PointF(16.5f, 13.9f),
-                    new PointF(21f, 13.9f)
-                };
-                graphics.FillPolygon(glyphBrush, arrow);
+                g.FillRectangle(highlightBrush, col2, gy, gw - (col2 - gx), gh / 3f);
+
+                g.DrawRectangle(borderPen, gx, gy, gw, gh);
+                g.DrawLine(gridPen, col1, gy, col1, gy + gh);
+                g.DrawLine(gridPen, col2, gy, col2, gy + gh);
+                g.DrawLine(gridPen, gx, row1, gx + gw, row1);
+                g.DrawLine(gridPen, gx, row2, gx + gw, row2);
+
+                const float cx = 16f, cy = 27f, r = 3.5f;
+                g.DrawEllipse(crosshairPen, cx - r, cy - r, r * 2, r * 2);
+                g.DrawLine(crosshairPen, cx - r - 3f, cy, cx - r - 0.5f, cy);
+                g.DrawLine(crosshairPen, cx + r + 0.5f, cy, cx + r + 3f, cy);
+                g.DrawLine(crosshairPen, cx, cy - r - 3f, cx, cy - r - 0.5f);
+                g.DrawLine(crosshairPen, cx, cy + r + 0.5f, cx, cy + r + 3f);
             }
 
             return image;

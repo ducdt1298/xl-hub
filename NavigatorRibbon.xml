@@ -3,19 +3,21 @@
   <ribbon>
     <tabs>
       <tab id="xlHubTab" label="XL Hub">
-        <group id="navigatorGroup" label="Navigation">
+        <group id="panelGroup" label="Panel">
           <toggleButton
             id="toggleNavigatorPane"
-            label="Navigator"
-            screentip="Show or hide the workbook and sheet navigator"
-            supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, and manage sheets quickly."
+            label="Hub&#xA0;Panel"
+            screentip="Show or hide Hub Panel"
+            supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, take notes, and manage workspaces."
             getImage="GetNavigatorImage"
             size="large"
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
+        </group>
+        <group id="toolsGroup" label="Tools">
           <button
             id="goToButton"
-            label="Go To"
+            label="Go&#xA0;To"
             screentip="Đi tới dòng, cột hoặc ô"
             supertip="Mở Go To để nhảy nhanh tới dòng, cột hoặc địa chỉ ô trong workbook đang hoạt động."
             getImage="GetGoToImage"
@@ -29,11 +31,13 @@
             getImage="GetWorkspacesImage"
             size="large"
             onAction="OnWorkspacesClicked" />
+        </group>
+        <group id="configGroup" label="Config">
           <button
             id="navigatorSettings"
             label="Settings"
-            screentip="Navigator settings"
-            supertip="Configure how workbooks are displayed in the Navigator."
+            screentip="XL Hub settings"
+            supertip="Configure monitor mode, keyboard shortcuts, panel layout, and tab visibility."
             getImage="GetSettingsImage"
             size="large"
             onAction="OnNavigatorSettingsClicked" />
