@@ -100,9 +100,9 @@
                                 BorderBrush="{StaticResource NavigatorBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10">
-                            <TabPanel IsItemsHost="True"
-                                      Background="Transparent"
-                                      Margin="0" />
+                            <WrapPanel IsItemsHost="True"
+                                       Background="Transparent"
+                                       Margin="0" />
                         </Border>
 
                         <ContentPresenter Grid.Row="1"
