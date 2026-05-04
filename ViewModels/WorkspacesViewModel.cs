@@ -197,7 +197,12 @@ namespace XlHub.ViewModels
 
         private WorkspaceListItem CreateWorkspaceListItem(WorkspaceEntry entry)
         {
-            var item = new WorkspaceListItem(entry, OpenWorkspaceItem, DeleteWorkspaceItem);
+            var item = new WorkspaceListItem(
+                entry,
+                OpenWorkspaceItem,
+                DeleteWorkspaceItem,
+                CloseWorkspaceWorkbooksItem,
+                CanCloseWorkspaceWorkbooks);
             item.ApplySummary(AnalyzeWorkspaceSummary(entry));
             return item;
         }
@@ -212,6 +217,20 @@ namespace XlHub.ViewModels
         {
             SelectedWorkspace = item;
             DeleteSelectedWorkspace();
+        }
+
+        private void CloseWorkspaceWorkbooksItem(WorkspaceListItem item)
+        {
+            var openWorkbookKeys = GetOpenWorkspaceWorkbookKeys(item);
+            foreach (var workbookKey in openWorkbookKeys)
+            {
+                _excelService.CloseWorkbook(workbookKey);
+            }
+        }
+
+        private bool CanCloseWorkspaceWorkbooks(WorkspaceListItem item)
+        {
+            return GetOpenWorkspaceWorkbookKeys(item).Count > 0;
         }
 
         private void LoadDetail(WorkspaceListItem workspaceItem)
@@ -1667,15 +1686,21 @@ namespace XlHub.ViewModels
 
         private void OnWorkbookCatalogChanged(object sender, EventArgs e)
         {
-            if (_disposed || SelectedWorkspace == null)
+            if (_disposed)
             {
                 return;
             }
 
             RunOnDispatcher(() =>
             {
-                if (_disposed || SelectedWorkspace == null)
+                if (_disposed)
                 {
+                    return;
+                }
+
+                if (SelectedWorkspace == null)
+                {
+                    RaiseWorkspaceListCommandStateChanged();
                     return;
                 }
 
@@ -1699,6 +1724,7 @@ namespace XlHub.ViewModels
             OpenSelectedWorkspaceCommand.RaiseCanExecuteChanged();
             SaveSelectedWorkspaceCommand.RaiseCanExecuteChanged();
             DeleteSelectedWorkspaceCommand.RaiseCanExecuteChanged();
+            RaiseWorkspaceListCommandStateChanged();
 
             foreach (var item in EditableWorkbooks)
             {
@@ -1714,6 +1740,41 @@ namespace XlHub.ViewModels
                     suggestion.AddSuggestedVersionCommand?.RaiseCanExecuteChanged();
                 }
             }
+        }
+
+        private void RaiseWorkspaceListCommandStateChanged()
+        {
+            foreach (var workspace in Workspaces)
+            {
+                workspace.CloseWorkspaceWorkbooksCommand?.RaiseCanExecuteChanged();
+            }
+        }
+
+        private List<string> GetOpenWorkspaceWorkbookKeys(WorkspaceListItem item)
+        {
+            if (item?.Workbooks == null || item.Workbooks.Count == 0)
+            {
+                return new List<string>();
+            }
+
+            var workspacePaths = new HashSet<string>(
+                item.Workbooks
+                    .Where(workbook => HasWorkspacePath(workbook?.FullPath))
+                    .Select(workbook => NormalizePath(workbook.FullPath)),
+                StringComparer.OrdinalIgnoreCase);
+            if (workspacePaths.Count == 0)
+            {
+                return new List<string>();
+            }
+
+            return (_excelService.GetAllWorkbooks() ?? Array.Empty<WorkbookItem>())
+                .Where(workbook =>
+                    HasWorkspacePath(workbook?.FullPath) &&
+                    !string.IsNullOrWhiteSpace(workbook.Key) &&
+                    workspacePaths.Contains(NormalizePath(workbook.FullPath)))
+                .Select(workbook => workbook.Key)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         private IReadOnlyDictionary<string, WorkbookItem> GetOpenWorkbookLookup()
@@ -1753,11 +1814,19 @@ namespace XlHub.ViewModels
         {
             private string _reviewSummaryText = string.Empty;
 
-            public WorkspaceListItem(WorkspaceEntry entry, Action<WorkspaceListItem> openAction, Action<WorkspaceListItem> deleteAction)
+            public WorkspaceListItem(
+                WorkspaceEntry entry,
+                Action<WorkspaceListItem> openAction,
+                Action<WorkspaceListItem> deleteAction,
+                Action<WorkspaceListItem> closeWorkbooksAction,
+                Predicate<WorkspaceListItem> canCloseWorkbooks)
             {
                 Entry = entry ?? new WorkspaceEntry();
                 OpenCommand = new RelayCommand(_ => openAction?.Invoke(this));
                 DeleteCommand = new RelayCommand(_ => deleteAction?.Invoke(this));
+                CloseWorkspaceWorkbooksCommand = new RelayCommand(
+                    _ => closeWorkbooksAction?.Invoke(this),
+                    _ => canCloseWorkbooks?.Invoke(this) ?? false);
             }
 
             public WorkspaceEntry Entry { get; }
@@ -1765,6 +1834,8 @@ namespace XlHub.ViewModels
             public ICommand OpenCommand { get; }
 
             public ICommand DeleteCommand { get; }
+
+            public RelayCommand CloseWorkspaceWorkbooksCommand { get; }
 
             public string Id => Entry.Id;
 

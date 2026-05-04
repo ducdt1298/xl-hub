@@ -320,6 +320,12 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid VerticalAlignment="Stretch">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                            <MenuItem Header="Close workspace workbooks"
+                                                      Command="{Binding CloseWorkspaceWorkbooksCommand}" />
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
