@@ -51,6 +51,39 @@
                 <Setter Property="FontSize" Value="10" />
             </Style>
 
+            <Style x:Key="WorkspaceItemIconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="22" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Opacity" Value="0" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#20808080" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#40808080" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="WorkspaceListItemStyle" TargetType="ListBoxItem">
                 <Setter Property="Margin" Value="1" />
                 <Setter Property="Padding" Value="0" />
@@ -223,38 +256,93 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}"
-                                           FontFamily="Segoe UI"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
-                                           Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding WorkbookCountText}"
-                                           Margin="0,1,0,0"
-                                           FontFamily="Segoe UI"
-                                           FontSize="10"
-                                           Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
-                                           Opacity="0.75" />
-                                <TextBlock Text="{Binding ReviewSummaryText}"
-                                           Margin="0,3,0,0"
-                                           FontFamily="Segoe UI"
-                                           FontSize="10"
-                                           Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
-                                           Opacity="0.88"
-                                           TextWrapping="Wrap">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasReviewAlerts}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
+                            <Grid VerticalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Margin="0,0,2,0">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding WorkbookCountText}"
+                                               Margin="0,1,0,0"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                               Opacity="0.75" />
+                                    <TextBlock Text="{Binding ReviewSummaryText}"
+                                               Margin="0,3,0,0"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"
+                                               Opacity="0.88"
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasReviewAlerts}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+                                    <Button ToolTip="Open workspace"
+                                            Command="{Binding OpenCommand}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource WorkspaceItemIconButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                        <Setter Property="Foreground" Value="White" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Viewbox Width="11" Height="11" Stretch="Uniform">
+                                            <Path Data="M3,2 L14,8 L3,14 Z"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                        </Viewbox>
+                                    </Button>
+                                    <Button ToolTip="Delete workspace"
+                                            Command="{Binding DeleteCommand}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource WorkspaceItemIconButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                        <Setter Property="Foreground" Value="White" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Viewbox Width="11" Height="11" Stretch="Uniform">
+                                            <Path Data="M2,2 L14,14 M14,2 L2,14"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="2.5"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                        </Viewbox>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -487,20 +575,10 @@
                 <WrapPanel Grid.Row="6"
                            HorizontalAlignment="Right"
                            ItemHeight="26">
-                    <Button x:Name="OpenButton"
-                            Content="Open"
-                            Style="{StaticResource WorkspaceActionButtonStyle}"
-                            Margin="0,0,8,0"
-                            Command="{Binding OpenSelectedWorkspaceCommand}" />
                     <Button x:Name="SaveButton"
                             Content="Save"
                             Style="{StaticResource WorkspaceActionButtonStyle}"
-                            Margin="0,0,8,0"
                             Command="{Binding SaveSelectedWorkspaceCommand}" />
-                    <Button x:Name="DeleteButton"
-                            Content="Delete"
-                            Style="{StaticResource WorkspaceActionButtonStyle}"
-                            Command="{Binding DeleteSelectedWorkspaceCommand}" />
                 </WrapPanel>
             </Grid>
         </Border>

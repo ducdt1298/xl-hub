@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using XlHub.Models;
@@ -196,9 +197,21 @@ namespace XlHub.ViewModels
 
         private WorkspaceListItem CreateWorkspaceListItem(WorkspaceEntry entry)
         {
-            var item = new WorkspaceListItem(entry);
+            var item = new WorkspaceListItem(entry, OpenWorkspaceItem, DeleteWorkspaceItem);
             item.ApplySummary(AnalyzeWorkspaceSummary(entry));
             return item;
+        }
+
+        private void OpenWorkspaceItem(WorkspaceListItem item)
+        {
+            SelectedWorkspace = item;
+            OpenSelectedWorkspace();
+        }
+
+        private void DeleteWorkspaceItem(WorkspaceListItem item)
+        {
+            SelectedWorkspace = item;
+            DeleteSelectedWorkspace();
         }
 
         private void LoadDetail(WorkspaceListItem workspaceItem)
@@ -1740,12 +1753,18 @@ namespace XlHub.ViewModels
         {
             private string _reviewSummaryText = string.Empty;
 
-            public WorkspaceListItem(WorkspaceEntry entry)
+            public WorkspaceListItem(WorkspaceEntry entry, Action<WorkspaceListItem> openAction, Action<WorkspaceListItem> deleteAction)
             {
                 Entry = entry ?? new WorkspaceEntry();
+                OpenCommand = new RelayCommand(_ => openAction?.Invoke(this));
+                DeleteCommand = new RelayCommand(_ => deleteAction?.Invoke(this));
             }
 
             public WorkspaceEntry Entry { get; }
+
+            public ICommand OpenCommand { get; }
+
+            public ICommand DeleteCommand { get; }
 
             public string Id => Entry.Id;
 
