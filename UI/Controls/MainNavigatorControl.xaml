@@ -15,49 +15,72 @@
 
     <Border Background="{StaticResource NavigatorBackgroundBrush}"
             PreviewMouseLeftButtonDown="NavigatorRoot_PreviewMouseLeftButtonDown">
-        <TabControl x:Name="RootTabControl"
-                    Style="{StaticResource NavigatorRootTabControlStyle}"
-                    PreviewMouseLeftButtonDown="RootTabControl_PreviewMouseLeftButtonDown"
-                    SelectionChanged="RootTabControl_SelectionChanged">
-            <TabItem x:Name="NavigatorTabItem"
-                     Header="Navigator"
-                     Style="{StaticResource NavigatorRootTabItemStyle}">
-                <Grid x:Name="NavigatorGrid" Margin="6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
-                    </Grid.RowDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                    <controls:WorkbookListPanel x:Name="WorkbookPanel" Grid.Row="0" />
+            <TabControl x:Name="RootTabControl"
+                        Grid.Row="0"
+                        Style="{StaticResource NavigatorRootTabControlStyle}"
+                        PreviewMouseLeftButtonDown="RootTabControl_PreviewMouseLeftButtonDown"
+                        SelectionChanged="RootTabControl_SelectionChanged">
+                <TabItem x:Name="NavigatorTabItem"
+                         Header="Navigator"
+                         Style="{StaticResource NavigatorRootTabItemStyle}">
+                    <Grid x:Name="NavigatorGrid" Margin="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition x:Name="WorkbookPaneRow" Height="2*" MinHeight="90" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition x:Name="SheetPaneRow" Height="3*" MinHeight="120" />
+                        </Grid.RowDefinitions>
 
-                    <GridSplitter x:Name="PaneSplitter"
-                                  Grid.Row="1"
-                                  Style="{StaticResource NavigatorGridSplitterStyle}"
-                                  DragStarted="PaneSplitter_DragStarted"
-                                  DragCompleted="PaneSplitter_DragCompleted" />
+                        <controls:WorkbookListPanel x:Name="WorkbookPanel" Grid.Row="0" />
 
-                    <controls:SheetListPanel x:Name="SheetPanel" Grid.Row="2" />
-                </Grid>
-            </TabItem>
+                        <GridSplitter x:Name="PaneSplitter"
+                                      Grid.Row="1"
+                                      Style="{StaticResource NavigatorGridSplitterStyle}"
+                                      DragStarted="PaneSplitter_DragStarted"
+                                      DragCompleted="PaneSplitter_DragCompleted" />
 
-            <TabItem x:Name="SearchTabItem"
-                     Header="Search"
-                     Style="{StaticResource NavigatorRootTabItemStyle}">
-                <controls:SearchPanel Margin="6" DataContext="{Binding Search}" />
-            </TabItem>
+                        <controls:SheetListPanel x:Name="SheetPanel" Grid.Row="2" />
+                    </Grid>
+                </TabItem>
 
-            <TabItem x:Name="NotesTabItem"
-                     Header="Notes"
-                     Style="{StaticResource NavigatorRootTabItemStyle}">
-                <controls:NotesPanel x:Name="NotesTabPanel" Margin="6" DataContext="{Binding Notes}" />
-            </TabItem>
+                <TabItem x:Name="SearchTabItem"
+                         Header="Search"
+                         Style="{StaticResource NavigatorRootTabItemStyle}">
+                    <controls:SearchPanel Margin="6" DataContext="{Binding Search}" />
+                </TabItem>
 
-            <TabItem x:Name="WorkspacesTabItem"
-                     Header="Workspaces"
-                     Style="{StaticResource NavigatorRootTabItemStyle}">
-                <controls:WorkspacesTabPanel Margin="6" DataContext="{Binding Workspaces}" />
-            </TabItem>
-        </TabControl>
+                <TabItem x:Name="NotesTabItem"
+                         Header="Notes"
+                         Style="{StaticResource NavigatorRootTabItemStyle}">
+                    <controls:NotesPanel x:Name="NotesTabPanel" Margin="6" DataContext="{Binding Notes}" />
+                </TabItem>
+
+                <TabItem x:Name="WorkspacesTabItem"
+                         Header="Workspaces"
+                         Style="{StaticResource NavigatorRootTabItemStyle}">
+                    <controls:WorkspacesTabPanel Margin="6" DataContext="{Binding Workspaces}" />
+                </TabItem>
+            </TabControl>
+
+            <Border x:Name="PerformanceMonitorBar"
+                    Grid.Row="1"
+                    Background="{StaticResource NavigatorPanelBrush}"
+                    BorderBrush="{StaticResource NavigatorBorderBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="7,3">
+                <TextBlock x:Name="PerformanceMonitorText"
+                           Text="Excel RAM -- | CPU --"
+                           FontFamily="Segoe UI"
+                           FontSize="10"
+                           Foreground="{StaticResource NavigatorMutedBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+            </Border>
+        </Grid>
     </Border>
 </UserControl>

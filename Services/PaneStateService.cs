@@ -178,6 +178,22 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateShowPerformanceMonitor(bool enabled)
+        {
+            UpdateState(
+                state => state.ShowPerformanceMonitor = enabled,
+                PaneStateChangeKind.ShowPerformanceMonitor,
+                null);
+        }
+
+        public void UpdatePerformanceMonitorIntervalSeconds(int seconds)
+        {
+            UpdateState(
+                state => state.PerformanceMonitorIntervalSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(seconds),
+                PaneStateChangeKind.PerformanceMonitorIntervalSeconds,
+                null);
+        }
+
         public void UpdateMonitorDockPosition(string monitorDeviceName, MsoCTPDockPosition position, int? sourceWindowHandle = null)
         {
             if (string.IsNullOrEmpty(monitorDeviceName))
@@ -386,7 +402,9 @@ namespace XlHub.Services
         MonitorDockPosition,
         HorizontalLayoutOnPortrait,
         ShowNotesTab,
-        ShowWorkspacesTab
+        ShowWorkspacesTab,
+        ShowPerformanceMonitor,
+        PerformanceMonitorIntervalSeconds
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -415,6 +433,9 @@ namespace XlHub.Services
         internal const string DefaultLinkedWorkbookKey = "%2";
         internal const string DefaultGoToShortcutKey = "^g";
         internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
+        internal const int DefaultPerformanceMonitorIntervalSeconds = 5;
+        internal const int MinPerformanceMonitorIntervalSeconds = 1;
+        internal const int MaxPerformanceMonitorIntervalSeconds = 60;
 
         public bool IsPaneVisible { get; set; }
 
@@ -457,6 +478,10 @@ namespace XlHub.Services
 
         public bool ShowWorkspacesTab { get; set; }
 
+        public bool ShowPerformanceMonitor { get; set; } = true;
+
+        public int PerformanceMonitorIntervalSeconds { get; set; } = DefaultPerformanceMonitorIntervalSeconds;
+
         public PaneState Clone()
         {
             return new PaneState
@@ -482,7 +507,9 @@ namespace XlHub.Services
                     StringComparer.OrdinalIgnoreCase),
                 HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
                 ShowNotesTab = ShowNotesTab,
-                ShowWorkspacesTab = ShowWorkspacesTab
+                ShowWorkspacesTab = ShowWorkspacesTab,
+                ShowPerformanceMonitor = ShowPerformanceMonitor,
+                PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds
             };
         }
 
@@ -508,7 +535,9 @@ namespace XlHub.Services
                    MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
                    HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait &&
                    ShowNotesTab == other.ShowNotesTab &&
-                   ShowWorkspacesTab == other.ShowWorkspacesTab;
+                   ShowWorkspacesTab == other.ShowWorkspacesTab &&
+                   ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
+                   PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds;
         }
 
         public static PaneState Load(string path)
@@ -654,6 +683,16 @@ namespace XlHub.Services
                 {
                     state.ShowWorkspacesTab = showWorkspacesTab;
                 }
+                else if (key.Equals(nameof(ShowPerformanceMonitor), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var showPerformanceMonitor))
+                {
+                    state.ShowPerformanceMonitor = showPerformanceMonitor;
+                }
+                else if (key.Equals(nameof(PerformanceMonitorIntervalSeconds), StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var performanceMonitorIntervalSeconds))
+                {
+                    state.PerformanceMonitorIntervalSeconds = ClampPerformanceMonitorIntervalSeconds(performanceMonitorIntervalSeconds);
+                }
                 else if (key.Equals(nameof(MonitorDockPositions), StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (var entry in value.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
@@ -695,9 +734,18 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(HorizontalLayoutOnPortrait)}={HorizontalLayoutOnPortrait}")
                 .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")
                 .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
+                .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
+                .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);
+        }
+
+        internal static int ClampPerformanceMonitorIntervalSeconds(int seconds)
+        {
+            return Math.Max(
+                MinPerformanceMonitorIntervalSeconds,
+                Math.Min(MaxPerformanceMonitorIntervalSeconds, seconds));
         }
 
         private string SerializeMonitorDockPositions()

@@ -76,6 +76,8 @@ namespace XlHub
                     currentState.WorkbookSyncClosePolicy,
                     currentState.PanelPositionMode,
                     currentState.HorizontalLayoutOnPortrait,
+                    currentState.ShowPerformanceMonitor,
+                    currentState.PerformanceMonitorIntervalSeconds,
                     currentState.ShowNotesTab,
                     currentState.ShowWorkspacesTab);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
@@ -102,6 +104,8 @@ namespace XlHub
                     paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);
                     paneStateService.UpdatePanelPositionMode(dialog.SelectedPanelPositionMode);
                     paneStateService.UpdateHorizontalLayoutOnPortrait(dialog.SelectedHorizontalLayoutOnPortrait);
+                    paneStateService.UpdateShowPerformanceMonitor(dialog.SelectedShowPerformanceMonitor);
+                    paneStateService.UpdatePerformanceMonitorIntervalSeconds(dialog.SelectedPerformanceMonitorIntervalSeconds);
                     paneStateService.UpdateShowNotesTab(dialog.SelectedShowNotesTab);
                     paneStateService.UpdateShowWorkspacesTab(dialog.SelectedShowWorkspacesTab);
                     InvalidateRibbon();

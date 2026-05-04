@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -22,6 +23,11 @@ namespace XlHub.UI.Controls
         private bool _isSelectedTabApplied;
         private bool _isApplyingSelectedTab;
         private bool _isHorizontalLayout;
+        private DispatcherTimer _performanceTimer;
+        private Process _currentProcess;
+        private DateTime _lastPerformanceSampleUtc;
+        private TimeSpan _lastTotalProcessorTime;
+        private bool _hasPerformanceSample;
         private ColumnDefinition _workbookPaneColumn;
         private ColumnDefinition _sheetPaneColumn;
 
@@ -102,10 +108,14 @@ namespace XlHub.UI.Controls
                 ApplySelectedTabKey(ResolveSelectedTabKeyFromState());
                 _isSelectedTabApplied = true;
             }
+
+            StartPerformanceMonitor();
         }
 
         private void MainNavigatorControl_Unloaded(object sender, RoutedEventArgs e)
         {
+            StopPerformanceMonitor();
+
             if (AddInContext.PaneStateService != null)
             {
                 AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
@@ -185,6 +195,13 @@ namespace XlHub.UI.Controls
             if (e.ChangeKind == PaneStateChangeKind.HorizontalLayoutOnPortrait)
             {
                 ApplyNavigatorLayout();
+                return;
+            }
+
+            if (e.ChangeKind == PaneStateChangeKind.ShowPerformanceMonitor ||
+                e.ChangeKind == PaneStateChangeKind.PerformanceMonitorIntervalSeconds)
+            {
+                ApplyPerformanceMonitorSettings();
                 return;
             }
 
@@ -432,6 +449,139 @@ namespace XlHub.UI.Controls
             return IsTabVisible(selectedTabKey)
                 ? selectedTabKey
                 : NavigatorTabKeys.Navigator;
+        }
+
+        private void StartPerformanceMonitor()
+        {
+            if (_performanceTimer == null)
+            {
+                _performanceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+                _performanceTimer.Tick += PerformanceTimer_Tick;
+            }
+
+            _currentProcess = Process.GetCurrentProcess();
+            _hasPerformanceSample = false;
+            ApplyPerformanceMonitorSettings();
+        }
+
+        private void StopPerformanceMonitor()
+        {
+            if (_performanceTimer != null)
+            {
+                _performanceTimer.Stop();
+            }
+
+            _currentProcess?.Dispose();
+            _currentProcess = null;
+            _hasPerformanceSample = false;
+        }
+
+        private void PerformanceTimer_Tick(object sender, EventArgs e)
+        {
+            UpdatePerformanceMonitor();
+        }
+
+        private void ApplyPerformanceMonitorSettings()
+        {
+            var state = AddInContext.PaneStateService?.CurrentState;
+            var showPerformanceMonitor = state?.ShowPerformanceMonitor ?? true;
+
+            if (PerformanceMonitorBar != null)
+            {
+                PerformanceMonitorBar.Visibility = showPerformanceMonitor
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
+            if (_performanceTimer == null)
+            {
+                return;
+            }
+
+            if (!showPerformanceMonitor)
+            {
+                _performanceTimer.Stop();
+                _hasPerformanceSample = false;
+                if (PerformanceMonitorText != null)
+                {
+                    PerformanceMonitorText.Text = "Excel RAM -- | CPU --";
+                    PerformanceMonitorText.ToolTip = null;
+                }
+
+                return;
+            }
+
+            var intervalSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(
+                state?.PerformanceMonitorIntervalSeconds ?? PaneState.DefaultPerformanceMonitorIntervalSeconds);
+            _performanceTimer.Interval = TimeSpan.FromSeconds(intervalSeconds);
+            UpdatePerformanceMonitor();
+            _performanceTimer.Start();
+        }
+
+        private void UpdatePerformanceMonitor()
+        {
+            if (PerformanceMonitorText == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var process = _currentProcess ?? Process.GetCurrentProcess();
+                _currentProcess = process;
+                process.Refresh();
+
+                var now = DateTime.UtcNow;
+                var totalProcessorTime = process.TotalProcessorTime;
+                var cpuPercent = 0d;
+                if (_hasPerformanceSample)
+                {
+                    var elapsedMilliseconds = Math.Max(1d, (now - _lastPerformanceSampleUtc).TotalMilliseconds);
+                    var processorMilliseconds = Math.Max(0d, (totalProcessorTime - _lastTotalProcessorTime).TotalMilliseconds);
+                    cpuPercent = processorMilliseconds / elapsedMilliseconds / Math.Max(1, Environment.ProcessorCount) * 100d;
+                }
+
+                _lastPerformanceSampleUtc = now;
+                _lastTotalProcessorTime = totalProcessorTime;
+                _hasPerformanceSample = true;
+
+                var excelRamBytes = process.WorkingSet64;
+                PerformanceMonitorText.Text = $"Excel RAM {FormatBytes(excelRamBytes)} | CPU {Math.Min(999d, cpuPercent):0}%";
+                PerformanceMonitorText.ToolTip =
+                    $"Excel RAM: {FormatBytes(excelRamBytes)}\n" +
+                    $"CPU: {Math.Min(999d, cpuPercent):0}%";
+                PerformanceMonitorText.Foreground = ResolvePerformanceMonitorBrush(excelRamBytes, cpuPercent);
+            }
+            catch (Exception)
+            {
+                PerformanceMonitorText.Text = "Excel RAM -- | CPU --";
+                PerformanceMonitorText.ToolTip = "Performance metrics are not available right now.";
+            }
+        }
+
+        private Brush ResolvePerformanceMonitorBrush(long excelRamBytes, double cpuPercent)
+        {
+            if (excelRamBytes >= 3L * 1024L * 1024L * 1024L || cpuPercent >= 60d)
+            {
+                return FindResource("NavigatorDangerBrush") as Brush ?? Brushes.DarkRed;
+            }
+
+            if (excelRamBytes >= 1536L * 1024L * 1024L || cpuPercent >= 30d)
+            {
+                return FindResource("NavigatorTextBrush") as Brush ?? Brushes.Black;
+            }
+
+            return FindResource("NavigatorMutedBrush") as Brush ?? Brushes.Gray;
+        }
+
+        private static string FormatBytes(long bytes)
+        {
+            var value = Math.Max(0d, bytes);
+            const double megabyte = 1024d * 1024d;
+            const double gigabyte = 1024d * megabyte;
+            return value >= gigabyte
+                ? $"{value / gigabyte:0.0} GB"
+                : $"{value / megabyte:0} MB";
         }
 
         private void ApplySelectedTabKey(string selectedTabKey)

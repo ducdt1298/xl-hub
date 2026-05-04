@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +22,8 @@ namespace XlHub.UI
             WorkbookSyncClosePolicy syncClosePolicy,
             PanelPositionMode panelPositionMode,
             bool horizontalLayoutOnPortrait,
+            bool showPerformanceMonitor,
+            int performanceMonitorIntervalSeconds,
             bool showNotesTab,
             bool showWorkspacesTab)
         {
@@ -62,6 +65,8 @@ namespace XlHub.UI
             PerMonitorPositionRadio.IsChecked = panelPositionMode == PanelPositionMode.PerMonitor;
 
             HorizontalLayoutOnPortraitCheckbox.IsChecked = horizontalLayoutOnPortrait;
+            ShowPerformanceMonitorCheckbox.IsChecked = showPerformanceMonitor;
+            SelectPerformanceMonitorInterval(performanceMonitorIntervalSeconds);
             ShowNotesTabCheckbox.IsChecked = showNotesTab;
             ShowWorkspacesTabCheckbox.IsChecked = showWorkspacesTab;
 
@@ -93,6 +98,12 @@ namespace XlHub.UI
 
         internal bool SelectedHorizontalLayoutOnPortrait =>
             HorizontalLayoutOnPortraitCheckbox.IsChecked == true;
+
+        internal bool SelectedShowPerformanceMonitor =>
+            ShowPerformanceMonitorCheckbox.IsChecked == true;
+
+        internal int SelectedPerformanceMonitorIntervalSeconds =>
+            GetSelectedPerformanceMonitorIntervalSeconds();
 
         internal bool SelectedShowNotesTab =>
             ShowNotesTabCheckbox.IsChecked == true;
@@ -146,6 +157,34 @@ namespace XlHub.UI
 
             NavigatorPanel.Visibility = isKeyboard ? Visibility.Collapsed : Visibility.Visible;
             KeyboardPanel.Visibility = isKeyboard ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void SelectPerformanceMonitorInterval(int seconds)
+        {
+            var normalizedSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(seconds);
+            foreach (var item in PerformanceMonitorIntervalComboBox.Items)
+            {
+                if (item is ComboBoxItem comboBoxItem &&
+                    int.TryParse(comboBoxItem.Tag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemSeconds) &&
+                    itemSeconds == normalizedSeconds)
+                {
+                    PerformanceMonitorIntervalComboBox.SelectedItem = comboBoxItem;
+                    return;
+                }
+            }
+
+            PerformanceMonitorIntervalComboBox.SelectedIndex = 2;
+        }
+
+        private int GetSelectedPerformanceMonitorIntervalSeconds()
+        {
+            if (PerformanceMonitorIntervalComboBox.SelectedItem is ComboBoxItem comboBoxItem &&
+                int.TryParse(comboBoxItem.Tag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
+            {
+                return PaneState.ClampPerformanceMonitorIntervalSeconds(seconds);
+            }
+
+            return PaneState.DefaultPerformanceMonitorIntervalSeconds;
         }
 
         private void NextKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
