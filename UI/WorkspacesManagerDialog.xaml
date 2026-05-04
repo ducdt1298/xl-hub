@@ -7,7 +7,7 @@
         Height="640"
         MinWidth="700"
         MinHeight="460"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="Manual"
         ShowInTaskbar="False">
     <Window.Resources>
         <ResourceDictionary>

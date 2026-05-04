@@ -131,7 +131,9 @@ namespace XlHub
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
                 if (ownerHandle.HasValue)
                 {
-                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                    var ownerPtr = new IntPtr(ownerHandle.Value);
+                    new WindowInteropHelper(dialog).Owner = ownerPtr;
+                    CenterOnMonitor(dialog, ownerPtr);
                 }
 
                 dialog.ShowDialog();
@@ -336,6 +338,28 @@ namespace XlHub
             path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
             path.CloseFigure();
             return path;
+        }
+
+        private static void CenterOnMonitor(System.Windows.Window window, IntPtr ownerHwnd)
+        {
+            window.SourceInitialized += (s, e) =>
+            {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+                if (source?.CompositionTarget == null)
+                {
+                    return;
+                }
+
+                var toWpf = source.CompositionTarget.TransformFromDevice;
+                var screen = System.Windows.Forms.Screen.FromHandle(ownerHwnd);
+                var wa = screen.WorkingArea;
+                var topLeft = toWpf.Transform(new System.Windows.Point(wa.Left, wa.Top));
+                var bottomRight = toWpf.Transform(new System.Windows.Point(wa.Right, wa.Bottom));
+                var wpfWidth = bottomRight.X - topLeft.X;
+                var wpfHeight = bottomRight.Y - topLeft.Y;
+                window.Left = topLeft.X + (wpfWidth - window.Width) / 2.0;
+                window.Top = topLeft.Y + (wpfHeight - window.Height) / 2.0;
+            };
         }
 
         internal static void InvalidateRibbon()
