@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Interop;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
 using XlHub.Models;
+using XlHub.UI;
 
 namespace XlHub.Services
 {
@@ -49,7 +51,8 @@ namespace XlHub.Services
             _searchService = new ExcelSearchService(_application);
             _workbookShortcutHookService = new WorkbookShortcutHookService(
                 next => SwitchToAdjacentWorkbook(next),
-                SwitchToLinkedWorkbook);
+                SwitchToLinkedWorkbook,
+                OpenGoToDialog);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
@@ -125,6 +128,13 @@ namespace XlHub.Services
             }
         }
 
+        public string GetGoToInitialText()
+        {
+            return TryGetActiveCellPosition(out var rowNumber, out var columnNumber)
+                ? $"{rowNumber}:{columnNumber}"
+                : string.Empty;
+        }
+
         public IReadOnlyList<WorkbookItem> GetAllWorkbooks() => _catalogService.GetAllWorkbooks();
 
         public IReadOnlyList<SheetItem> GetAllSheets(bool includeHiddenSheets) =>
@@ -135,6 +145,65 @@ namespace XlHub.Services
 
         public IDisposable SuspendWorkbookShortcuts() =>
             _disposed ? null : _workbookShortcutHookService.Suspend();
+
+        public void OpenGoToDialog()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            IDisposable shortcutScope = null;
+            try
+            {
+                shortcutScope = SuspendWorkbookShortcuts();
+                var dialog = new GoToWindow(GetGoToInitialText());
+                var ownerHandle = GetActiveWindowHandle();
+                if (ownerHandle.HasValue)
+                {
+                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                }
+
+                dialog.ShowDialog();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(OpenGoToDialog), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Không thể mở Go To.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
+            }
+            finally
+            {
+                shortcutScope?.Dispose();
+            }
+        }
+
+        public bool TryGoToInput(string input, out string error)
+        {
+            error = null;
+            if (_disposed)
+            {
+                error = "XL Hub hiện không sẵn sàng.";
+                return false;
+            }
+
+            if (!GoToParser.TryParse(input, out var target, out error))
+            {
+                return false;
+            }
+
+            var workbook = GetActiveWorkbookForNavigation();
+            if (workbook == null)
+            {
+                error = "Không có workbook Excel hợp lệ đang hoạt động.";
+                return false;
+            }
+
+            return TryNavigateToTarget(workbook, target, out error);
+        }
 
         public bool CanSyncWorkbooks(string key1, string key2)
         {
@@ -1153,6 +1222,165 @@ namespace XlHub.Services
             }
         }
 
+        private Excel.Workbook GetActiveWorkbookForNavigation()
+        {
+            try
+            {
+                var workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                return workbook;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetActiveWorkbookForNavigation), exception);
+                return null;
+            }
+        }
+
+        private bool TryGetActiveCellPosition(out int rowNumber, out int columnNumber)
+        {
+            rowNumber = 0;
+            columnNumber = 0;
+
+            try
+            {
+                var workbook = GetActiveWorkbookForNavigation();
+                if (workbook == null ||
+                    !(_application?.ActiveCell is Excel.Range activeCell))
+                {
+                    return false;
+                }
+
+                rowNumber = Math.Max(1, Convert.ToInt32(activeCell.Row));
+                columnNumber = Math.Max(1, Convert.ToInt32(activeCell.Column));
+                return true;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryGetActiveCellPosition), exception);
+                rowNumber = 0;
+                columnNumber = 0;
+                return false;
+            }
+        }
+
+        private bool TryNavigateToTarget(Excel.Workbook workbook, GoToTarget target, out string error)
+        {
+            error = null;
+            if (workbook == null)
+            {
+                error = "Không có workbook Excel hợp lệ đang hoạt động.";
+                return false;
+            }
+
+            if (target == null)
+            {
+                error = "Đích Go To không hợp lệ.";
+                return false;
+            }
+
+            if (!TryResolveTargetColumn(target, out var targetColumn, out error))
+            {
+                return false;
+            }
+
+            if (target.RowNumber < 1 || target.RowNumber > GoToParser.MaxExcelRow)
+            {
+                error = $"Số dòng phải nằm trong khoảng 1 đến {GoToParser.MaxExcelRow}.";
+                return false;
+            }
+
+            if (targetColumn < 1 || targetColumn > GoToParser.MaxExcelColumn)
+            {
+                error = $"Số cột phải nằm trong khoảng 1 đến {GoToParser.MaxExcelColumn}.";
+                return false;
+            }
+
+            try
+            {
+                var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                if (string.IsNullOrWhiteSpace(workbookKey))
+                {
+                    error = "Không xác định được workbook đang hoạt động.";
+                    return false;
+                }
+
+                ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                var targetSheetObject = string.IsNullOrWhiteSpace(target.SheetName)
+                    ? workbook.ActiveSheet
+                    : FindSheet(workbook, target.SheetName);
+                if (!(targetSheetObject is Excel.Worksheet targetWorksheet))
+                {
+                    error = string.IsNullOrWhiteSpace(target.SheetName)
+                        ? "Sheet hiện tại không hỗ trợ Go To."
+                        : $"Không tìm thấy worksheet \"{target.SheetName}\" trong workbook đang hoạt động.";
+                    return false;
+                }
+
+                targetWorksheet.Activate();
+
+                var targetCell = targetWorksheet.Cells[target.RowNumber, targetColumn] as Excel.Range;
+                if (targetCell == null)
+                {
+                    error = "Không thể xác định ô đích.";
+                    return false;
+                }
+
+                targetCell.Select();
+                return true;
+            }
+            catch (COMException exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryNavigateToTarget), exception);
+                error = "Excel không thể đi tới vị trí này.";
+                return false;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryNavigateToTarget), exception);
+                error = "Có lỗi xảy ra khi thực hiện Go To.";
+                return false;
+            }
+        }
+
+        private bool TryResolveTargetColumn(GoToTarget target, out int targetColumn, out string error)
+        {
+            targetColumn = 0;
+            error = null;
+
+            if (target == null)
+            {
+                error = "Đích Go To không hợp lệ.";
+                return false;
+            }
+
+            if (target.UsesActiveColumn)
+            {
+                if (!TryGetActiveCellPosition(out _, out targetColumn))
+                {
+                    error = "Không xác định được cột đang chọn hiện tại.";
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (!target.ColumnNumber.HasValue)
+            {
+                error = "Thiếu thông tin cột đích.";
+                return false;
+            }
+
+            targetColumn = target.ColumnNumber.Value;
+            return true;
+        }
+
         private void ActivateWorkbookIfNeeded(
             Excel.Workbook workbook,
             string workbookKey,
@@ -1383,7 +1611,8 @@ namespace XlHub.Services
             _workbookShortcutHookService.UpdateShortcuts(
                 state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey,
                 state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey,
-                state.LinkedWorkbookKey ?? PaneState.DefaultLinkedWorkbookKey);
+                state.LinkedWorkbookKey ?? PaneState.DefaultLinkedWorkbookKey,
+                state.GoToShortcutKey ?? PaneState.DefaultGoToShortcutKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)

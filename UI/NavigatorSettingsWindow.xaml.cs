@@ -17,6 +17,7 @@ namespace XlHub.UI
             string nextWorkbookKey,
             string prevWorkbookKey,
             string linkedWorkbookKey,
+            string goToShortcutKey,
             WorkbookSyncClosePolicy syncClosePolicy,
             PanelPositionMode panelPositionMode,
             bool horizontalLayoutOnPortrait,
@@ -37,6 +38,9 @@ namespace XlHub.UI
             SelectedLinkedKey = string.IsNullOrWhiteSpace(linkedWorkbookKey)
                 ? PaneState.DefaultLinkedWorkbookKey
                 : linkedWorkbookKey;
+            SelectedGoToKey = string.IsNullOrWhiteSpace(goToShortcutKey)
+                ? PaneState.DefaultGoToShortcutKey
+                : goToShortcutKey;
 
             switch (currentMode)
             {
@@ -64,6 +68,7 @@ namespace XlHub.UI
             NextKeyBox.Text = FormatKeyForDisplay(SelectedNextKey);
             PrevKeyBox.Text = FormatKeyForDisplay(SelectedPrevKey);
             LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
+            GoToKeyBox.Text = FormatKeyForDisplay(SelectedGoToKey);
         }
 
         internal WorkbookMonitorMode SelectedMonitorMode { get; private set; }
@@ -73,6 +78,8 @@ namespace XlHub.UI
         internal string SelectedPrevKey { get; private set; }
 
         internal string SelectedLinkedKey { get; private set; }
+
+        internal string SelectedGoToKey { get; private set; }
 
         internal WorkbookSyncClosePolicy SelectedSyncClosePolicy =>
             CascadeCloseRadio.IsChecked == true
@@ -101,7 +108,7 @@ namespace XlHub.UI
                 ApplySelectedSettingsSection();
                 MessageBox.Show(
                     this,
-                    "Choose different shortcuts for Next workbook, Previous workbook, and Linked workbook.",
+                    "Choose different shortcuts for Next workbook, Previous workbook, Linked workbook, and Go To.",
                     "XL Hub",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -180,6 +187,19 @@ namespace XlHub.UI
             LinkedKeyBox.Text = FormatKeyForDisplay(captured);
         }
 
+        private void GoToKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var captured = TryCaptureKey(e);
+            if (captured == null)
+            {
+                return;
+            }
+
+            SelectedGoToKey = captured;
+            GoToKeyBox.Text = FormatKeyForDisplay(captured);
+        }
+
         private void KeyBox_GotFocus(object sender, RoutedEventArgs e)
         {
             if (sender is TextBox textBox)
@@ -196,7 +216,9 @@ namespace XlHub.UI
                     ? SelectedNextKey
                     : ReferenceEquals(textBox, PrevKeyBox)
                         ? SelectedPrevKey
-                        : SelectedLinkedKey;
+                        : ReferenceEquals(textBox, LinkedKeyBox)
+                            ? SelectedLinkedKey
+                            : SelectedGoToKey;
                 textBox.Text = FormatKeyForDisplay(key);
             }
         }
@@ -219,11 +241,39 @@ namespace XlHub.UI
             LinkedKeyBox.Text = FormatKeyForDisplay(SelectedLinkedKey);
         }
 
+        private void ResetGoToKey_Click(object sender, RoutedEventArgs e)
+        {
+            SelectedGoToKey = PaneState.DefaultGoToShortcutKey;
+            GoToKeyBox.Text = FormatKeyForDisplay(SelectedGoToKey);
+        }
+
         private bool HasDuplicateShortcuts()
         {
-            return string.Equals(SelectedNextKey, SelectedPrevKey, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(SelectedNextKey, SelectedLinkedKey, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(SelectedPrevKey, SelectedLinkedKey, StringComparison.OrdinalIgnoreCase);
+            var shortcuts = new[]
+            {
+                SelectedNextKey,
+                SelectedPrevKey,
+                SelectedLinkedKey,
+                SelectedGoToKey
+            };
+
+            for (var leftIndex = 0; leftIndex < shortcuts.Length; leftIndex++)
+            {
+                if (string.IsNullOrWhiteSpace(shortcuts[leftIndex]))
+                {
+                    continue;
+                }
+
+                for (var rightIndex = leftIndex + 1; rightIndex < shortcuts.Length; rightIndex++)
+                {
+                    if (string.Equals(shortcuts[leftIndex], shortcuts[rightIndex], StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static string TryCaptureKey(KeyEventArgs e)

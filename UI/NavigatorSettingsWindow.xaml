@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Navigator Settings"
         Width="620"
-        Height="760"
+        Height="820"
         MinWidth="620"
-        MinHeight="760"
+        MinHeight="820"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
@@ -271,6 +271,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="10" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0"
@@ -353,6 +355,33 @@
                                     MinWidth="52"
                                     MinHeight="24"
                                     Click="ResetLinkedKey_Click" />
+
+                            <TextBlock Grid.Row="6"
+                                       Grid.Column="0"
+                                       Text="Go To"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12"
+                                       Foreground="{StaticResource NavigatorTextBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBox x:Name="GoToKeyBox"
+                                     Grid.Row="6"
+                                     Grid.Column="1"
+                                     FontFamily="Segoe UI"
+                                     FontSize="12"
+                                     IsReadOnly="True"
+                                     Cursor="Arrow"
+                                     PreviewKeyDown="GoToKeyBox_PreviewKeyDown"
+                                     GotFocus="KeyBox_GotFocus"
+                                     LostFocus="KeyBox_LostFocus"
+                                     Margin="0,0,8,0" />
+                            <Button Grid.Row="6"
+                                    Grid.Column="2"
+                                    Content="Reset"
+                                    FontFamily="Segoe UI"
+                                    FontSize="12"
+                                    MinWidth="52"
+                                    MinHeight="24"
+                                    Click="ResetGoToKey_Click" />
                         </Grid>
                     </GroupBox>
                 </Grid>

@@ -47,6 +47,7 @@ namespace XlHub.Services
         private readonly object _syncRoot = new object();
         private readonly Action<bool> _requestWorkbookSwitch;
         private readonly Action _requestLinkedWorkbookSwitch;
+        private readonly Action _requestGoTo;
         private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
@@ -54,6 +55,7 @@ namespace XlHub.Services
         private ShortcutGesture _nextShortcut;
         private ShortcutGesture _previousShortcut;
         private ShortcutGesture _linkedShortcut;
+        private ShortcutGesture _goToShortcut;
         private ShortcutAction _activeAction;
         private int _activeVirtualKey;
         private int _suspendCount;
@@ -61,21 +63,24 @@ namespace XlHub.Services
 
         public WorkbookShortcutHookService(
             Action<bool> requestWorkbookSwitch,
-            Action requestLinkedWorkbookSwitch)
+            Action requestLinkedWorkbookSwitch,
+            Action requestGoTo)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
             _requestLinkedWorkbookSwitch = requestLinkedWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestLinkedWorkbookSwitch));
+            _requestGoTo = requestGoTo ?? throw new ArgumentNullException(nameof(requestGoTo));
             _hookProc = HookCallback;
             InstallHook();
         }
 
         private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
-        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey)
+        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey)
         {
             TryParseShortcut(nextKey, out var nextShortcut);
             TryParseShortcut(previousKey, out var previousShortcut);
             TryParseShortcut(linkedKey, out var linkedShortcut);
+            TryParseShortcut(goToKey, out var goToShortcut);
 
             if (nextShortcut.IsSameShortcut(previousShortcut))
             {
@@ -90,11 +95,20 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceDebug("Linked workbook shortcut was disabled because it matches another workbook shortcut.");
             }
 
+            if (goToShortcut.IsSameShortcut(nextShortcut) ||
+                goToShortcut.IsSameShortcut(previousShortcut) ||
+                goToShortcut.IsSameShortcut(linkedShortcut))
+            {
+                goToShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Go To shortcut was disabled because it matches another workbook shortcut.");
+            }
+
             lock (_syncRoot)
             {
                 _nextShortcut = nextShortcut;
                 _previousShortcut = previousShortcut;
                 _linkedShortcut = linkedShortcut;
+                _goToShortcut = goToShortcut;
                 _activeAction = ShortcutAction.None;
                 _activeVirtualKey = 0;
             }
@@ -190,11 +204,13 @@ namespace XlHub.Services
             ShortcutGesture nextShortcut;
             ShortcutGesture previousShortcut;
             ShortcutGesture linkedShortcut;
+            ShortcutGesture goToShortcut;
             lock (_syncRoot)
             {
                 nextShortcut = _nextShortcut;
                 previousShortcut = _previousShortcut;
                 linkedShortcut = _linkedShortcut;
+                goToShortcut = _goToShortcut;
             }
 
             var action = ShortcutAction.None;
@@ -213,6 +229,11 @@ namespace XlHub.Services
             {
                 action = ShortcutAction.Linked;
                 matchedShortcut = linkedShortcut;
+            }
+            else if (goToShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.GoTo;
+                matchedShortcut = goToShortcut;
             }
 
             if (action == ShortcutAction.None)
@@ -267,6 +288,10 @@ namespace XlHub.Services
                     if (action == ShortcutAction.Linked)
                     {
                         _requestLinkedWorkbookSwitch();
+                    }
+                    else if (action == ShortcutAction.GoTo)
+                    {
+                        _requestGoTo();
                     }
                     else
                     {
@@ -527,7 +552,8 @@ namespace XlHub.Services
             None,
             Next,
             Previous,
-            Linked
+            Linked,
+            GoTo
         }
 
         private struct ShortcutGesture

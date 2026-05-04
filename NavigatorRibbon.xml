@@ -14,6 +14,14 @@
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
           <button
+            id="goToButton"
+            label="Go To"
+            screentip="Đi tới dòng, cột hoặc ô"
+            supertip="Mở Go To để nhảy nhanh tới dòng, cột hoặc địa chỉ ô trong workbook đang hoạt động."
+            getImage="GetGoToImage"
+            size="large"
+            onAction="OnGoToClicked" />
+          <button
             id="workspacesButton"
             label="Workspaces"
             screentip="Manage workspaces"

@@ -18,6 +18,7 @@ namespace XlHub
     {
         private static IRibbonUI _ribbon;
         private static Image _navigatorImage;
+        private static Image _goToImage;
         private static Image _workspacesImage;
         private static Image _settingsImage;
 
@@ -71,6 +72,7 @@ namespace XlHub
                     currentState.NextWorkbookKey,
                     currentState.PrevWorkbookKey,
                     currentState.LinkedWorkbookKey,
+                    currentState.GoToShortcutKey,
                     currentState.WorkbookSyncClosePolicy,
                     currentState.PanelPositionMode,
                     currentState.HorizontalLayoutOnPortrait,
@@ -87,12 +89,14 @@ namespace XlHub
                     paneStateService.UpdateWorkbookMonitorMode(dialog.SelectedMonitorMode);
                     if (!string.Equals(dialog.SelectedNextKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(dialog.SelectedPrevKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(dialog.SelectedLinkedKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal))
+                        !string.Equals(dialog.SelectedLinkedKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
+                        !string.Equals(dialog.SelectedGoToKey, currentState.GoToShortcutKey, StringComparison.Ordinal))
                     {
                         paneStateService.UpdateWorkbookShortcutKeys(
                             dialog.SelectedNextKey,
                             dialog.SelectedPrevKey,
-                            dialog.SelectedLinkedKey);
+                            dialog.SelectedLinkedKey,
+                            dialog.SelectedGoToKey);
                     }
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(dialog.SelectedSyncClosePolicy);
@@ -144,6 +148,11 @@ namespace XlHub
             {
                 shortcutScope?.Dispose();
             }
+        }
+
+        public void OnGoToClicked(IRibbonControl control)
+        {
+            AddInContext.ExcelService?.OpenGoToDialog();
         }
 
         public void OnAboutClicked(IRibbonControl control)
@@ -221,6 +230,17 @@ namespace XlHub
             }
         }
 
+        public object GetGoToImage(IRibbonControl control)
+        {
+            if (_goToImage != null)
+            {
+                return _goToImage;
+            }
+
+            _goToImage = CreateGoToImage();
+            return _goToImage;
+        }
+
         public object GetSettingsImage(IRibbonControl control)
         {
             if (_settingsImage != null)
@@ -260,6 +280,64 @@ namespace XlHub
             return image;
         }
 
+        private static Image CreateGoToImage()
+        {
+            var image = new Bitmap(32, 32);
+            using (var graphics = Graphics.FromImage(image))
+            using (var accentBrush = new SolidBrush(Color.FromArgb(33, 115, 70)))
+            using (var framePen = new Pen(Color.FromArgb(33, 115, 70), 2f))
+            using (var fillBrush = new SolidBrush(Color.FromArgb(226, 239, 218)))
+            using (var glyphBrush = new SolidBrush(Color.White))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.Clear(Color.Transparent);
+
+                using (var framePath = CreateRoundedRectanglePath(new RectangleF(4f, 5f, 24f, 22f), 5f))
+                {
+                    graphics.FillPath(fillBrush, framePath);
+                    graphics.DrawPath(framePen, framePath);
+                }
+                graphics.FillRectangle(accentBrush, 8f, 10f, 9f, 2.6f);
+                graphics.FillRectangle(accentBrush, 8f, 15f, 13f, 2.6f);
+                graphics.FillRectangle(accentBrush, 8f, 20f, 7f, 2.6f);
+
+                var arrow = new[]
+                {
+                    new PointF(21f, 11f),
+                    new PointF(27f, 16f),
+                    new PointF(21f, 21f),
+                    new PointF(21f, 18.1f),
+                    new PointF(16.5f, 18.1f),
+                    new PointF(16.5f, 13.9f),
+                    new PointF(21f, 13.9f)
+                };
+                graphics.FillPolygon(glyphBrush, arrow);
+            }
+
+            return image;
+        }
+
+        private static GraphicsPath CreateRoundedRectanglePath(RectangleF bounds, float radius)
+        {
+            var safeRadius = Math.Max(0f, radius);
+            var diameter = safeRadius * 2f;
+            var path = new GraphicsPath();
+
+            if (diameter <= 0f)
+            {
+                path.AddRectangle(bounds);
+                path.CloseFigure();
+                return path;
+            }
+
+            path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         internal static void InvalidateRibbon()
         {
             try
@@ -274,8 +352,12 @@ namespace XlHub
         internal static void DisposeResources()
         {
             _navigatorImage?.Dispose();
+            _goToImage?.Dispose();
+            _workspacesImage?.Dispose();
             _settingsImage?.Dispose();
             _navigatorImage = null;
+            _goToImage = null;
+            _workspacesImage = null;
             _settingsImage = null;
             _ribbon = null;
         }

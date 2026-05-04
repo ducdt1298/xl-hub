@@ -99,7 +99,7 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey)
+        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey, string goToKey)
         {
             UpdateState(
                 state =>
@@ -113,6 +113,9 @@ namespace XlHub.Services
                     state.LinkedWorkbookKey = string.IsNullOrWhiteSpace(linkedKey)
                         ? PaneState.DefaultLinkedWorkbookKey
                         : linkedKey;
+                    state.GoToShortcutKey = string.IsNullOrWhiteSpace(goToKey)
+                        ? PaneState.DefaultGoToShortcutKey
+                        : goToKey;
                 },
                 PaneStateChangeKind.WorkbookShortcutKeys,
                 null);
@@ -410,6 +413,7 @@ namespace XlHub.Services
         internal const string DefaultNextWorkbookKey = "%1";
         internal const string DefaultPrevWorkbookKey = "%`";
         internal const string DefaultLinkedWorkbookKey = "%2";
+        internal const string DefaultGoToShortcutKey = "^g";
         internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
 
         public bool IsPaneVisible { get; set; }
@@ -433,6 +437,8 @@ namespace XlHub.Services
         public string PrevWorkbookKey { get; set; } = DefaultPrevWorkbookKey;
 
         public string LinkedWorkbookKey { get; set; } = DefaultLinkedWorkbookKey;
+
+        public string GoToShortcutKey { get; set; } = DefaultGoToShortcutKey;
 
         public WorkbookSyncGroup[] WorkbookSyncGroups { get; set; } = Array.Empty<WorkbookSyncGroup>();
 
@@ -466,6 +472,7 @@ namespace XlHub.Services
                 NextWorkbookKey = NextWorkbookKey,
                 PrevWorkbookKey = PrevWorkbookKey,
                 LinkedWorkbookKey = LinkedWorkbookKey,
+                GoToShortcutKey = GoToShortcutKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
                 SelectedTabKey = SelectedTabKey,
@@ -493,6 +500,7 @@ namespace XlHub.Services
                    string.Equals(NextWorkbookKey, other.NextWorkbookKey, StringComparison.Ordinal) &&
                    string.Equals(PrevWorkbookKey, other.PrevWorkbookKey, StringComparison.Ordinal) &&
                    string.Equals(LinkedWorkbookKey, other.LinkedWorkbookKey, StringComparison.Ordinal) &&
+                   string.Equals(GoToShortcutKey, other.GoToShortcutKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
                    string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
@@ -587,6 +595,11 @@ namespace XlHub.Services
                 {
                     state.LinkedWorkbookKey = value;
                 }
+                else if (key.Equals(nameof(GoToShortcutKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.GoToShortcutKey = value;
+                }
                 else if (key.Equals(nameof(WorkbookSyncGroups), StringComparison.OrdinalIgnoreCase))
                 {
                     state.WorkbookSyncGroups = value
@@ -673,6 +686,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(NextWorkbookKey)}={NextWorkbookKey}")
                 .AppendLine($"{nameof(PrevWorkbookKey)}={PrevWorkbookKey}")
                 .AppendLine($"{nameof(LinkedWorkbookKey)}={LinkedWorkbookKey}")
+                .AppendLine($"{nameof(GoToShortcutKey)}={GoToShortcutKey}")
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")
