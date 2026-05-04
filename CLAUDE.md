@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with three tabs: Navigator (workbook/sheet management), Search (find/replace), and Notes (markdown notes per workbook).
+**XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Notes (markdown notes per workbook), and Workspaces (save/restore workbook sets).
+
+Current version: **1.5.2**
 
 ## Build Commands
 
@@ -32,8 +34,10 @@ There is no test project or linting configuration in this repo.
 - `ExcelInteropService` — wires Excel application events
 - `PaneStateService` — reads/writes `%APPDATA%\XL Hub\pane-state.ini`
 - `WorkbookNotesStoreService` — persists workbook notes
+- `WorkspaceStoreService` — persists workspaces to `%APPDATA%\XL Hub\workspaces.json`
+- `WorkbookShortcutHookService` — low-level keyboard hook for global shortcuts
 
-`CTPManager.cs` (585 lines) manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
+`CTPManager.cs` manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
 
 ### Data Flow
 
@@ -42,7 +46,7 @@ Excel COM events
   → ExcelInteropService
     → ExcelCatalogSnapshotService  (catalog of open workbooks/sheets)
     → ExcelSearchService           (async find/replace, 4096-cell chunks)
-  → ViewModels (NavigatorViewModel, SearchViewModel, NotesViewModel)
+  → ViewModels (NavigatorViewModel, SearchViewModel, NotesViewModel, WorkspacesViewModel)
     → WPF Controls (MainNavigatorControl + child panels)
 ```
 
@@ -54,16 +58,131 @@ Excel COM events
 - **Search**: `ExcelSearchService` scans in 4096-cell blocks with a cancellation token (request ID pattern) to avoid blocking Excel. Diacritical-insensitive search normalizes Unicode before comparing.
 - **Workbook identity**: Workbooks are identified by a stable *key* (not file path) to handle workbooks open in multiple windows or across versions. `WorkbookNotesStoreService` migrates notes when the key changes.
 - **Snapshot updates**: `ExcelCatalogSnapshotService` takes full snapshots of the workbook/sheet list rather than incremental updates, avoiding stale COM references.
+- **Keyboard hook**: `WorkbookShortcutHookService` installs a WH_KEYBOARD_LL hook to intercept global shortcuts (Go To, Next/Previous workbook, linked workbook) regardless of focus.
+- **Version detection**: `WorkbookVersionFamilyResolver` parses filenames for semantic (`v1.2`), year (`2024`), and date (`20240101`) version tokens to group workbooks into families for workspace suggestions.
 
 ### State Persistence
 
-`PaneStateService` reads and writes a plain INI file at `%APPDATA%\XL Hub\pane-state.ini`. It stores: pane visibility, dock position, width, active tab, workbook/sheet list order, and hidden-sheet visibility. Delete this file to reset all pane state.
+| File | Location | Contents |
+|------|----------|----------|
+| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, shortcut config, workspace tab visibility |
+| `workspaces.json` | `%APPDATA%\XL Hub\` | Saved workspace entries with workbook file paths and timestamps |
 
-## Project Files
+Delete `pane-state.ini` to reset all pane state.
+
+## Directory Structure
+
+```
+xl-hub/
+├── Services/               # Business logic and Excel interop
+├── ViewModels/             # MVVM ViewModels
+├── UI/
+│   ├── Controls/           # WPF UserControls
+│   ├── Themes/             # OfficeTheme.xaml
+│   └── Converters/         # Value converters
+├── Models/                 # Data models
+└── Assets/Icons/           # Ribbon button icons
+```
+
+## Key Files
+
+### Services
+
+| File | Purpose |
+|------|---------|
+| `Services/ExcelInteropService.cs` | Excel COM event handling, workbook/sheet activation, sync groups |
+| `Services/ExcelCatalogSnapshotService.cs` | Full snapshots of open workbooks/sheets |
+| `Services/ExcelSearchService.cs` | Async find/replace in 4096-cell blocks with cancellation |
+| `Services/PaneStateService.cs` | INI-based UI state persistence |
+| `Services/WorkbookNotesStoreService.cs` | Per-workbook markdown notes storage with key migration |
+| `Services/WorkbookNotesMarkdownService.cs` | Markdown parse/serialize for notes |
+| `Services/WorkspaceStoreService.cs` | JSON persistence for workspaces |
+| `Services/WorkbookVersionFamilyResolver.cs` | Filename version token detection (semantic/year/date) |
+| `Services/GoToParser.cs` | Parses Go To input: row, row:col, A1, Sheet!A1 formats |
+| `Services/WorkbookShortcutHookService.cs` | WH_KEYBOARD_LL hook for global keyboard shortcuts |
+| `Services/WorkbookIdentity.cs` | Stable workbook key generation |
+| `Services/MonitorHelper.cs` | Multi-monitor detection and geometry |
+| `Services/AppStorageService.cs` | AppData directory management |
+
+### ViewModels
+
+| File | Purpose |
+|------|---------|
+| `ViewModels/NavigatorViewModel.cs` | Workbook/sheet list, drag-drop, renaming, sync groups, monitor grouping |
+| `ViewModels/SearchViewModel.cs` | Search/replace state and result management |
+| `ViewModels/NotesViewModel.cs` | Per-workbook notes with auto-save debounce |
+| `ViewModels/WorkspacesViewModel.cs` | Workspace CRUD, version suggestion logic, open review flow |
+| `ViewModels/BaseViewModel.cs` | `INotifyPropertyChanged` base class |
+| `ViewModels/RelayCommand.cs` | `ICommand` implementation |
+| `ViewModels/RangeObservableCollection.cs` | Bulk-add observable collection |
+
+### UI Controls
+
+| File | Purpose |
+|------|---------|
+| `UI/Controls/MainNavigatorControl.xaml` | Root control; hosts Navigator/Search/Notes/Workspaces tabs |
+| `UI/Controls/WorkbookListPanel.xaml` | Workbook list with drag-drop and sync group badges |
+| `UI/Controls/SheetListPanel.xaml` | Sheet list with drag-drop, inline rename, context menu |
+| `UI/Controls/SearchPanel.xaml` | Search/replace UI with result table |
+| `UI/Controls/NotesPanel.xaml` | Markdown notes editor with filter |
+| `UI/Controls/WorkspacesPanel.xaml` | Workspace list and editor |
+| `UI/Controls/WorkspacesTabPanel.xaml` | Tab container for workspace operations |
+| `UI/Controls/SearchHighlightTextBlock.cs` | Custom TextBlock for search result highlighting |
+
+### Dialogs
+
+| File | Purpose |
+|------|---------|
+| `UI/NavigatorSettingsWindow.xaml` | Settings: monitor mode, shortcuts, layout, tab visibility |
+| `UI/GoToWindow.xaml` | Go To cell dialog (row, A1, Sheet!A1) |
+| `UI/SaveWorkspaceDialog.xaml` | Save current workbooks as workspace |
+| `UI/WorkspacesManagerDialog.xaml` | Workspace list manager |
+| `UI/WorkspaceOpenReviewDialog.xaml` | Review suggested version updates before opening workspace |
+
+### Config / Manifest
 
 | File | Purpose |
 |------|---------|
 | `XlHub-AddIn.dna` | Excel-DNA manifest: embeds DLL, sets `ExplicitExports=true` |
-| `NavigatorRibbon.xml` | Ribbon UI XML (embedded resource); defines toggle button and About |
-| `NavigatorRibbon.cs` | Ribbon callbacks: `OnNavigatorToggle`, `OnAboutClicked` |
+| `NavigatorRibbon.xml` | Ribbon UI XML; defines Navigator toggle, Go To, Settings, About buttons |
+| `NavigatorRibbon.cs` | Ribbon callbacks: toggle pane, open Go To dialog, open settings, show About |
 | `UI/Themes/OfficeTheme.xaml` | Shared WPF styles and brushes for Office-like appearance |
+
+## Features Overview
+
+### Navigator Tab
+- Workbook list: switch, close, drag-drop reorder
+- Sheet list: switch, drag-drop reorder, inline rename (double-click), context menu (Rename/Delete/Duplicate)
+- Hidden sheet toggle
+- Sync groups: pair workbooks for cascading sheet selection
+- Monitor grouping: show workbooks per monitor (`All` / `CurrentOnly` / `GroupByMonitor`)
+
+### Search Tab
+- Sheet-scoped or workbook-scoped search
+- Diacritical-insensitive matching (Vietnamese diacritics)
+- Case-sensitive toggle
+- Replace single / Replace All
+- Result table with sheet, line, value columns; click/Enter/↑/↓ to navigate
+
+### Notes Tab
+- Per-workbook markdown notes stored in AppData
+- Filter notes by text
+- Auto-save with 200 ms debounce
+- Workbook key migration on file rename/version change
+
+### Workspaces Tab
+- Save current set of open workbooks as a named workspace
+- Open workspace: re-opens all saved file paths
+- Version suggestion: `WorkbookVersionFamilyResolver` detects newer file versions by filename pattern and offers to substitute them in `WorkspaceOpenReviewDialog`
+- Delete workspaces; manage via `WorkspacesManagerDialog`
+
+### Go To
+- Ribbon button or configurable keyboard shortcut (default `Ctrl+Shift+G`)
+- Input formats: row number, `row:col`, `A1`, `Sheet!A1`, `Sheet!row:col`
+- Navigates the active Excel window to the target cell
+
+### Keyboard Shortcuts (configurable in Settings)
+- Go To dialog
+- Next / Previous workbook
+- Linked (sync partner) workbook
+- Shortcuts captured via `WorkbookShortcutHookService` (WH_KEYBOARD_LL)
