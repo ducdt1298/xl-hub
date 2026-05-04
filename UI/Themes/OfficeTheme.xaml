@@ -362,6 +362,13 @@
             <DataTrigger Binding="{Binding IsActive}" Value="True">
                 <Setter Property="Foreground" Value="White" />
             </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="True" />
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Foreground" Value="{StaticResource NavigatorDangerBrush}" />
+            </MultiDataTrigger>
         </Style.Triggers>
     </Style>
 
