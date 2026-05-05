@@ -179,7 +179,7 @@ namespace XlHub
             var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             if (string.IsNullOrWhiteSpace(version))
             {
-                version = assembly.GetName().Version?.ToString() ?? "1.3.2";
+                version = assembly.GetName().Version?.ToString() ?? "1.6.0";
             }
 
             var author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
