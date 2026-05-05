@@ -21,6 +21,7 @@
                       Content="Show hidden sheets"
                       IsChecked="{Binding ShowHiddenSheets, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                       VerticalAlignment="Center"
+                      VerticalContentAlignment="Center"
                       Foreground="{StaticResource NavigatorTextBrush}"
                       FontFamily="Segoe UI"
                       FontSize="10" />
