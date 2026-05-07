@@ -17,6 +17,13 @@ namespace XlHub.Services
         private const int ShowWindowRestore = 9;
         private const string PersonalWorkbookName = "PERSONAL.XLSB";
         private const string NoteNamedRangePrefix = "XLHub_Note_";
+        private const int MsoAutoSizeNone = 0;
+        private const int MsoShapeTypeGroup = 6;
+        private const int MsoTriStateFalse = 0;
+        private const int MsoTriStateTrue = -1;
+        private const double ShapeTextOverflowTolerancePoints = 0.5d;
+        private const double ShapeTextFitPaddingPoints = 2d;
+        private const double ShapeTextResizeTolerancePoints = 0.1d;
 
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
@@ -26,6 +33,7 @@ namespace XlHub.Services
         private readonly WorkbookNotesStoreService _workbookNotesStoreService;
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
+        private readonly object _shapeTextFitUndoSync = new object();
         private readonly PaneStateService _paneStateService;
         private readonly Timer _nativeSheetMetadataWatcher;
 
@@ -39,6 +47,7 @@ namespace XlHub.Services
         private int _workbookSyncApplyDepth;
         private int _workbookSyncActivationVersion;
         private string _pendingWorkbookBeforeSaveNotesGroupKey;
+        private ShapeTextFitUndoState _lastShapeTextFitUndoState;
 
         public ExcelInteropService(
             PaneStateService paneStateService,
@@ -941,6 +950,159 @@ namespace XlHub.Services
             });
         }
 
+        public ShapeTextFitSummary FitActiveSheetShapeText()
+        {
+            var summary = new ShapeTextFitSummary();
+            if (_disposed)
+            {
+                summary.Failed++;
+                summary.AddMessage("Excel interop service is no longer available.");
+                return summary;
+            }
+
+            Excel.Worksheet worksheet = null;
+            Excel.Workbook workbook = null;
+            object shapesCollection = null;
+            try
+            {
+                worksheet = _application?.ActiveSheet as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    summary.AddMessage("The active sheet is not a worksheet.");
+                    return summary;
+                }
+
+                workbook = worksheet.Parent as Excel.Workbook;
+                var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                var undoSnapshots = new List<ShapeTextFitUndoSnapshot>();
+                var visibleRight = TryGetVisibleRightBoundary(out var measuredVisibleRight)
+                    ? measuredVisibleRight
+                    : double.PositiveInfinity;
+
+                shapesCollection = worksheet.Shapes;
+                var shapeCount = Convert.ToInt32(((dynamic)shapesCollection).Count);
+                for (var index = 1; index <= shapeCount; index++)
+                {
+                    Excel.Shape shape = null;
+                    try
+                    {
+                        shape = (Excel.Shape)((dynamic)shapesCollection).Item(index);
+                        ProcessShapeRecursive(
+                            shape,
+                            visibleRight,
+                            summary,
+                            worksheet.Name,
+                            null,
+                            Array.Empty<string>(),
+                            undoSnapshots);
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(shape);
+                    }
+                }
+
+                if (summary.Scanned == 0)
+                {
+                    summary.AddMessage("No shapes were found on the active sheet.");
+                }
+
+                RegisterShapeTextFitUndo(workbookKey, worksheet.Name, undoSnapshots, summary);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(FitActiveSheetShapeText), exception);
+                summary.Failed++;
+                summary.AddMessage($"Unable to scan shapes on the active sheet: {exception.Message}");
+            }
+            finally
+            {
+                TryReleaseComObject(shapesCollection);
+                TryReleaseComObject(workbook);
+                TryReleaseComObject(worksheet);
+            }
+
+            return summary;
+        }
+
+        public void UndoLastShapeTextFit()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var undoState = ConsumeShapeTextFitUndoState();
+            if (undoState == null || undoState.Snapshots.Count == 0)
+            {
+                return;
+            }
+
+            var failedPaths = new List<string>();
+            Excel.Workbook workbook = null;
+            Excel.Worksheet worksheet = null;
+            try
+            {
+                workbook = FindWorkbookByKey(undoState.WorkbookKey);
+                if (workbook == null)
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        "The workbook for the last fit operation is no longer open, so the resize cannot be undone.",
+                        "XL Hub",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Warning);
+                    return;
+                }
+
+                worksheet = FindSheet(workbook, undoState.SheetName) as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        $"Sheet '{undoState.SheetName}' is no longer available, so the resize cannot be undone.",
+                        "XL Hub",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Warning);
+                    return;
+                }
+
+                foreach (var snapshot in undoState.Snapshots)
+                {
+                    if (!TryRestoreShapeTextFitSnapshot(worksheet, snapshot))
+                    {
+                        failedPaths.Add(snapshot.DisplayPath);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(UndoLastShapeTextFit), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to undo the last shape text fit.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Warning);
+                return;
+            }
+            finally
+            {
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
+            }
+
+            if (failedPaths.Count > 0)
+            {
+                var failedList = string.Join("\r\n- ", failedPaths.Take(8));
+                var moreSuffix = failedPaths.Count > 8
+                    ? $"\r\n- ... and {failedPaths.Count - 8} more"
+                    : string.Empty;
+                System.Windows.Forms.MessageBox.Show(
+                    $"The undo finished with some unresolved shapes:\r\n- {failedList}{moreSuffix}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Warning);
+            }
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -949,6 +1111,7 @@ namespace XlHub.Services
             }
 
             _disposed = true;
+            ClearShapeTextFitUndoState();
             _paneStateService.StateChanged -= OnPaneStateChanged;
             _workbookShortcutHookService.Dispose();
             UpdateNativeSheetMetadataWatcherState(isPaneVisible: false, queueImmediateCheck: false);
@@ -2670,6 +2833,654 @@ namespace XlHub.Services
             }
 
             return workbook.FullName;
+        }
+
+        private void ProcessShapeRecursive(
+            Excel.Shape shape,
+            double visibleRight,
+            ShapeTextFitSummary summary,
+            string sheetName,
+            string parentPath,
+            string[] parentPathSegments,
+            IList<ShapeTextFitUndoSnapshot> undoSnapshots)
+        {
+            if (shape == null)
+            {
+                return;
+            }
+
+            var shapeName = GetShapeNameSafe(shape);
+            var shapePathSegments = AppendShapePath(parentPathSegments, shapeName);
+            var shapePath = BuildShapePath(sheetName, shapePathSegments);
+            if (IsGroupShape(shape))
+            {
+                ProcessGroupedShape(
+                    shape,
+                    visibleRight,
+                    summary,
+                    sheetName,
+                    shapePath,
+                    shapePathSegments,
+                    undoSnapshots);
+                return;
+            }
+
+            ProcessLeafShape(shape, visibleRight, summary, shapePath, shapePathSegments, undoSnapshots);
+        }
+
+        private void ProcessGroupedShape(
+            Excel.Shape shape,
+            double visibleRight,
+            ShapeTextFitSummary summary,
+            string sheetName,
+            string shapePath,
+            string[] shapePathSegments,
+            IList<ShapeTextFitUndoSnapshot> undoSnapshots)
+        {
+            object groupItems = null;
+            try
+            {
+                groupItems = ((dynamic)shape).GroupItems();
+                var childCount = Convert.ToInt32(((dynamic)groupItems).Count);
+                for (var index = 1; index <= childCount; index++)
+                {
+                    Excel.Shape childShape = null;
+                    try
+                    {
+                        childShape = (Excel.Shape)((dynamic)groupItems).Item(index);
+                        ProcessShapeRecursive(
+                            childShape,
+                            visibleRight,
+                            summary,
+                            sheetName,
+                            shapePath,
+                            shapePathSegments,
+                            undoSnapshots);
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(childShape);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ProcessGroupedShape), exception);
+                summary.Failed++;
+                summary.AddMessage($"Unable to inspect grouped shape '{shapePath}': {exception.Message}");
+            }
+            finally
+            {
+                TryReleaseComObject(groupItems);
+            }
+        }
+
+        private void ProcessLeafShape(
+            Excel.Shape shape,
+            double visibleRight,
+            ShapeTextFitSummary summary,
+            string shapePath,
+            string[] shapePathSegments,
+            IList<ShapeTextFitUndoSnapshot> undoSnapshots)
+        {
+            summary.Scanned++;
+
+            object textFrame = null;
+            try
+            {
+                textFrame = ((dynamic)shape).TextFrame2;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ProcessLeafShape), exception);
+                summary.Skipped++;
+                return;
+            }
+
+            try
+            {
+                if (Convert.ToInt32(((dynamic)textFrame).HasText) != MsoTriStateTrue)
+                {
+                    summary.Skipped++;
+                    return;
+                }
+
+                var initialMetrics = CaptureShapeTextMetrics(shape, textFrame);
+                if (!IsTextOverflowing(initialMetrics))
+                {
+                    return;
+                }
+
+                var originalWordWrap = Convert.ToInt32(((dynamic)textFrame).WordWrap);
+                var originalAutoSize = Convert.ToInt32(((dynamic)textFrame).AutoSize);
+                var widthAdjusted = false;
+                var heightAdjusted = false;
+                ((dynamic)textFrame).AutoSize = MsoAutoSizeNone;
+
+                try
+                {
+                    ((dynamic)textFrame).WordWrap = MsoTriStateFalse;
+                    var noWrapMetrics = CaptureShapeTextMetrics(shape, textFrame);
+                    var requiredWidth = noWrapMetrics.BoundWidth +
+                                        noWrapMetrics.MarginLeft +
+                                        noWrapMetrics.MarginRight +
+                                        ShapeTextFitPaddingPoints;
+                    var maxWidth = Math.Max(noWrapMetrics.ShapeWidth, visibleRight - noWrapMetrics.ShapeLeft);
+                    var targetWidth = double.IsInfinity(visibleRight)
+                        ? requiredWidth
+                        : Math.Min(requiredWidth, maxWidth);
+                    if (targetWidth > noWrapMetrics.ShapeWidth + ShapeTextResizeTolerancePoints)
+                    {
+                        shape.Width = (float)targetWidth;
+                        widthAdjusted = true;
+                    }
+                }
+                finally
+                {
+                    ((dynamic)textFrame).WordWrap = originalWordWrap;
+                }
+
+                var afterWidthMetrics = CaptureShapeTextMetrics(shape, textFrame);
+                if (afterWidthMetrics.BoundHeight >
+                    afterWidthMetrics.InnerHeight + ShapeTextOverflowTolerancePoints)
+                {
+                    var requiredHeight = afterWidthMetrics.BoundHeight +
+                                         afterWidthMetrics.MarginTop +
+                                         afterWidthMetrics.MarginBottom +
+                                         ShapeTextFitPaddingPoints;
+                    if (requiredHeight > afterWidthMetrics.ShapeHeight + ShapeTextResizeTolerancePoints)
+                    {
+                        shape.Height = (float)requiredHeight;
+                        heightAdjusted = true;
+                    }
+                }
+
+                var finalMetrics = CaptureShapeTextMetrics(shape, textFrame);
+                if (widthAdjusted || heightAdjusted || originalAutoSize != MsoAutoSizeNone)
+                {
+                    undoSnapshots.Add(
+                        new ShapeTextFitUndoSnapshot(
+                            shapePath,
+                            shapePathSegments,
+                            (float)initialMetrics.ShapeWidth,
+                            (float)initialMetrics.ShapeHeight,
+                            originalWordWrap,
+                            originalAutoSize));
+                }
+
+                if (widthAdjusted)
+                {
+                    summary.ResizedWidth++;
+                }
+
+                if (heightAdjusted)
+                {
+                    summary.ResizedHeightFallback++;
+                }
+
+                if (IsTextOverflowing(finalMetrics))
+                {
+                    summary.Failed++;
+                    summary.AddMessage($"Shape '{shapePath}' still has hidden text after resizing.");
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ProcessLeafShape), exception);
+                summary.Failed++;
+                summary.AddMessage($"Unable to resize shape '{shapePath}': {exception.Message}");
+            }
+            finally
+            {
+                TryRestoreTextFrameState(textFrame);
+                TryReleaseComObject(textFrame);
+            }
+        }
+
+        private bool TryGetVisibleRightBoundary(out double visibleRight)
+        {
+            visibleRight = double.PositiveInfinity;
+            Excel.Range visibleRange = null;
+            try
+            {
+                var activeWindow = _application?.ActiveWindow;
+                if (activeWindow == null)
+                {
+                    return false;
+                }
+
+                visibleRange = activeWindow.VisibleRange;
+                if (visibleRange == null)
+                {
+                    return false;
+                }
+
+                visibleRight = visibleRange.Left + visibleRange.Width;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryGetVisibleRightBoundary), exception);
+                visibleRight = double.PositiveInfinity;
+                return false;
+            }
+            finally
+            {
+                TryReleaseComObject(visibleRange);
+            }
+        }
+
+        private void RegisterShapeTextFitUndo(
+            string workbookKey,
+            string sheetName,
+            IReadOnlyList<ShapeTextFitUndoSnapshot> undoSnapshots,
+            ShapeTextFitSummary summary)
+        {
+            ClearShapeTextFitUndoState();
+
+            if (undoSnapshots == null || undoSnapshots.Count == 0)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(workbookKey) || string.IsNullOrWhiteSpace(sheetName))
+            {
+                summary.AddMessage("Undo is unavailable because the active workbook could not be identified.");
+                return;
+            }
+
+            try
+            {
+                StoreShapeTextFitUndoState(new ShapeTextFitUndoState(workbookKey, sheetName, undoSnapshots));
+                _application?.OnUndo("Undo Fit Shape Text", ShapeTextFitUndoCommand.CommandName);
+            }
+            catch (Exception exception)
+            {
+                ClearShapeTextFitUndoState();
+                ExcelInteropTrace.TraceComError(nameof(RegisterShapeTextFitUndo), exception);
+                summary.AddMessage($"Undo is unavailable for this resize: {exception.Message}");
+            }
+        }
+
+        private void StoreShapeTextFitUndoState(ShapeTextFitUndoState undoState)
+        {
+            lock (_shapeTextFitUndoSync)
+            {
+                _lastShapeTextFitUndoState = undoState;
+            }
+        }
+
+        private ShapeTextFitUndoState ConsumeShapeTextFitUndoState()
+        {
+            lock (_shapeTextFitUndoSync)
+            {
+                var undoState = _lastShapeTextFitUndoState;
+                _lastShapeTextFitUndoState = null;
+                return undoState;
+            }
+        }
+
+        private void ClearShapeTextFitUndoState()
+        {
+            lock (_shapeTextFitUndoSync)
+            {
+                _lastShapeTextFitUndoState = null;
+            }
+        }
+
+        private bool TryRestoreShapeTextFitSnapshot(Excel.Worksheet worksheet, ShapeTextFitUndoSnapshot snapshot)
+        {
+            Excel.Shape shape = null;
+            object textFrame = null;
+            try
+            {
+                shape = TryResolveShapeByPath(worksheet, snapshot.ShapePathSegments);
+                if (shape == null)
+                {
+                    return false;
+                }
+
+                textFrame = ((dynamic)shape).TextFrame2;
+                shape.Width = snapshot.Width;
+                shape.Height = snapshot.Height;
+                ((dynamic)textFrame).WordWrap = snapshot.WordWrap;
+                ((dynamic)textFrame).AutoSize = snapshot.AutoSize;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryRestoreShapeTextFitSnapshot), exception);
+                return false;
+            }
+            finally
+            {
+                TryReleaseComObject(textFrame);
+                TryReleaseComObject(shape);
+            }
+        }
+
+        private static Excel.Shape TryResolveShapeByPath(Excel.Worksheet worksheet, IReadOnlyList<string> shapePathSegments)
+        {
+            if (worksheet == null || shapePathSegments == null || shapePathSegments.Count == 0)
+            {
+                return null;
+            }
+
+            object collection = null;
+            try
+            {
+                collection = worksheet.Shapes;
+                for (var index = 0; index < shapePathSegments.Count; index++)
+                {
+                    Excel.Shape shape = null;
+                    object nextCollection = null;
+                    try
+                    {
+                        shape = TryGetShapeFromCollectionByName(collection, shapePathSegments[index]);
+                        if (shape == null)
+                        {
+                            return null;
+                        }
+
+                        if (index == shapePathSegments.Count - 1)
+                        {
+                            var resolvedShape = shape;
+                            shape = null;
+                            return resolvedShape;
+                        }
+
+                        nextCollection = ((dynamic)shape).GroupItems();
+                    }
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(TryResolveShapeByPath), exception);
+                        TryReleaseComObject(shape);
+                        return null;
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(collection);
+                        collection = nextCollection;
+                        TryReleaseComObject(shape);
+                    }
+                }
+            }
+            finally
+            {
+                TryReleaseComObject(collection);
+            }
+
+            return null;
+        }
+
+        private static Excel.Shape TryGetShapeFromCollectionByName(object shapeCollection, string shapeName)
+        {
+            if (shapeCollection == null || string.IsNullOrWhiteSpace(shapeName))
+            {
+                return null;
+            }
+
+            try
+            {
+                var shapeByName = (Excel.Shape)((dynamic)shapeCollection).Item(shapeName);
+                if (shapeByName != null)
+                {
+                    return shapeByName;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryGetShapeFromCollectionByName), exception);
+            }
+
+            try
+            {
+                var count = Convert.ToInt32(((dynamic)shapeCollection).Count);
+                for (var index = 1; index <= count; index++)
+                {
+                    Excel.Shape shape = null;
+                    try
+                    {
+                        shape = (Excel.Shape)((dynamic)shapeCollection).Item(index);
+                        if (string.Equals(shape?.Name, shapeName, StringComparison.Ordinal))
+                        {
+                            var resolvedShape = shape;
+                            shape = null;
+                            return resolvedShape;
+                        }
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(shape);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryGetShapeFromCollectionByName), exception);
+            }
+
+            return null;
+        }
+
+        private static void TryRestoreTextFrameState(object textFrame)
+        {
+            if (textFrame == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (Convert.ToInt32(((dynamic)textFrame).AutoSize) != MsoAutoSizeNone)
+                {
+                    ((dynamic)textFrame).AutoSize = MsoAutoSizeNone;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryRestoreTextFrameState), exception);
+            }
+        }
+
+        private static bool IsGroupShape(Excel.Shape shape)
+        {
+            try
+            {
+                return Convert.ToInt32(((dynamic)shape).Type) == MsoShapeTypeGroup;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(IsGroupShape), exception);
+                return false;
+            }
+        }
+
+        private static ShapeTextMetrics CaptureShapeTextMetrics(Excel.Shape shape, object textFrame)
+        {
+            object textRange = null;
+            try
+            {
+                textRange = ((dynamic)textFrame).TextRange;
+                var marginLeft = Convert.ToDouble(((dynamic)textFrame).MarginLeft);
+                var marginRight = Convert.ToDouble(((dynamic)textFrame).MarginRight);
+                var marginTop = Convert.ToDouble(((dynamic)textFrame).MarginTop);
+                var marginBottom = Convert.ToDouble(((dynamic)textFrame).MarginBottom);
+                var shapeWidth = Convert.ToDouble(shape.Width);
+                var shapeHeight = Convert.ToDouble(shape.Height);
+                return new ShapeTextMetrics(
+                    shapeLeft: Convert.ToDouble(shape.Left),
+                    shapeWidth: shapeWidth,
+                    shapeHeight: shapeHeight,
+                    marginLeft: marginLeft,
+                    marginRight: marginRight,
+                    marginTop: marginTop,
+                    marginBottom: marginBottom,
+                    boundWidth: Convert.ToDouble(((dynamic)textRange).BoundWidth),
+                    boundHeight: Convert.ToDouble(((dynamic)textRange).BoundHeight));
+            }
+            finally
+            {
+                TryReleaseComObject(textRange);
+            }
+        }
+
+        private static bool IsTextOverflowing(ShapeTextMetrics metrics)
+        {
+            return metrics.BoundWidth > metrics.InnerWidth + ShapeTextOverflowTolerancePoints ||
+                   metrics.BoundHeight > metrics.InnerHeight + ShapeTextOverflowTolerancePoints;
+        }
+
+        private static string[] AppendShapePath(IReadOnlyList<string> parentPathSegments, string shapeName)
+        {
+            var parentCount = parentPathSegments?.Count ?? 0;
+            var pathSegments = new string[parentCount + 1];
+            for (var index = 0; index < parentCount; index++)
+            {
+                pathSegments[index] = parentPathSegments[index];
+            }
+
+            pathSegments[parentCount] = string.IsNullOrWhiteSpace(shapeName)
+                ? "UnknownShape"
+                : shapeName;
+            return pathSegments;
+        }
+
+        private static string BuildShapePath(string sheetName, IReadOnlyList<string> shapePathSegments)
+        {
+            if (shapePathSegments == null || shapePathSegments.Count == 0)
+            {
+                return sheetName;
+            }
+
+            return $"{sheetName} > {string.Join(" > ", shapePathSegments)}";
+        }
+
+        private static string GetShapeNameSafe(Excel.Shape shape)
+        {
+            try
+            {
+                return shape?.Name;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetShapeNameSafe), exception);
+                return "UnknownShape";
+            }
+        }
+
+        private static void TryReleaseComObject(object value)
+        {
+            if (value == null || !Marshal.IsComObject(value))
+            {
+                return;
+            }
+
+            try
+            {
+                Marshal.ReleaseComObject(value);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryReleaseComObject), exception);
+            }
+        }
+
+        private readonly struct ShapeTextMetrics
+        {
+            public ShapeTextMetrics(
+                double shapeLeft,
+                double shapeWidth,
+                double shapeHeight,
+                double marginLeft,
+                double marginRight,
+                double marginTop,
+                double marginBottom,
+                double boundWidth,
+                double boundHeight)
+            {
+                ShapeLeft = shapeLeft;
+                ShapeWidth = shapeWidth;
+                ShapeHeight = shapeHeight;
+                MarginLeft = marginLeft;
+                MarginRight = marginRight;
+                MarginTop = marginTop;
+                MarginBottom = marginBottom;
+                BoundWidth = boundWidth;
+                BoundHeight = boundHeight;
+            }
+
+            public double ShapeLeft { get; }
+
+            public double ShapeWidth { get; }
+
+            public double ShapeHeight { get; }
+
+            public double MarginLeft { get; }
+
+            public double MarginRight { get; }
+
+            public double MarginTop { get; }
+
+            public double MarginBottom { get; }
+
+            public double BoundWidth { get; }
+
+            public double BoundHeight { get; }
+
+            public double InnerWidth => Math.Max(0d, ShapeWidth - MarginLeft - MarginRight);
+
+            public double InnerHeight => Math.Max(0d, ShapeHeight - MarginTop - MarginBottom);
+        }
+
+        private sealed class ShapeTextFitUndoState
+        {
+            public ShapeTextFitUndoState(
+                string workbookKey,
+                string sheetName,
+                IReadOnlyList<ShapeTextFitUndoSnapshot> snapshots)
+            {
+                WorkbookKey = workbookKey;
+                SheetName = sheetName;
+                Snapshots = snapshots ?? Array.Empty<ShapeTextFitUndoSnapshot>();
+            }
+
+            public string WorkbookKey { get; }
+
+            public string SheetName { get; }
+
+            public IReadOnlyList<ShapeTextFitUndoSnapshot> Snapshots { get; }
+        }
+
+        private sealed class ShapeTextFitUndoSnapshot
+        {
+            public ShapeTextFitUndoSnapshot(
+                string displayPath,
+                IReadOnlyList<string> shapePathSegments,
+                float width,
+                float height,
+                int wordWrap,
+                int autoSize)
+            {
+                DisplayPath = displayPath;
+                ShapePathSegments = shapePathSegments?.ToArray() ?? Array.Empty<string>();
+                Width = width;
+                Height = height;
+                WordWrap = wordWrap;
+                AutoSize = autoSize;
+            }
+
+            public string DisplayPath { get; }
+
+            public IReadOnlyList<string> ShapePathSegments { get; }
+
+            public float Width { get; }
+
+            public float Height { get; }
+
+            public int WordWrap { get; }
+
+            public int AutoSize { get; }
         }
 
         private struct WorkbookSyncPosition

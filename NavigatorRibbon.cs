@@ -20,6 +20,7 @@ namespace XlHub
         private static IRibbonUI _ribbon;
         private static Image _navigatorImage;
         private static Image _goToImage;
+        private static Image _fitShapeTextImage;
         private static Image _workspacesImage;
         private static Image _settingsImage;
 
@@ -173,6 +174,47 @@ namespace XlHub
             AddInContext.ExcelService?.OpenGoToDialog();
         }
 
+        public void OnFitShapeTextClicked(IRibbonControl control)
+        {
+            try
+            {
+                var activeSheetName = AddInContext.ExcelService?.GetActiveSheetName();
+                var confirmationText = string.IsNullOrWhiteSpace(activeSheetName)
+                    ? "Scan the active sheet and resize shapes to reveal hidden text?"
+                    : $"Scan sheet '{activeSheetName}' and resize shapes to reveal hidden text?";
+                var confirmationResult = MessageBox.Show(
+                    confirmationText,
+                    "XL Hub",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2);
+                if (confirmationResult != DialogResult.Yes)
+                {
+                    return;
+                }
+
+                var summary = AddInContext.ExcelService?.FitActiveSheetShapeText();
+                if (summary == null)
+                {
+                    return;
+                }
+
+                MessageBox.Show(
+                    summary.BuildDisplayText(),
+                    "XL Hub",
+                    MessageBoxButtons.OK,
+                    summary.Failed > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(
+                    $"Unable to fit shape text.\r\n{exception.Message}",
+                    "XL Hub",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
         public void OnAboutClicked(IRibbonControl control)
         {
             var assembly = Assembly.GetExecutingAssembly();
@@ -311,6 +353,17 @@ namespace XlHub
             return _settingsImage;
         }
 
+        public object GetFitShapeTextImage(IRibbonControl control)
+        {
+            if (_fitShapeTextImage != null)
+            {
+                return _fitShapeTextImage;
+            }
+
+            _fitShapeTextImage = CreateFitShapeTextImage();
+            return _fitShapeTextImage;
+        }
+
         private static Image CreateSettingsImage()
         {
             var image = new Bitmap(32, 32);
@@ -334,6 +387,50 @@ namespace XlHub
                 graphics.FillEllipse(gearBrush, 7f, 7f, 18f, 18f);
                 graphics.FillEllipse(centerBrush, 12f, 12f, 8f, 8f);
                 graphics.DrawEllipse(ringPen, 12f, 12f, 8f, 8f);
+            }
+
+            return image;
+        }
+
+        private static Image CreateFitShapeTextImage()
+        {
+            var green = Color.FromArgb(33, 115, 70);
+            var softGreen = Color.FromArgb(226, 239, 218);
+            var bg = Color.FromArgb(248, 250, 248);
+
+            var image = new Bitmap(32, 32);
+            using (var graphics = Graphics.FromImage(image))
+            using (var borderPen = new Pen(green, 1.8f))
+            using (var arrowPen = new Pen(green, 2f))
+            using (var textPen = new Pen(green, 1.8f))
+            using (var fillBrush = new SolidBrush(bg))
+            using (var accentBrush = new SolidBrush(softGreen))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                graphics.Clear(Color.Transparent);
+
+                var shapeRect = new RectangleF(6f, 8f, 20f, 16f);
+                using (var shapePath = CreateRoundedRectanglePath(shapeRect, 3f))
+                {
+                    graphics.FillPath(fillBrush, shapePath);
+                    graphics.FillRectangle(accentBrush, 10f, 11f, 12f, 10f);
+                    graphics.DrawPath(borderPen, shapePath);
+                }
+
+                textPen.StartCap = LineCap.Round;
+                textPen.EndCap = LineCap.Round;
+                graphics.DrawLine(textPen, 11.5f, 14f, 20.5f, 14f);
+                graphics.DrawLine(textPen, 11.5f, 18f, 18.5f, 18f);
+
+                arrowPen.StartCap = LineCap.Round;
+                arrowPen.EndCap = LineCap.Round;
+                graphics.DrawLine(arrowPen, 4.5f, 16f, 8f, 16f);
+                graphics.DrawLine(arrowPen, 8f, 16f, 6.1f, 14.1f);
+                graphics.DrawLine(arrowPen, 8f, 16f, 6.1f, 17.9f);
+                graphics.DrawLine(arrowPen, 27.5f, 16f, 24f, 16f);
+                graphics.DrawLine(arrowPen, 24f, 16f, 25.9f, 14.1f);
+                graphics.DrawLine(arrowPen, 24f, 16f, 25.9f, 17.9f);
             }
 
             return image;
@@ -433,10 +530,12 @@ namespace XlHub
         {
             _navigatorImage?.Dispose();
             _goToImage?.Dispose();
+            _fitShapeTextImage?.Dispose();
             _workspacesImage?.Dispose();
             _settingsImage?.Dispose();
             _navigatorImage = null;
             _goToImage = null;
+            _fitShapeTextImage = null;
             _workspacesImage = null;
             _settingsImage = null;
             _ribbon = null;

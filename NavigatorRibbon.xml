@@ -24,6 +24,14 @@
             size="large"
             onAction="OnGoToClicked" />
           <button
+            id="fitShapeTextButton"
+            label="Fit Shape&#xA;Text"
+            screentip="Fit visible text inside shapes"
+            supertip="Scan the active sheet and expand shape text boxes so hidden text becomes visible."
+            getImage="GetFitShapeTextImage"
+            size="large"
+            onAction="OnFitShapeTextClicked" />
+          <button
             id="workspacesButton"
             label="Workspaces"
             screentip="Manage workspaces"
