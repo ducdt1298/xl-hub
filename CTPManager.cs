@@ -81,6 +81,23 @@ namespace XlHub
             NavigatorRibbon.InvalidateRibbon();
         }
 
+        internal static void ActivateSearchForActiveWindow()
+        {
+            ShowForActiveWindow();
+
+            var hwnd = AddInContext.ExcelService?.GetActiveWindowHandle();
+            if (!hwnd.HasValue)
+            {
+                return;
+            }
+
+            if (TryGetLivePane(hwnd.Value, out var pane) &&
+                TryGetPaneHost(hwnd.Value, pane, out var host))
+            {
+                host.ActivateSearchTabAndFocus();
+            }
+        }
+
         internal static bool TryGetPaneWidthForWindow(int windowHandle, out int paneWidth)
         {
             paneWidth = 0;

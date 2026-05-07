@@ -433,7 +433,7 @@
 
                             <TextBlock Text="Keyboard"
                                        Style="{StaticResource SettingsTitleTextStyle}" />
-                            <TextBlock Text="Capture keyboard shortcuts for workbook switching and Go To."
+                            <TextBlock Text="Capture keyboard shortcuts for workbook switching, Go To, and Search."
                                        Style="{StaticResource SettingsSubtitleTextStyle}" />
 
                             <Border Style="{StaticResource SettingsCardStyle}">
@@ -554,6 +554,78 @@
                                         <Button Grid.Column="2"
                                                 Content="Reset"
                                                 Command="{Binding ResetGoToKeyCommand}"
+                                                MinWidth="58"
+                                                MinHeight="26" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Search"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <TextBlock Text="Jump to the Search tab and focus the search box from anywhere in Excel."
+                                               Style="{StaticResource SettingsHelpTextStyle}"
+                                               Margin="0,4,0,12" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="Search"
+                                                   Style="{StaticResource SettingsLabelTextStyle}" />
+                                        <TextBox x:Name="SearchKeyBox"
+                                                 Grid.Column="1"
+                                                 Text="{Binding SearchShortcutKeyDisplay, Mode=OneWay}"
+                                                 Tag="Search"
+                                                 PreviewKeyDown="ShortcutKeyBox_PreviewKeyDown"
+                                                 GotFocus="ShortcutKeyBox_GotFocus"
+                                                 LostFocus="ShortcutKeyBox_LostFocus"
+                                                 Style="{StaticResource SettingsShortcutTextBoxStyle}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Content="Reset"
+                                                Command="{Binding ResetSearchKeyCommand}"
+                                                MinWidth="58"
+                                                MinHeight="26" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Fit Shape Text"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <TextBlock Text="Run Fit Shape Text on the active sheet from anywhere in Excel."
+                                               Style="{StaticResource SettingsHelpTextStyle}"
+                                               Margin="0,4,0,12" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="Fit Shape Text"
+                                                   Style="{StaticResource SettingsLabelTextStyle}" />
+                                        <TextBox x:Name="FitShapeTextKeyBox"
+                                                 Grid.Column="1"
+                                                 Text="{Binding FitShapeTextShortcutKeyDisplay, Mode=OneWay}"
+                                                 Tag="FitShapeText"
+                                                 PreviewKeyDown="ShortcutKeyBox_PreviewKeyDown"
+                                                 GotFocus="ShortcutKeyBox_GotFocus"
+                                                 LostFocus="ShortcutKeyBox_LostFocus"
+                                                 Style="{StaticResource SettingsShortcutTextBoxStyle}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Content="Reset"
+                                                Command="{Binding ResetFitShapeTextKeyCommand}"
                                                 MinWidth="58"
                                                 MinHeight="26" />
                                     </Grid>

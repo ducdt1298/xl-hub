@@ -101,6 +101,11 @@ namespace XlHub.UI
             _navigatorControl.RestoreTabInteractionAfterResize();
         }
 
+        internal void ActivateSearchTabAndFocus()
+        {
+            _navigatorControl.ActivateSearchTabAndFocusInput();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)

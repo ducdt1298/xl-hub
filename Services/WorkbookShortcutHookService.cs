@@ -48,6 +48,8 @@ namespace XlHub.Services
         private readonly Action<bool> _requestWorkbookSwitch;
         private readonly Action _requestLinkedWorkbookSwitch;
         private readonly Action _requestGoTo;
+        private readonly Action _requestSearch;
+        private readonly Action _requestFitShapeText;
         private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
@@ -56,6 +58,8 @@ namespace XlHub.Services
         private ShortcutGesture _previousShortcut;
         private ShortcutGesture _linkedShortcut;
         private ShortcutGesture _goToShortcut;
+        private ShortcutGesture _searchShortcut;
+        private ShortcutGesture _fitShapeTextShortcut;
         private ShortcutAction _activeAction;
         private int _activeVirtualKey;
         private int _suspendCount;
@@ -64,23 +68,29 @@ namespace XlHub.Services
         public WorkbookShortcutHookService(
             Action<bool> requestWorkbookSwitch,
             Action requestLinkedWorkbookSwitch,
-            Action requestGoTo)
+            Action requestGoTo,
+            Action requestSearch,
+            Action requestFitShapeText)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
             _requestLinkedWorkbookSwitch = requestLinkedWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestLinkedWorkbookSwitch));
             _requestGoTo = requestGoTo ?? throw new ArgumentNullException(nameof(requestGoTo));
+            _requestSearch = requestSearch ?? throw new ArgumentNullException(nameof(requestSearch));
+            _requestFitShapeText = requestFitShapeText ?? throw new ArgumentNullException(nameof(requestFitShapeText));
             _hookProc = HookCallback;
             InstallHook();
         }
 
         private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
-        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey)
+        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey)
         {
             TryParseShortcut(nextKey, out var nextShortcut);
             TryParseShortcut(previousKey, out var previousShortcut);
             TryParseShortcut(linkedKey, out var linkedShortcut);
             TryParseShortcut(goToKey, out var goToShortcut);
+            TryParseShortcut(searchKey, out var searchShortcut);
+            TryParseShortcut(fitShapeTextKey, out var fitShapeTextShortcut);
 
             if (nextShortcut.IsSameShortcut(previousShortcut))
             {
@@ -103,12 +113,33 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceDebug("Go To shortcut was disabled because it matches another workbook shortcut.");
             }
 
+            if (searchShortcut.IsSameShortcut(nextShortcut) ||
+                searchShortcut.IsSameShortcut(previousShortcut) ||
+                searchShortcut.IsSameShortcut(linkedShortcut) ||
+                searchShortcut.IsSameShortcut(goToShortcut))
+            {
+                searchShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Search shortcut was disabled because it matches another workbook shortcut.");
+            }
+
+            if (fitShapeTextShortcut.IsSameShortcut(nextShortcut) ||
+                fitShapeTextShortcut.IsSameShortcut(previousShortcut) ||
+                fitShapeTextShortcut.IsSameShortcut(linkedShortcut) ||
+                fitShapeTextShortcut.IsSameShortcut(goToShortcut) ||
+                fitShapeTextShortcut.IsSameShortcut(searchShortcut))
+            {
+                fitShapeTextShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Fit Shape Text shortcut was disabled because it matches another workbook shortcut.");
+            }
+
             lock (_syncRoot)
             {
                 _nextShortcut = nextShortcut;
                 _previousShortcut = previousShortcut;
                 _linkedShortcut = linkedShortcut;
                 _goToShortcut = goToShortcut;
+                _searchShortcut = searchShortcut;
+                _fitShapeTextShortcut = fitShapeTextShortcut;
                 _activeAction = ShortcutAction.None;
                 _activeVirtualKey = 0;
             }
@@ -205,12 +236,16 @@ namespace XlHub.Services
             ShortcutGesture previousShortcut;
             ShortcutGesture linkedShortcut;
             ShortcutGesture goToShortcut;
+            ShortcutGesture searchShortcut;
+            ShortcutGesture fitShapeTextShortcut;
             lock (_syncRoot)
             {
                 nextShortcut = _nextShortcut;
                 previousShortcut = _previousShortcut;
                 linkedShortcut = _linkedShortcut;
                 goToShortcut = _goToShortcut;
+                searchShortcut = _searchShortcut;
+                fitShapeTextShortcut = _fitShapeTextShortcut;
             }
 
             var action = ShortcutAction.None;
@@ -234,6 +269,16 @@ namespace XlHub.Services
             {
                 action = ShortcutAction.GoTo;
                 matchedShortcut = goToShortcut;
+            }
+            else if (searchShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.Search;
+                matchedShortcut = searchShortcut;
+            }
+            else if (fitShapeTextShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.FitShapeText;
+                matchedShortcut = fitShapeTextShortcut;
             }
 
             if (action == ShortcutAction.None)
@@ -292,6 +337,14 @@ namespace XlHub.Services
                     else if (action == ShortcutAction.GoTo)
                     {
                         _requestGoTo();
+                    }
+                    else if (action == ShortcutAction.Search)
+                    {
+                        _requestSearch();
+                    }
+                    else if (action == ShortcutAction.FitShapeText)
+                    {
+                        _requestFitShapeText();
                     }
                     else
                     {
@@ -553,7 +606,9 @@ namespace XlHub.Services
             Next,
             Previous,
             Linked,
-            GoTo
+            GoTo,
+            Search,
+            FitShapeText
         }
 
         private struct ShortcutGesture

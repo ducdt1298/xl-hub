@@ -77,6 +77,13 @@ namespace XlHub.UI.Controls
             ScheduleInteractionRestore(restoreFocus);
         }
 
+        internal void ActivateSearchTabAndFocusInput()
+        {
+            ApplySelectedTabKey(NavigatorTabKeys.Search);
+            AddInContext.PaneStateService?.UpdateSelectedTabKey(NavigatorTabKeys.Search, _windowHandle);
+            SearchTabPanel?.FocusSearchInput();
+        }
+
         internal void CancelPendingInteractionRestore()
         {
             _interactionRestoreVersion++;

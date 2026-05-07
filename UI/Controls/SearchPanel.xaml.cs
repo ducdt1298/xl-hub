@@ -58,6 +58,25 @@ namespace XlHub.UI.Controls
                 true);
         }
 
+        internal void FocusSearchInput()
+        {
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    if (SearchTextBox == null || !IsLoaded || !IsVisible)
+                    {
+                        return;
+                    }
+
+                    CancelPendingSearchTextFocusRestore();
+                    CancelPendingResultFocusRestore();
+                    SearchTextBox.Focus();
+                    Keyboard.Focus(SearchTextBox);
+                    SearchTextBox.CaretIndex = SearchTextBox.Text?.Length ?? 0;
+                }),
+                DispatcherPriority.ApplicationIdle);
+        }
+
         private void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
         {
             if (DataContext is not SearchViewModel searchViewModel)

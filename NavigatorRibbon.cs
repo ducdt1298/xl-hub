@@ -76,6 +76,8 @@ namespace XlHub
                     PrevWorkbookKey = currentState.PrevWorkbookKey,
                     LinkedWorkbookKey = currentState.LinkedWorkbookKey,
                     GoToShortcutKey = currentState.GoToShortcutKey,
+                    SearchShortcutKey = currentState.SearchShortcutKey,
+                    FitShapeTextShortcutKey = currentState.FitShapeTextShortcutKey,
                     WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
                     PanelPositionMode = currentState.PanelPositionMode,
                     HorizontalLayoutOnPortrait = currentState.HorizontalLayoutOnPortrait,
@@ -104,13 +106,17 @@ namespace XlHub
                     if (!string.Equals(result.NextWorkbookKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.PrevWorkbookKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.LinkedWorkbookKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
-                        !string.Equals(result.GoToShortcutKey, currentState.GoToShortcutKey, StringComparison.Ordinal))
+                        !string.Equals(result.GoToShortcutKey, currentState.GoToShortcutKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.SearchShortcutKey, currentState.SearchShortcutKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.FitShapeTextShortcutKey, currentState.FitShapeTextShortcutKey, StringComparison.Ordinal))
                     {
                         paneStateService.UpdateWorkbookShortcutKeys(
                             result.NextWorkbookKey,
                             result.PrevWorkbookKey,
                             result.LinkedWorkbookKey,
-                            result.GoToShortcutKey);
+                            result.GoToShortcutKey,
+                            result.SearchShortcutKey,
+                            result.FitShapeTextShortcutKey);
                     }
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);
@@ -176,6 +182,11 @@ namespace XlHub
 
         public void OnFitShapeTextClicked(IRibbonControl control)
         {
+            ExecuteFitShapeTextFlow();
+        }
+
+        internal static void ExecuteFitShapeTextFlow()
+        {
             try
             {
                 var activeSheetName = AddInContext.ExcelService?.GetActiveSheetName();
@@ -217,29 +228,33 @@ namespace XlHub
 
         public void OnAboutClicked(IRibbonControl control)
         {
-            var assembly = Assembly.GetExecutingAssembly();
-            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (string.IsNullOrWhiteSpace(version))
+            try
             {
-                version = assembly.GetName().Version?.ToString() ?? "1.6.0";
-            }
+                var assembly = Assembly.GetExecutingAssembly();
+                var version = GetAboutDisplayVersion(assembly);
+                var author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
+                if (string.IsNullOrWhiteSpace(author))
+                {
+                    author = "ducdt1298";
+                }
 
-            var author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
-            if (string.IsNullOrWhiteSpace(author))
+                var dialog = new AboutWindow(version, author);
+                var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+                if (ownerHandle.HasValue)
+                {
+                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                }
+
+                dialog.ShowDialog();
+            }
+            catch (Exception exception)
             {
-                author = "ducdt1298";
+                MessageBox.Show(
+                    $"Unable to open About.\r\n{exception.Message}",
+                    "XL Hub",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
-
-            if (!version.StartsWith("v", StringComparison.OrdinalIgnoreCase))
-            {
-                version = "v" + version;
-            }
-
-            MessageBox.Show(
-                $"XL Hub\r\nVersion: {version}\r\nAuthor: {author}",
-                "About XL Hub",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
         }
 
         public object GetNavigatorImage(IRibbonControl control)
@@ -390,6 +405,29 @@ namespace XlHub
             }
 
             return image;
+        }
+
+        private static string GetAboutDisplayVersion(Assembly assembly)
+        {
+            var version = assembly?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                version = assembly?.GetName().Version?.ToString() ?? "1.6.0";
+            }
+
+            var plusIndex = version.IndexOf('+');
+            if (plusIndex >= 0)
+            {
+                version = version.Substring(0, plusIndex);
+            }
+
+            version = version.Trim();
+            if (!version.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+            {
+                version = "v" + version;
+            }
+
+            return version;
         }
 
         private static Image CreateFitShapeTextImage()

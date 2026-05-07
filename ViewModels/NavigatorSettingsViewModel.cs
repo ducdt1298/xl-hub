@@ -17,6 +17,10 @@ namespace XlHub.ViewModels
 
         public string GoToShortcutKey { get; set; }
 
+        public string SearchShortcutKey { get; set; }
+
+        public string FitShapeTextShortcutKey { get; set; }
+
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; }
 
         public PanelPositionMode PanelPositionMode { get; set; }
@@ -53,6 +57,8 @@ namespace XlHub.ViewModels
         private string _prevWorkbookKey;
         private string _linkedWorkbookKey;
         private string _goToShortcutKey;
+        private string _searchShortcutKey;
+        private string _fitShapeTextShortcutKey;
 
         public NavigatorSettingsViewModel(NavigatorSettingsSnapshot snapshot)
         {
@@ -101,6 +107,8 @@ namespace XlHub.ViewModels
             ResetPrevKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.Previous, PaneState.DefaultPrevWorkbookKey));
             ResetLinkedKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.Linked, PaneState.DefaultLinkedWorkbookKey));
             ResetGoToKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.GoTo, PaneState.DefaultGoToShortcutKey));
+            ResetSearchKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.Search, PaneState.DefaultSearchShortcutKey));
+            ResetFitShapeTextKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.FitShapeText, PaneState.DefaultFitShapeTextShortcutKey));
 
             SelectedSection = Sections.First();
             SelectedMonitorMode = snapshot.WorkbookMonitorMode;
@@ -117,6 +125,8 @@ namespace XlHub.ViewModels
             PrevWorkbookKey = NormalizeShortcut(snapshot.PrevWorkbookKey, PaneState.DefaultPrevWorkbookKey);
             LinkedWorkbookKey = NormalizeShortcut(snapshot.LinkedWorkbookKey, PaneState.DefaultLinkedWorkbookKey);
             GoToShortcutKey = NormalizeShortcut(snapshot.GoToShortcutKey, PaneState.DefaultGoToShortcutKey);
+            SearchShortcutKey = NormalizeShortcut(snapshot.SearchShortcutKey, PaneState.DefaultSearchShortcutKey);
+            FitShapeTextShortcutKey = NormalizeShortcut(snapshot.FitShapeTextShortcutKey, PaneState.DefaultFitShapeTextShortcutKey);
         }
 
         public ObservableCollection<NavigatorSettingsSection> Sections { get; }
@@ -136,6 +146,10 @@ namespace XlHub.ViewModels
         public RelayCommand ResetLinkedKeyCommand { get; }
 
         public RelayCommand ResetGoToKeyCommand { get; }
+
+        public RelayCommand ResetSearchKeyCommand { get; }
+
+        public RelayCommand ResetFitShapeTextKeyCommand { get; }
 
         public NavigatorSettingsSection SelectedSection
         {
@@ -255,6 +269,30 @@ namespace XlHub.ViewModels
             }
         }
 
+        public string SearchShortcutKey
+        {
+            get => _searchShortcutKey;
+            private set
+            {
+                if (SetProperty(ref _searchShortcutKey, value))
+                {
+                    OnPropertyChanged(nameof(SearchShortcutKeyDisplay));
+                }
+            }
+        }
+
+        public string FitShapeTextShortcutKey
+        {
+            get => _fitShapeTextShortcutKey;
+            private set
+            {
+                if (SetProperty(ref _fitShapeTextShortcutKey, value))
+                {
+                    OnPropertyChanged(nameof(FitShapeTextShortcutKeyDisplay));
+                }
+            }
+        }
+
         public string NextWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Next, NextWorkbookKey);
 
         public string PrevWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Previous, PrevWorkbookKey);
@@ -262,6 +300,10 @@ namespace XlHub.ViewModels
         public string LinkedWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Linked, LinkedWorkbookKey);
 
         public string GoToShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.GoTo, GoToShortcutKey);
+
+        public string SearchShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.Search, SearchShortcutKey);
+
+        public string FitShapeTextShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.FitShapeText, FitShapeTextShortcutKey);
 
         public void BeginShortcutCapture(ShortcutTarget target)
         {
@@ -298,6 +340,12 @@ namespace XlHub.ViewModels
                 case ShortcutTarget.GoTo:
                     GoToShortcutKey = shortcut;
                     break;
+                case ShortcutTarget.Search:
+                    SearchShortcutKey = shortcut;
+                    break;
+                case ShortcutTarget.FitShapeText:
+                    FitShapeTextShortcutKey = shortcut;
+                    break;
             }
         }
 
@@ -326,6 +374,8 @@ namespace XlHub.ViewModels
             OnPropertyChanged(nameof(PrevWorkbookKeyDisplay));
             OnPropertyChanged(nameof(LinkedWorkbookKeyDisplay));
             OnPropertyChanged(nameof(GoToShortcutKeyDisplay));
+            OnPropertyChanged(nameof(SearchShortcutKeyDisplay));
+            OnPropertyChanged(nameof(FitShapeTextShortcutKeyDisplay));
         }
 
         public bool HasDuplicateShortcuts()
@@ -335,7 +385,9 @@ namespace XlHub.ViewModels
                 NextWorkbookKey,
                 PrevWorkbookKey,
                 LinkedWorkbookKey,
-                GoToShortcutKey
+                GoToShortcutKey,
+                SearchShortcutKey,
+                FitShapeTextShortcutKey
             };
 
             for (var leftIndex = 0; leftIndex < shortcuts.Length; leftIndex++)
@@ -372,6 +424,8 @@ namespace XlHub.ViewModels
                 PrevWorkbookKey = PrevWorkbookKey,
                 LinkedWorkbookKey = LinkedWorkbookKey,
                 GoToShortcutKey = GoToShortcutKey,
+                SearchShortcutKey = SearchShortcutKey,
+                FitShapeTextShortcutKey = FitShapeTextShortcutKey,
                 WorkbookSyncClosePolicy = SelectedSyncClosePolicy,
                 PanelPositionMode = SelectedPanelPositionMode,
                 HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
@@ -472,7 +526,9 @@ namespace XlHub.ViewModels
         Next,
         Previous,
         Linked,
-        GoTo
+        GoTo,
+        Search,
+        FitShapeText
     }
 
     internal static class NavigatorSettingsSectionKeys

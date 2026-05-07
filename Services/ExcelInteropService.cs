@@ -62,7 +62,9 @@ namespace XlHub.Services
             _workbookShortcutHookService = new WorkbookShortcutHookService(
                 next => SwitchToAdjacentWorkbook(next),
                 SwitchToLinkedWorkbook,
-                OpenGoToDialog);
+                OpenGoToDialog,
+                OpenSearchTabAndFocus,
+                RunFitShapeTextCommand);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
@@ -275,6 +277,50 @@ namespace XlHub.Services
             finally
             {
                 shortcutScope?.Dispose();
+            }
+        }
+
+        public void OpenSearchTabAndFocus()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                CTPManager.ActivateSearchForActiveWindow();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(OpenSearchTabAndFocus), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to open Search.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
+            }
+        }
+
+        public void RunFitShapeTextCommand()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                NavigatorRibbon.ExecuteFitShapeTextFlow();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RunFitShapeTextCommand), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to fit shape text.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
             }
         }
 
@@ -2160,7 +2206,9 @@ namespace XlHub.Services
                 state.NextWorkbookKey ?? PaneState.DefaultNextWorkbookKey,
                 state.PrevWorkbookKey ?? PaneState.DefaultPrevWorkbookKey,
                 state.LinkedWorkbookKey ?? PaneState.DefaultLinkedWorkbookKey,
-                state.GoToShortcutKey ?? PaneState.DefaultGoToShortcutKey);
+                state.GoToShortcutKey ?? PaneState.DefaultGoToShortcutKey,
+                state.SearchShortcutKey ?? PaneState.DefaultSearchShortcutKey,
+                state.FitShapeTextShortcutKey ?? PaneState.DefaultFitShapeTextShortcutKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)
