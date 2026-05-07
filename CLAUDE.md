@@ -30,12 +30,13 @@ There is no test project or linting configuration in this repo.
 
 ### Entry Point and Initialization
 
-`AddIn.cs` implements `IExcelAddIn` (AutoOpen/AutoClose). On open it delegates to `AddInContext.cs`, a static service locator that creates:
-- `ExcelInteropService` — wires Excel application events
-- `PaneStateService` — reads/writes `%APPDATA%\XL Hub\pane-state.ini`
-- `WorkbookNotesStoreService` — persists workbook notes
-- `WorkspaceStoreService` — persists workspaces to `%APPDATA%\XL Hub\workspaces.json`
-- `WorkbookShortcutHookService` — low-level keyboard hook for global shortcuts
+`AddIn.cs` implements `IExcelAddIn` (AutoOpen/AutoClose). On open it delegates to `AddInContext.cs`, a static service locator that creates and initializes services in this order:
+1. `PaneStateService` — reads/writes `%APPDATA%\XL Hub\pane-state.ini`
+2. `WorkbookNotesStoreService` — persists workbook notes
+3. `WorkspaceStoreService` — persists workspaces to `%APPDATA%\XL Hub\workspaces.json`
+4. `ExcelInteropService` — wires Excel application events (depends on PaneStateService + NotesStoreService)
+5. `WorkbookShortcutHookService` — low-level keyboard hook for global shortcuts
+6. `CTPManager.Initialize()` — creates the Custom Task Pane and root WPF control
 
 `CTPManager.cs` manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
 
@@ -57,7 +58,7 @@ Excel COM events
 - **Thread safety**: Excel COM calls from background threads are marshalled via `Dispatcher.Invoke`; shared collections are protected by `lock`.
 - **Search**: `ExcelSearchService` scans in 4096-cell blocks with a cancellation token (request ID pattern) to avoid blocking Excel. Diacritical-insensitive search normalizes Unicode before comparing.
 - **Workbook identity**: Workbooks are identified by a stable *key* (not file path) to handle workbooks open in multiple windows or across versions. `WorkbookNotesStoreService` migrates notes when the key changes.
-- **Snapshot updates**: `ExcelCatalogSnapshotService` takes full snapshots of the workbook/sheet list rather than incremental updates, avoiding stale COM references.
+- **Snapshot updates**: `ExcelCatalogSnapshotService` takes full snapshots of the workbook/sheet list rather than incremental updates, avoiding stale COM references. Snapshots are triggered by `CatalogInvalidation` flags (`WorkbookCatalog`, `SheetCatalog`, `ActiveContext`) that `ExcelInteropService` passes on each COM event.
 - **Keyboard hook**: `WorkbookShortcutHookService` installs a WH_KEYBOARD_LL hook to intercept global shortcuts (Go To, Next/Previous workbook, linked workbook) regardless of focus.
 - **Version detection**: `WorkbookVersionFamilyResolver` parses filenames for semantic (`v1.2`), year (`2024`), and date (`20240101`) version tokens to group workbooks into families for workspace suggestions.
 
@@ -65,7 +66,7 @@ Excel COM events
 
 | File | Location | Contents |
 |------|----------|----------|
-| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, shortcut config, workspace tab visibility |
+| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, shortcut config, workspace tab visibility. Writes are debounced 250 ms (timer reset on each mutation). |
 | `workspaces.json` | `%APPDATA%\XL Hub\` | Saved workspace entries with workbook file paths and timestamps |
 
 Delete `pane-state.ini` to reset all pane state.
@@ -182,7 +183,16 @@ xl-hub/
 - Navigates the active Excel window to the target cell
 
 ### Keyboard Shortcuts (configurable in Settings)
-- Go To dialog
-- Next / Previous workbook
-- Linked (sync partner) workbook
-- Shortcuts captured via `WorkbookShortcutHookService` (WH_KEYBOARD_LL)
+
+Captured via `WorkbookShortcutHookService` (WH_KEYBOARD_LL) regardless of focus. Defaults:
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Shift+G` | Go To dialog |
+| `Alt+F` | Search tab |
+| `Alt+H` | Toggle Hub panel |
+| `Alt+N` | Navigator tab |
+| `Alt+1` | Previous workbook |
+| `Alt+2` | Next workbook |
+| `` Alt+` `` | Linked (sync partner) workbook |
+| `Ctrl+Alt+F` | Fit shape text |
