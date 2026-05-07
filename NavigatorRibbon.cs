@@ -78,6 +78,8 @@ namespace XlHub
                     GoToShortcutKey = currentState.GoToShortcutKey,
                     SearchShortcutKey = currentState.SearchShortcutKey,
                     FitShapeTextShortcutKey = currentState.FitShapeTextShortcutKey,
+                    HubPanelShortcutKey = currentState.HubPanelShortcutKey,
+                    NavigatorTabShortcutKey = currentState.NavigatorTabShortcutKey,
                     WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
                     PanelPositionMode = currentState.PanelPositionMode,
                     HorizontalLayoutOnPortrait = currentState.HorizontalLayoutOnPortrait,
@@ -108,7 +110,9 @@ namespace XlHub
                         !string.Equals(result.LinkedWorkbookKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.GoToShortcutKey, currentState.GoToShortcutKey, StringComparison.Ordinal) ||
                         !string.Equals(result.SearchShortcutKey, currentState.SearchShortcutKey, StringComparison.Ordinal) ||
-                        !string.Equals(result.FitShapeTextShortcutKey, currentState.FitShapeTextShortcutKey, StringComparison.Ordinal))
+                        !string.Equals(result.FitShapeTextShortcutKey, currentState.FitShapeTextShortcutKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.HubPanelShortcutKey, currentState.HubPanelShortcutKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.NavigatorTabShortcutKey, currentState.NavigatorTabShortcutKey, StringComparison.Ordinal))
                     {
                         paneStateService.UpdateWorkbookShortcutKeys(
                             result.NextWorkbookKey,
@@ -116,7 +120,9 @@ namespace XlHub
                             result.LinkedWorkbookKey,
                             result.GoToShortcutKey,
                             result.SearchShortcutKey,
-                            result.FitShapeTextShortcutKey);
+                            result.FitShapeTextShortcutKey,
+                            result.HubPanelShortcutKey,
+                            result.NavigatorTabShortcutKey);
                     }
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);

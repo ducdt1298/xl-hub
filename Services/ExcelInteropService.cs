@@ -64,7 +64,9 @@ namespace XlHub.Services
                 SwitchToLinkedWorkbook,
                 OpenGoToDialog,
                 OpenSearchTabAndFocus,
-                RunFitShapeTextCommand);
+                RunFitShapeTextCommand,
+                ToggleHubPanelCommand,
+                OpenNavigatorTab);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
@@ -318,6 +320,51 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceComError(nameof(RunFitShapeTextCommand), exception);
                 System.Windows.Forms.MessageBox.Show(
                     $"Unable to fit shape text.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
+            }
+        }
+
+        public void ToggleHubPanelCommand()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                var isVisible = _paneStateService?.CurrentState.IsPaneVisible ?? false;
+                CTPManager.SetVisible(!isVisible);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ToggleHubPanelCommand), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to toggle Hub Panel.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
+            }
+        }
+
+        public void OpenNavigatorTab()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                CTPManager.ActivateNavigatorForActiveWindow();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(OpenNavigatorTab), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to open Navigator.\r\n{exception.Message}",
                     "XL Hub",
                     System.Windows.Forms.MessageBoxButtons.OK,
                     System.Windows.Forms.MessageBoxIcon.Error);
@@ -2208,7 +2255,9 @@ namespace XlHub.Services
                 state.LinkedWorkbookKey ?? PaneState.DefaultLinkedWorkbookKey,
                 state.GoToShortcutKey ?? PaneState.DefaultGoToShortcutKey,
                 state.SearchShortcutKey ?? PaneState.DefaultSearchShortcutKey,
-                state.FitShapeTextShortcutKey ?? PaneState.DefaultFitShapeTextShortcutKey);
+                state.FitShapeTextShortcutKey ?? PaneState.DefaultFitShapeTextShortcutKey,
+                state.HubPanelShortcutKey ?? PaneState.DefaultHubPanelShortcutKey,
+                state.NavigatorTabShortcutKey ?? PaneState.DefaultNavigatorTabShortcutKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)

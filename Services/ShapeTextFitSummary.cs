@@ -19,8 +19,6 @@ namespace XlHub.Services
 
         public int Failed { get; set; }
 
-        public IReadOnlyList<string> Messages => _messages;
-
         public void AddMessage(string message)
         {
             if (!string.IsNullOrWhiteSpace(message))

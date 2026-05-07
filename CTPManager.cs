@@ -98,6 +98,23 @@ namespace XlHub
             }
         }
 
+        internal static void ActivateNavigatorForActiveWindow()
+        {
+            ShowForActiveWindow();
+
+            var hwnd = AddInContext.ExcelService?.GetActiveWindowHandle();
+            if (!hwnd.HasValue)
+            {
+                return;
+            }
+
+            if (TryGetLivePane(hwnd.Value, out var pane) &&
+                TryGetPaneHost(hwnd.Value, pane, out var host))
+            {
+                host.ActivateNavigatorTab();
+            }
+        }
+
         internal static bool TryGetPaneWidthForWindow(int windowHandle, out int paneWidth)
         {
             paneWidth = 0;

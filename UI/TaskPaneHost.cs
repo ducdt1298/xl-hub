@@ -106,6 +106,11 @@ namespace XlHub.UI
             _navigatorControl.ActivateSearchTabAndFocusInput();
         }
 
+        internal void ActivateNavigatorTab()
+        {
+            _navigatorControl.ActivateNavigatorTab();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)

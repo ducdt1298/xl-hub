@@ -21,6 +21,10 @@ namespace XlHub.ViewModels
 
         public string FitShapeTextShortcutKey { get; set; }
 
+        public string HubPanelShortcutKey { get; set; }
+
+        public string NavigatorTabShortcutKey { get; set; }
+
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; }
 
         public PanelPositionMode PanelPositionMode { get; set; }
@@ -59,6 +63,8 @@ namespace XlHub.ViewModels
         private string _goToShortcutKey;
         private string _searchShortcutKey;
         private string _fitShapeTextShortcutKey;
+        private string _hubPanelShortcutKey;
+        private string _navigatorTabShortcutKey;
 
         public NavigatorSettingsViewModel(NavigatorSettingsSnapshot snapshot)
         {
@@ -109,6 +115,8 @@ namespace XlHub.ViewModels
             ResetGoToKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.GoTo, PaneState.DefaultGoToShortcutKey));
             ResetSearchKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.Search, PaneState.DefaultSearchShortcutKey));
             ResetFitShapeTextKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.FitShapeText, PaneState.DefaultFitShapeTextShortcutKey));
+            ResetHubPanelKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.HubPanel, PaneState.DefaultHubPanelShortcutKey));
+            ResetNavigatorTabKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.NavigatorTab, PaneState.DefaultNavigatorTabShortcutKey));
 
             SelectedSection = Sections.First();
             SelectedMonitorMode = snapshot.WorkbookMonitorMode;
@@ -127,6 +135,8 @@ namespace XlHub.ViewModels
             GoToShortcutKey = NormalizeShortcut(snapshot.GoToShortcutKey, PaneState.DefaultGoToShortcutKey);
             SearchShortcutKey = NormalizeShortcut(snapshot.SearchShortcutKey, PaneState.DefaultSearchShortcutKey);
             FitShapeTextShortcutKey = NormalizeShortcut(snapshot.FitShapeTextShortcutKey, PaneState.DefaultFitShapeTextShortcutKey);
+            HubPanelShortcutKey = NormalizeShortcut(snapshot.HubPanelShortcutKey, PaneState.DefaultHubPanelShortcutKey);
+            NavigatorTabShortcutKey = NormalizeShortcut(snapshot.NavigatorTabShortcutKey, PaneState.DefaultNavigatorTabShortcutKey);
         }
 
         public ObservableCollection<NavigatorSettingsSection> Sections { get; }
@@ -150,6 +160,10 @@ namespace XlHub.ViewModels
         public RelayCommand ResetSearchKeyCommand { get; }
 
         public RelayCommand ResetFitShapeTextKeyCommand { get; }
+
+        public RelayCommand ResetHubPanelKeyCommand { get; }
+
+        public RelayCommand ResetNavigatorTabKeyCommand { get; }
 
         public NavigatorSettingsSection SelectedSection
         {
@@ -293,6 +307,30 @@ namespace XlHub.ViewModels
             }
         }
 
+        public string HubPanelShortcutKey
+        {
+            get => _hubPanelShortcutKey;
+            private set
+            {
+                if (SetProperty(ref _hubPanelShortcutKey, value))
+                {
+                    OnPropertyChanged(nameof(HubPanelShortcutKeyDisplay));
+                }
+            }
+        }
+
+        public string NavigatorTabShortcutKey
+        {
+            get => _navigatorTabShortcutKey;
+            private set
+            {
+                if (SetProperty(ref _navigatorTabShortcutKey, value))
+                {
+                    OnPropertyChanged(nameof(NavigatorTabShortcutKeyDisplay));
+                }
+            }
+        }
+
         public string NextWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Next, NextWorkbookKey);
 
         public string PrevWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Previous, PrevWorkbookKey);
@@ -304,6 +342,10 @@ namespace XlHub.ViewModels
         public string SearchShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.Search, SearchShortcutKey);
 
         public string FitShapeTextShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.FitShapeText, FitShapeTextShortcutKey);
+
+        public string HubPanelShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.HubPanel, HubPanelShortcutKey);
+
+        public string NavigatorTabShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.NavigatorTab, NavigatorTabShortcutKey);
 
         public void BeginShortcutCapture(ShortcutTarget target)
         {
@@ -346,6 +388,12 @@ namespace XlHub.ViewModels
                 case ShortcutTarget.FitShapeText:
                     FitShapeTextShortcutKey = shortcut;
                     break;
+                case ShortcutTarget.HubPanel:
+                    HubPanelShortcutKey = shortcut;
+                    break;
+                case ShortcutTarget.NavigatorTab:
+                    NavigatorTabShortcutKey = shortcut;
+                    break;
             }
         }
 
@@ -376,6 +424,8 @@ namespace XlHub.ViewModels
             OnPropertyChanged(nameof(GoToShortcutKeyDisplay));
             OnPropertyChanged(nameof(SearchShortcutKeyDisplay));
             OnPropertyChanged(nameof(FitShapeTextShortcutKeyDisplay));
+            OnPropertyChanged(nameof(HubPanelShortcutKeyDisplay));
+            OnPropertyChanged(nameof(NavigatorTabShortcutKeyDisplay));
         }
 
         public bool HasDuplicateShortcuts()
@@ -387,7 +437,9 @@ namespace XlHub.ViewModels
                 LinkedWorkbookKey,
                 GoToShortcutKey,
                 SearchShortcutKey,
-                FitShapeTextShortcutKey
+                FitShapeTextShortcutKey,
+                HubPanelShortcutKey,
+                NavigatorTabShortcutKey
             };
 
             for (var leftIndex = 0; leftIndex < shortcuts.Length; leftIndex++)
@@ -426,6 +478,8 @@ namespace XlHub.ViewModels
                 GoToShortcutKey = GoToShortcutKey,
                 SearchShortcutKey = SearchShortcutKey,
                 FitShapeTextShortcutKey = FitShapeTextShortcutKey,
+                HubPanelShortcutKey = HubPanelShortcutKey,
+                NavigatorTabShortcutKey = NavigatorTabShortcutKey,
                 WorkbookSyncClosePolicy = SelectedSyncClosePolicy,
                 PanelPositionMode = SelectedPanelPositionMode,
                 HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
@@ -528,7 +582,9 @@ namespace XlHub.ViewModels
         Linked,
         GoTo,
         Search,
-        FitShapeText
+        FitShapeText,
+        HubPanel,
+        NavigatorTab
     }
 
     internal static class NavigatorSettingsSectionKeys

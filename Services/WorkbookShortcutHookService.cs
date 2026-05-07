@@ -50,6 +50,8 @@ namespace XlHub.Services
         private readonly Action _requestGoTo;
         private readonly Action _requestSearch;
         private readonly Action _requestFitShapeText;
+        private readonly Action _requestHubPanelToggle;
+        private readonly Action _requestNavigatorTab;
         private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
@@ -60,6 +62,8 @@ namespace XlHub.Services
         private ShortcutGesture _goToShortcut;
         private ShortcutGesture _searchShortcut;
         private ShortcutGesture _fitShapeTextShortcut;
+        private ShortcutGesture _hubPanelShortcut;
+        private ShortcutGesture _navigatorTabShortcut;
         private ShortcutAction _activeAction;
         private int _activeVirtualKey;
         private int _suspendCount;
@@ -70,20 +74,24 @@ namespace XlHub.Services
             Action requestLinkedWorkbookSwitch,
             Action requestGoTo,
             Action requestSearch,
-            Action requestFitShapeText)
+            Action requestFitShapeText,
+            Action requestHubPanelToggle,
+            Action requestNavigatorTab)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
             _requestLinkedWorkbookSwitch = requestLinkedWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestLinkedWorkbookSwitch));
             _requestGoTo = requestGoTo ?? throw new ArgumentNullException(nameof(requestGoTo));
             _requestSearch = requestSearch ?? throw new ArgumentNullException(nameof(requestSearch));
             _requestFitShapeText = requestFitShapeText ?? throw new ArgumentNullException(nameof(requestFitShapeText));
+            _requestHubPanelToggle = requestHubPanelToggle ?? throw new ArgumentNullException(nameof(requestHubPanelToggle));
+            _requestNavigatorTab = requestNavigatorTab ?? throw new ArgumentNullException(nameof(requestNavigatorTab));
             _hookProc = HookCallback;
             InstallHook();
         }
 
         private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
-        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey)
+        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey)
         {
             TryParseShortcut(nextKey, out var nextShortcut);
             TryParseShortcut(previousKey, out var previousShortcut);
@@ -91,6 +99,8 @@ namespace XlHub.Services
             TryParseShortcut(goToKey, out var goToShortcut);
             TryParseShortcut(searchKey, out var searchShortcut);
             TryParseShortcut(fitShapeTextKey, out var fitShapeTextShortcut);
+            TryParseShortcut(hubPanelKey, out var hubPanelShortcut);
+            TryParseShortcut(navigatorTabKey, out var navigatorTabShortcut);
 
             if (nextShortcut.IsSameShortcut(previousShortcut))
             {
@@ -132,6 +142,29 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceDebug("Fit Shape Text shortcut was disabled because it matches another workbook shortcut.");
             }
 
+            if (hubPanelShortcut.IsSameShortcut(nextShortcut) ||
+                hubPanelShortcut.IsSameShortcut(previousShortcut) ||
+                hubPanelShortcut.IsSameShortcut(linkedShortcut) ||
+                hubPanelShortcut.IsSameShortcut(goToShortcut) ||
+                hubPanelShortcut.IsSameShortcut(searchShortcut) ||
+                hubPanelShortcut.IsSameShortcut(fitShapeTextShortcut))
+            {
+                hubPanelShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Hub Panel shortcut was disabled because it matches another workbook shortcut.");
+            }
+
+            if (navigatorTabShortcut.IsSameShortcut(nextShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(previousShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(linkedShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(goToShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(searchShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(fitShapeTextShortcut) ||
+                navigatorTabShortcut.IsSameShortcut(hubPanelShortcut))
+            {
+                navigatorTabShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Navigator shortcut was disabled because it matches another workbook shortcut.");
+            }
+
             lock (_syncRoot)
             {
                 _nextShortcut = nextShortcut;
@@ -140,6 +173,8 @@ namespace XlHub.Services
                 _goToShortcut = goToShortcut;
                 _searchShortcut = searchShortcut;
                 _fitShapeTextShortcut = fitShapeTextShortcut;
+                _hubPanelShortcut = hubPanelShortcut;
+                _navigatorTabShortcut = navigatorTabShortcut;
                 _activeAction = ShortcutAction.None;
                 _activeVirtualKey = 0;
             }
@@ -238,6 +273,8 @@ namespace XlHub.Services
             ShortcutGesture goToShortcut;
             ShortcutGesture searchShortcut;
             ShortcutGesture fitShapeTextShortcut;
+            ShortcutGesture hubPanelShortcut;
+            ShortcutGesture navigatorTabShortcut;
             lock (_syncRoot)
             {
                 nextShortcut = _nextShortcut;
@@ -246,6 +283,8 @@ namespace XlHub.Services
                 goToShortcut = _goToShortcut;
                 searchShortcut = _searchShortcut;
                 fitShapeTextShortcut = _fitShapeTextShortcut;
+                hubPanelShortcut = _hubPanelShortcut;
+                navigatorTabShortcut = _navigatorTabShortcut;
             }
 
             var action = ShortcutAction.None;
@@ -279,6 +318,16 @@ namespace XlHub.Services
             {
                 action = ShortcutAction.FitShapeText;
                 matchedShortcut = fitShapeTextShortcut;
+            }
+            else if (hubPanelShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.HubPanel;
+                matchedShortcut = hubPanelShortcut;
+            }
+            else if (navigatorTabShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.NavigatorTab;
+                matchedShortcut = navigatorTabShortcut;
             }
 
             if (action == ShortcutAction.None)
@@ -345,6 +394,14 @@ namespace XlHub.Services
                     else if (action == ShortcutAction.FitShapeText)
                     {
                         _requestFitShapeText();
+                    }
+                    else if (action == ShortcutAction.HubPanel)
+                    {
+                        _requestHubPanelToggle();
+                    }
+                    else if (action == ShortcutAction.NavigatorTab)
+                    {
+                        _requestNavigatorTab();
                     }
                     else
                     {
@@ -608,7 +665,9 @@ namespace XlHub.Services
             Linked,
             GoTo,
             Search,
-            FitShapeText
+            FitShapeText,
+            HubPanel,
+            NavigatorTab
         }
 
         private struct ShortcutGesture

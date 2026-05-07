@@ -433,8 +433,80 @@
 
                             <TextBlock Text="Keyboard"
                                        Style="{StaticResource SettingsTitleTextStyle}" />
-                            <TextBlock Text="Capture keyboard shortcuts for workbook switching, Go To, and Search."
+                            <TextBlock Text="Configure shortcuts for Hub Panel, Navigator, workbook switching, navigation, search, and Fit Shape Text."
                                        Style="{StaticResource SettingsSubtitleTextStyle}" />
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Hub Panel"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <TextBlock Text="Toggle the XL Hub task pane from anywhere in Excel."
+                                               Style="{StaticResource SettingsHelpTextStyle}"
+                                               Margin="0,4,0,12" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="Hub Panel"
+                                                   Style="{StaticResource SettingsLabelTextStyle}" />
+                                        <TextBox x:Name="HubPanelKeyBox"
+                                                 Grid.Column="1"
+                                                 Text="{Binding HubPanelShortcutKeyDisplay, Mode=OneWay}"
+                                                 Tag="HubPanel"
+                                                 PreviewKeyDown="ShortcutKeyBox_PreviewKeyDown"
+                                                 GotFocus="ShortcutKeyBox_GotFocus"
+                                                 LostFocus="ShortcutKeyBox_LostFocus"
+                                                 Style="{StaticResource SettingsShortcutTextBoxStyle}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Content="Reset"
+                                                Command="{Binding ResetHubPanelKeyCommand}"
+                                                MinWidth="58"
+                                                MinHeight="26" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Navigator"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <TextBlock Text="Switch to the Navigator tab from anywhere in Excel."
+                                               Style="{StaticResource SettingsHelpTextStyle}"
+                                               Margin="0,4,0,12" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="Navigator"
+                                                   Style="{StaticResource SettingsLabelTextStyle}" />
+                                        <TextBox x:Name="NavigatorTabKeyBox"
+                                                 Grid.Column="1"
+                                                 Text="{Binding NavigatorTabShortcutKeyDisplay, Mode=OneWay}"
+                                                 Tag="NavigatorTab"
+                                                 PreviewKeyDown="ShortcutKeyBox_PreviewKeyDown"
+                                                 GotFocus="ShortcutKeyBox_GotFocus"
+                                                 LostFocus="ShortcutKeyBox_LostFocus"
+                                                 Style="{StaticResource SettingsShortcutTextBoxStyle}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Content="Reset"
+                                                Command="{Binding ResetNavigatorTabKeyCommand}"
+                                                MinWidth="58"
+                                                MinHeight="26" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel>

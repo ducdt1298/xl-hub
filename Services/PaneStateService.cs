@@ -99,7 +99,7 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey)
+        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey)
         {
             UpdateState(
                 state =>
@@ -122,6 +122,12 @@ namespace XlHub.Services
                     state.FitShapeTextShortcutKey = string.IsNullOrWhiteSpace(fitShapeTextKey)
                         ? PaneState.DefaultFitShapeTextShortcutKey
                         : fitShapeTextKey;
+                    state.HubPanelShortcutKey = string.IsNullOrWhiteSpace(hubPanelKey)
+                        ? PaneState.DefaultHubPanelShortcutKey
+                        : hubPanelKey;
+                    state.NavigatorTabShortcutKey = string.IsNullOrWhiteSpace(navigatorTabKey)
+                        ? PaneState.DefaultNavigatorTabShortcutKey
+                        : navigatorTabKey;
                 },
                 PaneStateChangeKind.WorkbookShortcutKeys,
                 null);
@@ -449,6 +455,8 @@ namespace XlHub.Services
         internal const string DefaultGoToShortcutKey = "^g";
         internal const string DefaultSearchShortcutKey = "%f";
         internal const string DefaultFitShapeTextShortcutKey = "^%f";
+        internal const string DefaultHubPanelShortcutKey = "%h";
+        internal const string DefaultNavigatorTabShortcutKey = "%n";
         internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
         internal const int DefaultPerformanceMonitorIntervalSeconds = 5;
         internal const int MinPerformanceMonitorIntervalSeconds = 1;
@@ -484,6 +492,10 @@ namespace XlHub.Services
         public string SearchShortcutKey { get; set; } = DefaultSearchShortcutKey;
 
         public string FitShapeTextShortcutKey { get; set; } = DefaultFitShapeTextShortcutKey;
+
+        public string HubPanelShortcutKey { get; set; } = DefaultHubPanelShortcutKey;
+
+        public string NavigatorTabShortcutKey { get; set; } = DefaultNavigatorTabShortcutKey;
 
         public WorkbookSyncGroup[] WorkbookSyncGroups { get; set; } = Array.Empty<WorkbookSyncGroup>();
 
@@ -526,6 +538,8 @@ namespace XlHub.Services
                 GoToShortcutKey = GoToShortcutKey,
                 SearchShortcutKey = SearchShortcutKey,
                 FitShapeTextShortcutKey = FitShapeTextShortcutKey,
+                HubPanelShortcutKey = HubPanelShortcutKey,
+                NavigatorTabShortcutKey = NavigatorTabShortcutKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
                 SelectedTabKey = SelectedTabKey,
@@ -559,6 +573,8 @@ namespace XlHub.Services
                    string.Equals(GoToShortcutKey, other.GoToShortcutKey, StringComparison.Ordinal) &&
                    string.Equals(SearchShortcutKey, other.SearchShortcutKey, StringComparison.Ordinal) &&
                    string.Equals(FitShapeTextShortcutKey, other.FitShapeTextShortcutKey, StringComparison.Ordinal) &&
+                   string.Equals(HubPanelShortcutKey, other.HubPanelShortcutKey, StringComparison.Ordinal) &&
+                   string.Equals(NavigatorTabShortcutKey, other.NavigatorTabShortcutKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
                    string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
@@ -671,6 +687,16 @@ namespace XlHub.Services
                 {
                     state.FitShapeTextShortcutKey = value;
                 }
+                else if (key.Equals(nameof(HubPanelShortcutKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.HubPanelShortcutKey = value;
+                }
+                else if (key.Equals(nameof(NavigatorTabShortcutKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.NavigatorTabShortcutKey = value;
+                }
                 else if (key.Equals(nameof(WorkbookSyncGroups), StringComparison.OrdinalIgnoreCase))
                 {
                     state.WorkbookSyncGroups = value
@@ -776,6 +802,8 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(GoToShortcutKey)}={GoToShortcutKey}")
                 .AppendLine($"{nameof(SearchShortcutKey)}={SearchShortcutKey}")
                 .AppendLine($"{nameof(FitShapeTextShortcutKey)}={FitShapeTextShortcutKey}")
+                .AppendLine($"{nameof(HubPanelShortcutKey)}={HubPanelShortcutKey}")
+                .AppendLine($"{nameof(NavigatorTabShortcutKey)}={NavigatorTabShortcutKey}")
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")

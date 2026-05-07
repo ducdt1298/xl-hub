@@ -84,6 +84,12 @@ namespace XlHub.UI.Controls
             SearchTabPanel?.FocusSearchInput();
         }
 
+        internal void ActivateNavigatorTab()
+        {
+            ApplySelectedTabKey(NavigatorTabKeys.Navigator);
+            AddInContext.PaneStateService?.UpdateSelectedTabKey(NavigatorTabKeys.Navigator, _windowHandle);
+        }
+
         internal void CancelPendingInteractionRestore()
         {
             _interactionRestoreVersion++;
