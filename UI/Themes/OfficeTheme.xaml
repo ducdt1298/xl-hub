@@ -37,6 +37,7 @@
     <SolidColorBrush x:Key="SyncColor5" Color="#F97316" />
     <SolidColorBrush x:Key="SyncColor6" Color="#06B6D4" />
     <SolidColorBrush x:Key="SyncColor7" Color="#84CC16" />
+    <Geometry x:Key="NavigatorLink45Geometry">M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z</Geometry>
     <converters:SyncGroupIndexToBrushConverter x:Key="SyncGroupIndexToBrushConverter" />
     <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarWidthKey}">8</sys:Double>
     <sys:Double x:Key="{x:Static SystemParameters.HorizontalScrollBarHeightKey}">8</sys:Double>
@@ -383,7 +384,6 @@
         <Setter Property="FontFamily" Value="Segoe UI Symbol" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Content" Value="⛓" />
         <Setter Property="Visibility" Value="Hidden" />
         <Setter Property="Template">
             <Setter.Value>
@@ -391,8 +391,18 @@
                     <Border x:Name="ButtonBorder"
                             Background="{TemplateBinding Background}"
                             CornerRadius="4">
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
+                        <Viewbox Width="11"
+                                 Height="11"
+                                 Stretch="Uniform"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center">
+                            <Path Data="{StaticResource NavigatorLink45Geometry}"
+                                  Width="16"
+                                  Height="16"
+                                  Stretch="Uniform"
+                                  Fill="{TemplateBinding Foreground}"
+                                  SnapsToDevicePixels="True" />
+                        </Viewbox>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
