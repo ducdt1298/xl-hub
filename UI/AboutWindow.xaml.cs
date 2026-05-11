@@ -8,7 +8,7 @@ namespace XlHub.UI
         public AboutWindow(string version, string author)
         {
             InitializeComponent();
-            VersionTextBlock.Text = string.IsNullOrWhiteSpace(version) ? "v1.7.0" : version;
+            VersionTextBlock.Text = string.IsNullOrWhiteSpace(version) ? "v1.7.1" : version;
             AuthorTextBlock.Text = string.IsNullOrWhiteSpace(author) ? "ducdt1298" : author;
             Loaded += AboutWindow_Loaded;
         }
