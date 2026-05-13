@@ -418,7 +418,7 @@ namespace XlHub
             var version = assembly?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             if (string.IsNullOrWhiteSpace(version))
             {
-                version = assembly?.GetName().Version?.ToString() ?? "1.7.1";
+                version = assembly?.GetName().Version?.ToString() ?? "1.7.2";
             }
 
             var plusIndex = version.IndexOf('+');

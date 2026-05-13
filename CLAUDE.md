@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Notes (markdown notes per workbook), and Workspaces (save/restore workbook sets).
 
-Current version: **1.7.1**
+Current version: **1.7.2**
 
 ## Build Commands
 
