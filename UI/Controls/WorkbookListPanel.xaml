@@ -103,6 +103,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Grid Grid.Column="0"
+                                  Background="Transparent"
                                   Cursor="SizeAll"
                                   Margin="0,0,6,0"
                                   PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
