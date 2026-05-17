@@ -166,14 +166,6 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateAutoPortraitMode(bool enabled)
-        {
-            UpdateState(
-                state => state.AutoPortraitMode = enabled,
-                PaneStateChangeKind.AutoPortraitMode,
-                null);
-        }
-
         public void UpdatePerMonitorVisibility(bool enabled)
         {
             UpdateState(
@@ -445,7 +437,6 @@ namespace XlHub.Services
         SelectedTabKey,
         PanelPositionMode,
         MonitorDockPosition,
-        AutoPortraitMode,
         PerMonitorVisibility,
         MonitorVisibility,
         ShowNotesTab,
@@ -535,8 +526,6 @@ namespace XlHub.Services
         public Dictionary<string, MsoCTPDockPosition> MonitorDockPositions { get; set; }
             = new Dictionary<string, MsoCTPDockPosition>(StringComparer.OrdinalIgnoreCase);
 
-        public bool AutoPortraitMode { get; set; } = true;
-
         public bool PerMonitorVisibility { get; set; } = true;
 
         public Dictionary<string, bool> MonitorVisibility { get; set; }
@@ -579,7 +568,6 @@ namespace XlHub.Services
                 MonitorDockPositions = new Dictionary<string, MsoCTPDockPosition>(
                     MonitorDockPositions ?? new Dictionary<string, MsoCTPDockPosition>(),
                     StringComparer.OrdinalIgnoreCase),
-                AutoPortraitMode = AutoPortraitMode,
                 PerMonitorVisibility = PerMonitorVisibility,
                 MonitorVisibility = new Dictionary<string, bool>(
                     MonitorVisibility ?? new Dictionary<string, bool>(),
@@ -616,7 +604,6 @@ namespace XlHub.Services
                    string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
                    PanelPositionMode == other.PanelPositionMode &&
                    MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
-                   AutoPortraitMode == other.AutoPortraitMode &&
                    PerMonitorVisibility == other.PerMonitorVisibility &&
                    MonitorVisibilityEqual(MonitorVisibility, other.MonitorVisibility) &&
                    ShowNotesTab == other.ShowNotesTab &&
@@ -774,12 +761,6 @@ namespace XlHub.Services
                 {
                     state.PanelPositionMode = (PanelPositionMode)posMode;
                 }
-                else if ((key.Equals(nameof(AutoPortraitMode), StringComparison.OrdinalIgnoreCase) ||
-                          key.Equals("HorizontalLayoutOnPortrait", StringComparison.OrdinalIgnoreCase)) &&
-                         bool.TryParse(value, out var autoPortraitMode))
-                {
-                    state.AutoPortraitMode = autoPortraitMode;
-                }
                 else if (key.Equals(nameof(PerMonitorVisibility), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var perMonitorVisibility))
                 {
@@ -865,7 +846,6 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")
                 .AppendLine($"{nameof(PanelPositionMode)}={((int)PanelPositionMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(MonitorDockPositions)}={SerializeMonitorDockPositions()}")
-                .AppendLine($"{nameof(AutoPortraitMode)}={AutoPortraitMode}")
                 .AppendLine($"{nameof(PerMonitorVisibility)}={PerMonitorVisibility}")
                 .AppendLine($"{nameof(MonitorVisibility)}={SerializeMonitorVisibility()}")
                 .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")

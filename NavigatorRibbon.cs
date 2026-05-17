@@ -98,7 +98,6 @@ namespace XlHub
                     NavigatorTabShortcutKey = currentState.NavigatorTabShortcutKey,
                     WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
                     PanelPositionMode = currentState.PanelPositionMode,
-                    AutoPortraitMode = currentState.AutoPortraitMode,
                     PerMonitorVisibility = currentState.PerMonitorVisibility,
                     ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
@@ -144,7 +143,6 @@ namespace XlHub
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);
                     paneStateService.UpdatePanelPositionMode(result.PanelPositionMode);
-                    paneStateService.UpdateAutoPortraitMode(result.AutoPortraitMode);
                     paneStateService.UpdatePerMonitorVisibility(result.PerMonitorVisibility);
                     paneStateService.UpdateShowPerformanceMonitor(result.ShowPerformanceMonitor);
                     paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);

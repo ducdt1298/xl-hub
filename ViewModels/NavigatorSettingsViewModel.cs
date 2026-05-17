@@ -29,8 +29,6 @@ namespace XlHub.ViewModels
 
         public PanelPositionMode PanelPositionMode { get; set; }
 
-        public bool AutoPortraitMode { get; set; }
-
         public bool PerMonitorVisibility { get; set; }
 
         public bool ShowPerformanceMonitor { get; set; }
@@ -53,7 +51,6 @@ namespace XlHub.ViewModels
         private WorkbookMonitorMode _selectedMonitorMode;
         private WorkbookSyncClosePolicy _selectedSyncClosePolicy;
         private PanelPositionMode _selectedPanelPositionMode;
-        private bool _autoPortraitMode;
         private bool _perMonitorVisibility;
         private bool _showPerformanceMonitor;
         private int _performanceMonitorIntervalSeconds;
@@ -125,7 +122,6 @@ namespace XlHub.ViewModels
             SelectedMonitorMode = snapshot.WorkbookMonitorMode;
             SelectedSyncClosePolicy = snapshot.WorkbookSyncClosePolicy;
             SelectedPanelPositionMode = snapshot.PanelPositionMode;
-            AutoPortraitMode = snapshot.AutoPortraitMode;
             PerMonitorVisibility = snapshot.PerMonitorVisibility;
             ShowPerformanceMonitor = snapshot.ShowPerformanceMonitor;
             PerformanceMonitorIntervalSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(
@@ -199,12 +195,6 @@ namespace XlHub.ViewModels
         {
             get => _selectedPanelPositionMode;
             set => SetProperty(ref _selectedPanelPositionMode, value);
-        }
-
-        public bool AutoPortraitMode
-        {
-            get => _autoPortraitMode;
-            set => SetProperty(ref _autoPortraitMode, value);
         }
 
         public bool PerMonitorVisibility
@@ -492,7 +482,6 @@ namespace XlHub.ViewModels
                 NavigatorTabShortcutKey = NavigatorTabShortcutKey,
                 WorkbookSyncClosePolicy = SelectedSyncClosePolicy,
                 PanelPositionMode = SelectedPanelPositionMode,
-                AutoPortraitMode = AutoPortraitMode,
                 PerMonitorVisibility = PerMonitorVisibility,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,

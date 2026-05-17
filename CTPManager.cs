@@ -26,7 +26,6 @@ namespace XlHub
 
             _isInitialized = true;
             AddInContext.ExcelService.ActiveWindowChanged += OnActiveWindowChanged;
-            AddInContext.ExcelService.WorkbookCatalogChanged += OnWorkbookCatalogChanged;
             AddInContext.PaneStateService.StateChanged += OnPaneStateChanged;
         }
 
@@ -38,7 +37,6 @@ namespace XlHub
             }
 
             AddInContext.ExcelService.ActiveWindowChanged -= OnActiveWindowChanged;
-            AddInContext.ExcelService.WorkbookCatalogChanged -= OnWorkbookCatalogChanged;
             AddInContext.PaneStateService.StateChanged -= OnPaneStateChanged;
 
             foreach (var entry in SnapshotPanes())
@@ -85,11 +83,6 @@ namespace XlHub
             finally
             {
                 _isShowingPaneForActiveWindow = false;
-            }
-
-            if (TryGetPaneHost(hwnd.Value, pane, out var host))
-            {
-                host.RefreshNavigatorLayout();
             }
 
             ApplyPendingSharedLayout(hwnd.Value, pane);
@@ -308,11 +301,6 @@ namespace XlHub
 
         private static ExcelDockPosition GetTargetDockPosition(PaneState state, int windowHandle)
         {
-            if (state.AutoPortraitMode && MonitorHelper.IsPortraitMonitor(windowHandle))
-            {
-                return ExcelDockPosition.msoCTPDockPositionBottom;
-            }
-
             if (state.PanelPositionMode == PanelPositionMode.PerMonitor)
             {
                 var deviceName = MonitorHelper.GetMonitorDeviceName(windowHandle);
@@ -324,46 +312,6 @@ namespace XlHub
             }
 
             return state.DockPosition;
-        }
-
-        private static void OnWorkbookCatalogChanged(object sender, EventArgs e)
-        {
-            RefreshAllPaneDockAndLayout();
-        }
-
-        private static void RefreshAllPaneDockAndLayout()
-        {
-            var state = AddInContext.PaneStateService.CurrentState;
-
-            _isApplyingSharedState = true;
-            try
-            {
-                foreach (var entry in SnapshotPanes())
-                {
-                    var targetPosition = GetTargetDockPosition(state, entry.Key);
-                    if (TryGetPaneValue(entry.Key, entry.Value,
-                            "Read pane dock position for layout refresh",
-                            p => p.DockPosition, out var current) &&
-                        current != targetPosition)
-                    {
-                        TryUsePane(entry.Key, entry.Value,
-                            "Refresh pane dock position on monitor change",
-                            p => p.DockPosition = targetPosition);
-                    }
-                }
-            }
-            finally
-            {
-                _isApplyingSharedState = false;
-            }
-
-            foreach (var entry in SnapshotPanes())
-            {
-                if (TryGetPaneHost(entry.Key, entry.Value, out var host))
-                {
-                    host.RefreshNavigatorLayout();
-                }
-            }
         }
 
         private static void OnActiveWindowChanged(object sender, EventArgs e)
@@ -470,12 +418,6 @@ namespace XlHub
 
             var sourceHandle = sourceWindowHandle.Value;
 
-            if (AddInContext.PaneStateService.CurrentState.AutoPortraitMode &&
-                MonitorHelper.IsPortraitMonitor(sourceHandle))
-            {
-                return;
-            }
-
             AddInContext.PaneStateService.UpdateDockPosition(position, sourceHandle);
 
             if (AddInContext.PaneStateService.CurrentState.PanelPositionMode == PanelPositionMode.PerMonitor)
@@ -509,8 +451,7 @@ namespace XlHub
 
             if (e.ChangeKind == PaneStateChangeKind.DockPosition ||
                 e.ChangeKind == PaneStateChangeKind.MonitorDockPosition ||
-                e.ChangeKind == PaneStateChangeKind.PanelPositionMode ||
-                e.ChangeKind == PaneStateChangeKind.AutoPortraitMode)
+                e.ChangeKind == PaneStateChangeKind.PanelPositionMode)
             {
                 ApplySharedDockPosition(e);
                 return;

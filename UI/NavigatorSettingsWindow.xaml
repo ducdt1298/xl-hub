@@ -196,16 +196,6 @@
                                        Style="{StaticResource SettingsSubtitleTextStyle}" />
 
                             <Border Style="{StaticResource SettingsCardStyle}">
-                                <StackPanel>
-                                    <CheckBox Content="Auto portrait layout"
-                                              IsChecked="{Binding AutoPortraitMode, Mode=TwoWay}"
-                                              Style="{StaticResource SettingsCheckBoxStyle}" />
-                                    <TextBlock Text="When enabled, the panel docks to the bottom and the workbook and sheet lists appear side by side on vertically-oriented monitors. Each monitor is independent."
-                                               Style="{StaticResource SettingsHelpTextStyle}" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource SettingsCardStyle}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="150" />

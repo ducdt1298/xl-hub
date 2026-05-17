@@ -22,14 +22,11 @@ namespace XlHub.UI.Controls
         private int _interactionRestoreVersion;
         private bool _isSelectedTabApplied;
         private bool _isApplyingSelectedTab;
-        private bool _isHorizontalLayout;
         private DispatcherTimer _performanceTimer;
         private Process _currentProcess;
         private DateTime _lastPerformanceSampleUtc;
         private TimeSpan _lastTotalProcessorTime;
         private bool _hasPerformanceSample;
-        private ColumnDefinition _workbookPaneColumn;
-        private ColumnDefinition _sheetPaneColumn;
 
         public MainNavigatorControl()
         {
@@ -40,18 +37,6 @@ namespace XlHub.UI.Controls
         {
             _windowHandle = windowHandle;
             NotesTabPanel?.AttachWindowHandle(windowHandle);
-            if (IsLoaded)
-            {
-                ApplyNavigatorLayout();
-            }
-        }
-
-        internal void RefreshNavigatorLayout()
-        {
-            if (IsLoaded)
-            {
-                ApplyNavigatorLayout();
-            }
         }
 
         internal void MarkSharedPaneRatioDirty()
@@ -120,7 +105,6 @@ namespace XlHub.UI.Controls
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
             AddInContext.PaneStateService.StateChanged += PaneStateService_StateChanged;
 
-            ApplyNavigatorLayout();
             ApplyTabVisibility();
             ApplySharedPaneRatioIfNeeded();
 
@@ -173,19 +157,9 @@ namespace XlHub.UI.Controls
         {
             UpdateLayout();
 
-            double ratio;
-            if (_isHorizontalLayout && _workbookPaneColumn != null && _sheetPaneColumn != null)
-            {
-                var totalWidth = _workbookPaneColumn.ActualWidth + _sheetPaneColumn.ActualWidth;
-                if (totalWidth <= 0) return;
-                ratio = _workbookPaneColumn.ActualWidth / totalWidth;
-            }
-            else
-            {
-                var totalHeight = WorkbookPaneRow.ActualHeight + SheetPaneRow.ActualHeight;
-                if (totalHeight <= 0) return;
-                ratio = WorkbookPaneRow.ActualHeight / totalHeight;
-            }
+            var totalHeight = WorkbookPaneRow.ActualHeight + SheetPaneRow.ActualHeight;
+            if (totalHeight <= 0) return;
+            var ratio = WorkbookPaneRow.ActualHeight / totalHeight;
 
             AddInContext.PaneStateService?.UpdateWorkbookPaneRatio(ratio, _windowHandle);
         }
@@ -210,12 +184,6 @@ namespace XlHub.UI.Controls
                 e.ChangeKind == PaneStateChangeKind.ShowWorkspacesTab)
             {
                 ApplyTabVisibility();
-                return;
-            }
-
-            if (e.ChangeKind == PaneStateChangeKind.AutoPortraitMode)
-            {
-                ApplyNavigatorLayout();
                 return;
             }
 
@@ -271,98 +239,13 @@ namespace XlHub.UI.Controls
             _isApplyingPaneRatio = true;
             try
             {
-                if (_isHorizontalLayout && _workbookPaneColumn != null && _sheetPaneColumn != null)
-                {
-                    _workbookPaneColumn.Width = new GridLength(ratio, GridUnitType.Star);
-                    _sheetPaneColumn.Width = new GridLength(1 - ratio, GridUnitType.Star);
-                }
-                else
-                {
-                    WorkbookPaneRow.Height = new GridLength(ratio, GridUnitType.Star);
-                    SheetPaneRow.Height = new GridLength(1 - ratio, GridUnitType.Star);
-                }
+                WorkbookPaneRow.Height = new GridLength(ratio, GridUnitType.Star);
+                SheetPaneRow.Height = new GridLength(1 - ratio, GridUnitType.Star);
             }
             finally
             {
                 _isApplyingPaneRatio = false;
             }
-        }
-
-        private void ApplyNavigatorLayout()
-        {
-            var state = AddInContext.PaneStateService?.CurrentState;
-            if (state == null) return;
-
-            var shouldBeHorizontal = state.AutoPortraitMode &&
-                                     _windowHandle.HasValue &&
-                                     MonitorHelper.IsPortraitMonitor(_windowHandle.Value);
-
-            if (shouldBeHorizontal && !_isHorizontalLayout)
-            {
-                SwitchToHorizontalLayout();
-            }
-            else if (!shouldBeHorizontal && _isHorizontalLayout)
-            {
-                SwitchToVerticalLayout();
-            }
-        }
-
-        private void SwitchToHorizontalLayout()
-        {
-            var ratio = AddInContext.PaneStateService?.CurrentState.WorkbookPaneRatio ?? 0.4;
-            ratio = Math.Max(0.15, Math.Min(0.85, ratio));
-
-            NavigatorGrid.RowDefinitions.Clear();
-            NavigatorGrid.ColumnDefinitions.Clear();
-
-            NavigatorGrid.RowDefinitions.Add(new RowDefinition());
-
-            _workbookPaneColumn = new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star), MinWidth = 90 };
-            _sheetPaneColumn = new ColumnDefinition { Width = new GridLength(1 - ratio, GridUnitType.Star), MinWidth = 120 };
-            NavigatorGrid.ColumnDefinitions.Add(_workbookPaneColumn);
-            NavigatorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            NavigatorGrid.ColumnDefinitions.Add(_sheetPaneColumn);
-
-            Grid.SetRow(WorkbookPanel, 0); Grid.SetColumn(WorkbookPanel, 0);
-            Grid.SetRow(PaneSplitter, 0); Grid.SetColumn(PaneSplitter, 1);
-            Grid.SetRow(SheetPanel, 0); Grid.SetColumn(SheetPanel, 2);
-
-            PaneSplitter.SetValue(FrameworkElement.WidthProperty, 6.0);
-            PaneSplitter.SetValue(FrameworkElement.HeightProperty, double.NaN);
-            PaneSplitter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            PaneSplitter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-            PaneSplitter.ResizeDirection = GridResizeDirection.Columns;
-
-            _isHorizontalLayout = true;
-        }
-
-        private void SwitchToVerticalLayout()
-        {
-            var ratio = AddInContext.PaneStateService?.CurrentState.WorkbookPaneRatio ?? 0.4;
-            ratio = Math.Max(0.15, Math.Min(0.85, ratio));
-
-            NavigatorGrid.ColumnDefinitions.Clear();
-            NavigatorGrid.RowDefinitions.Clear();
-
-            WorkbookPaneRow.Height = new GridLength(ratio, GridUnitType.Star);
-            SheetPaneRow.Height = new GridLength(1 - ratio, GridUnitType.Star);
-            NavigatorGrid.RowDefinitions.Add(WorkbookPaneRow);
-            NavigatorGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            NavigatorGrid.RowDefinitions.Add(SheetPaneRow);
-
-            Grid.SetRow(WorkbookPanel, 0); Grid.SetColumn(WorkbookPanel, 0);
-            Grid.SetRow(PaneSplitter, 1); Grid.SetColumn(PaneSplitter, 0);
-            Grid.SetRow(SheetPanel, 2); Grid.SetColumn(SheetPanel, 0);
-
-            PaneSplitter.ClearValue(FrameworkElement.WidthProperty);
-            PaneSplitter.ClearValue(FrameworkElement.HeightProperty);
-            PaneSplitter.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
-            PaneSplitter.ClearValue(FrameworkElement.VerticalAlignmentProperty);
-            PaneSplitter.ResizeDirection = GridResizeDirection.Rows;
-
-            _isHorizontalLayout = false;
-            _workbookPaneColumn = null;
-            _sheetPaneColumn = null;
         }
 
         private void ScheduleInteractionRestore(bool restoreFocus)

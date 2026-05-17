@@ -59,25 +59,6 @@ namespace XlHub.Services
             }
         }
 
-        public static bool IsPortraitMonitor(int windowHandle)
-        {
-            if (windowHandle == 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                var screen = Screen.FromHandle(new IntPtr(windowHandle));
-                return screen != null && screen.Bounds.Height > screen.Bounds.Width;
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(IsPortraitMonitor), exception);
-                return false;
-            }
-        }
-
         public static string GetMonitorLabel(int windowHandle)
         {
             var deviceName = GetMonitorDeviceName(windowHandle);

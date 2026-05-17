@@ -111,11 +111,6 @@ namespace XlHub.UI
             _navigatorControl.ActivateNavigatorTab();
         }
 
-        internal void RefreshNavigatorLayout()
-        {
-            _navigatorControl.RefreshNavigatorLayout();
-        }
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
