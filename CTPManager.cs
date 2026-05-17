@@ -26,6 +26,7 @@ namespace XlHub
 
             _isInitialized = true;
             AddInContext.ExcelService.ActiveWindowChanged += OnActiveWindowChanged;
+            AddInContext.ExcelService.WorkbookCatalogChanged += OnWorkbookCatalogChanged;
             AddInContext.PaneStateService.StateChanged += OnPaneStateChanged;
         }
 
@@ -37,6 +38,7 @@ namespace XlHub
             }
 
             AddInContext.ExcelService.ActiveWindowChanged -= OnActiveWindowChanged;
+            AddInContext.ExcelService.WorkbookCatalogChanged -= OnWorkbookCatalogChanged;
             AddInContext.PaneStateService.StateChanged -= OnPaneStateChanged;
 
             foreach (var entry in SnapshotPanes())
@@ -322,6 +324,46 @@ namespace XlHub
             }
 
             return state.DockPosition;
+        }
+
+        private static void OnWorkbookCatalogChanged(object sender, EventArgs e)
+        {
+            RefreshAllPaneDockAndLayout();
+        }
+
+        private static void RefreshAllPaneDockAndLayout()
+        {
+            var state = AddInContext.PaneStateService.CurrentState;
+
+            _isApplyingSharedState = true;
+            try
+            {
+                foreach (var entry in SnapshotPanes())
+                {
+                    var targetPosition = GetTargetDockPosition(state, entry.Key);
+                    if (TryGetPaneValue(entry.Key, entry.Value,
+                            "Read pane dock position for layout refresh",
+                            p => p.DockPosition, out var current) &&
+                        current != targetPosition)
+                    {
+                        TryUsePane(entry.Key, entry.Value,
+                            "Refresh pane dock position on monitor change",
+                            p => p.DockPosition = targetPosition);
+                    }
+                }
+            }
+            finally
+            {
+                _isApplyingSharedState = false;
+            }
+
+            foreach (var entry in SnapshotPanes())
+            {
+                if (TryGetPaneHost(entry.Key, entry.Value, out var host))
+                {
+                    host.RefreshNavigatorLayout();
+                }
+            }
         }
 
         private static void OnActiveWindowChanged(object sender, EventArgs e)
