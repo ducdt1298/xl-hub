@@ -335,7 +335,27 @@ namespace XlHub.Services
 
             try
             {
-                var isVisible = _paneStateService?.CurrentState.IsPaneVisible ?? false;
+                var state = _paneStateService?.CurrentState;
+                bool isVisible;
+                if (state != null && state.PerMonitorVisibility)
+                {
+                    var hwnd = GetActiveWindowHandle();
+                    var deviceName = hwnd.HasValue ? MonitorHelper.GetMonitorDeviceName(hwnd.Value) : null;
+                    if (!string.IsNullOrEmpty(deviceName) &&
+                        state.MonitorVisibility.TryGetValue(deviceName, out var monitorVisible))
+                    {
+                        isVisible = monitorVisible;
+                    }
+                    else
+                    {
+                        isVisible = state.IsPaneVisible;
+                    }
+                }
+                else
+                {
+                    isVisible = state?.IsPaneVisible ?? false;
+                }
+
                 CTPManager.SetVisible(!isVisible);
             }
             catch (Exception exception)

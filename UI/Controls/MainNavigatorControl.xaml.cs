@@ -46,6 +46,14 @@ namespace XlHub.UI.Controls
             }
         }
 
+        internal void RefreshNavigatorLayout()
+        {
+            if (IsLoaded)
+            {
+                ApplyNavigatorLayout();
+            }
+        }
+
         internal void MarkSharedPaneRatioDirty()
         {
             _hasPendingSharedPaneRatio = true;

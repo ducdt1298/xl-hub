@@ -58,14 +58,23 @@ namespace XlHub
 
             CleanupInvalidPanes();
             var pane = GetOrCreatePane(hwnd.Value, out var isNewPane);
-            if (isNewPane)
-            {
-                ApplyStateToPane(hwnd.Value, pane);
-            }
 
             _isShowingPaneForActiveWindow = true;
             try
             {
+                var state = AddInContext.PaneStateService.CurrentState;
+                var targetPosition = GetTargetDockPosition(state, hwnd.Value);
+                if (TryGetPaneValue(hwnd.Value, pane, "Read pane dock position", candidate => candidate.DockPosition, out var dockPosition) &&
+                    dockPosition != targetPosition)
+                {
+                    TryUsePane(hwnd.Value, pane, "Apply pane dock position", candidate => candidate.DockPosition = targetPosition);
+                }
+
+                if (isNewPane && state.PaneWidth > 0)
+                {
+                    ApplySharedWidthToPane(hwnd.Value, pane, state.PaneWidth);
+                }
+
                 if (!TrySetPaneVisible(hwnd.Value, pane, true, "Show active pane"))
                 {
                     return;
@@ -74,6 +83,11 @@ namespace XlHub
             finally
             {
                 _isShowingPaneForActiveWindow = false;
+            }
+
+            if (TryGetPaneHost(hwnd.Value, pane, out var host))
+            {
+                host.RefreshNavigatorLayout();
             }
 
             ApplyPendingSharedLayout(hwnd.Value, pane);
@@ -290,23 +304,6 @@ namespace XlHub
             return pane;
         }
 
-        private static void ApplyStateToPane(int windowHandle, ExcelCustomTaskPane pane)
-        {
-            var state = AddInContext.PaneStateService.CurrentState;
-            var targetPosition = GetTargetDockPosition(state, windowHandle);
-
-            if (TryGetPaneValue(windowHandle, pane, "Read pane dock position", candidate => candidate.DockPosition, out var dockPosition) &&
-                dockPosition != targetPosition)
-            {
-                TryUsePane(windowHandle, pane, "Apply pane dock position", candidate => candidate.DockPosition = targetPosition);
-            }
-
-            if (state.PaneWidth > 0)
-            {
-                ApplySharedWidthToPane(windowHandle, pane, state.PaneWidth);
-            }
-        }
-
         private static ExcelDockPosition GetTargetDockPosition(PaneState state, int windowHandle)
         {
             if (state.AutoPortraitMode && MonitorHelper.IsPortraitMonitor(windowHandle))
@@ -355,6 +352,10 @@ namespace XlHub
                 if (shouldShow)
                 {
                     ShowForActiveWindow();
+                }
+                else if (hwnd.HasValue && TryGetLivePane(hwnd.Value, out var activePane))
+                {
+                    TrySetPaneVisible(hwnd.Value, activePane, false, "Hide task pane on monitor switch");
                 }
 
                 NavigatorRibbon.InvalidateRibbon();
