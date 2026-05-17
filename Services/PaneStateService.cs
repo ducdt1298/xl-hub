@@ -535,9 +535,9 @@ namespace XlHub.Services
         public Dictionary<string, MsoCTPDockPosition> MonitorDockPositions { get; set; }
             = new Dictionary<string, MsoCTPDockPosition>(StringComparer.OrdinalIgnoreCase);
 
-        public bool AutoPortraitMode { get; set; }
+        public bool AutoPortraitMode { get; set; } = true;
 
-        public bool PerMonitorVisibility { get; set; }
+        public bool PerMonitorVisibility { get; set; } = true;
 
         public Dictionary<string, bool> MonitorVisibility { get; set; }
             = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
