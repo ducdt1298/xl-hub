@@ -42,10 +42,26 @@ XL Hub là Excel add-in dạng Custom Task Pane, hỗ trợ điều hướng nha
 - Hỗ trợ nhập: số dòng, `dòng:cột`, ô `A1`, `Sheet!A1`, `Sheet!dòng:cột`
 - Chuyển vùng chọn trong Excel tới ô cần tới
 
+### Fit Shape Text
+- Nút trên Ribbon hoặc phím tắt có thể tùy chỉnh (mặc định `Ctrl+Alt+F`)
+- Quét sheet đang active, tìm các shape có text bị tràn ra ngoài
+- Tự động mở rộng chiều cao shape cho đến khi toàn bộ text hiển thị đầy đủ
+- Hỗ trợ Undo sau khi thực hiện
+
 ### Phím tắt toàn cục (cấu hình trong Settings)
-- Mở dialog Go To
-- Workbook tiếp theo / trước đó
-- Chuyển sang workbook được ghép đôi (sync partner)
+
+Các phím tắt được bắt bằng hook `WH_KEYBOARD_LL`, hoạt động bất kể focus đang ở đâu. Mặc định:
+
+| Phím tắt | Hành động |
+|----------|-----------|
+| `Ctrl+Shift+G` | Mở dialog Go To |
+| `Alt+F` | Chuyển sang tab Search |
+| `Alt+H` | Ẩn/hiện Hub Panel |
+| `Alt+N` | Chuyển sang tab Navigator |
+| `Alt+1` | Workbook trước đó |
+| `Alt+2` | Workbook tiếp theo |
+| `` Alt+` `` | Chuyển sang workbook được ghép đôi (sync partner) |
+| `Ctrl+Alt+F` | Fit Shape Text |
 
 ## Yêu cầu
 
@@ -99,7 +115,7 @@ Trong cửa sổ About Excel sẽ có thông tin `32-bit` hoặc `64-bit`.
    - Excel 64-bit: `XlHub-AddIn64-packed.xll`
    - Excel 32-bit: `XlHub-AddIn-packed.xll`
 6. Bấm `OK`
-7. Vào tab `XL Hub` trên Ribbon → bấm `Navigator` để mở Task Pane
+7. Vào tab `XL Hub` trên Ribbon → bấm `Hub Panel` để mở Task Pane
 
 ### Cách 2: Mở trực tiếp file `.xll`
 
@@ -185,7 +201,7 @@ Xóa `pane-state.ini` để reset toàn bộ trạng thái pane về mặc đị
 - Chạy lại `dotnet build -c Release`
 
 ### Task Pane không khôi phục đúng trạng thái
-- Bấm lại nút `Navigator` trên Ribbon
+- Bấm lại nút `Hub Panel` trên Ribbon
 - Nếu vẫn lỗi, đóng Excel và xóa `%APPDATA%\XL Hub\pane-state.ini` để add-in tự tạo lại
 
 ## Ghi chú kỹ thuật

@@ -34,9 +34,8 @@ There is no test project or linting configuration in this repo.
 1. `PaneStateService` — reads/writes `%APPDATA%\XL Hub\pane-state.ini`
 2. `WorkbookNotesStoreService` — persists workbook notes
 3. `WorkspaceStoreService` — persists workspaces to `%APPDATA%\XL Hub\workspaces.json`
-4. `ExcelInteropService` — wires Excel application events (depends on PaneStateService + NotesStoreService)
-5. `WorkbookShortcutHookService` — low-level keyboard hook for global shortcuts
-6. `CTPManager.Initialize()` — creates the Custom Task Pane and root WPF control
+4. `ExcelInteropService` — wires Excel application events (depends on PaneStateService + NotesStoreService); internally instantiates `WorkbookShortcutHookService`
+5. `CTPManager.Initialize()` — creates the Custom Task Pane and root WPF control
 
 `CTPManager.cs` manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
 
@@ -101,7 +100,7 @@ xl-hub/
 | `Services/WorkbookVersionFamilyResolver.cs` | Filename version token detection (semantic/year/date) |
 | `Services/GoToParser.cs` | Parses Go To input: row, row:col, A1, Sheet!A1 formats |
 | `Services/WorkbookShortcutHookService.cs` | WH_KEYBOARD_LL hook for global keyboard shortcuts |
-| `Services/WorkbookIdentity.cs` | Stable workbook key generation |
+| `Services/ExcelWorkbookIdentity.cs` | Stable workbook key generation |
 | `Services/MonitorHelper.cs` | Multi-monitor detection and geometry |
 | `Services/AppStorageService.cs` | AppData directory management |
 
@@ -113,6 +112,7 @@ xl-hub/
 | `ViewModels/SearchViewModel.cs` | Search/replace state and result management |
 | `ViewModels/NotesViewModel.cs` | Per-workbook notes with auto-save debounce |
 | `ViewModels/WorkspacesViewModel.cs` | Workspace CRUD, version suggestion logic, open review flow |
+| `ViewModels/NavigatorSettingsViewModel.cs` | Snapshot and result models for the settings dialog |
 | `ViewModels/BaseViewModel.cs` | `INotifyPropertyChanged` base class |
 | `ViewModels/RelayCommand.cs` | `ICommand` implementation |
 | `ViewModels/RangeObservableCollection.cs` | Bulk-add observable collection |
@@ -139,13 +139,14 @@ xl-hub/
 | `UI/SaveWorkspaceDialog.xaml` | Save current workbooks as workspace |
 | `UI/WorkspacesManagerDialog.xaml` | Workspace list manager |
 | `UI/WorkspaceOpenReviewDialog.xaml` | Review suggested version updates before opening workspace |
+| `UI/AboutWindow.xaml` | Version and author information dialog |
 
 ### Config / Manifest
 
 | File | Purpose |
 |------|---------|
 | `XlHub-AddIn.dna` | Excel-DNA manifest: embeds DLL, sets `ExplicitExports=true` |
-| `NavigatorRibbon.xml` | Ribbon UI XML; defines Navigator toggle, Go To, Settings, About buttons |
+| `NavigatorRibbon.xml` | Ribbon UI XML; defines Hub Panel toggle, Go To, Fit Shape Text, Workspaces, Settings, About buttons |
 | `NavigatorRibbon.cs` | Ribbon callbacks: toggle pane, open Go To dialog, open settings, show About |
 | `UI/Themes/OfficeTheme.xaml` | Shared WPF styles and brushes for Office-like appearance |
 
@@ -176,6 +177,12 @@ xl-hub/
 - Open workspace: re-opens all saved file paths
 - Version suggestion: `WorkbookVersionFamilyResolver` detects newer file versions by filename pattern and offers to substitute them in `WorkspaceOpenReviewDialog`
 - Delete workspaces; manage via `WorkspacesManagerDialog`
+
+### Fit Shape Text
+- Ribbon button or configurable keyboard shortcut (default `Ctrl+Alt+F`)
+- Scans the active sheet for shapes whose text overflows their bounding box
+- Expands each shape's height until all text is visible
+- Summarises how many shapes were resized (with undo support)
 
 ### Go To
 - Ribbon button or configurable keyboard shortcut (default `Ctrl+Shift+G`)
