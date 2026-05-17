@@ -2,6 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Communication
+
+- Respond in **Vietnamese** when reporting findings, explanations, or summaries to the user.
+- Keep all code, identifiers, comments, and technical terms in **English**.
+
 ## Project
 
 **XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Notes (markdown notes per workbook), and Workspaces (save/restore workbook sets).
@@ -58,7 +63,7 @@ Excel COM events
 - **Search**: `ExcelSearchService` scans in 4096-cell blocks with a cancellation token (request ID pattern) to avoid blocking Excel. Diacritical-insensitive search normalizes Unicode before comparing.
 - **Workbook identity**: Workbooks are identified by a stable *key* (not file path) to handle workbooks open in multiple windows or across versions. `WorkbookNotesStoreService` migrates notes when the key changes.
 - **Snapshot updates**: `ExcelCatalogSnapshotService` takes full snapshots of the workbook/sheet list rather than incremental updates, avoiding stale COM references. Snapshots are triggered by `CatalogInvalidation` flags (`WorkbookCatalog`, `SheetCatalog`, `ActiveContext`) that `ExcelInteropService` passes on each COM event.
-- **Keyboard hook**: `WorkbookShortcutHookService` installs a WH_KEYBOARD_LL hook to intercept global shortcuts (Go To, Next/Previous workbook, linked workbook) regardless of focus.
+- **Keyboard hook**: `WorkbookShortcutHookService` installs a WH_KEYBOARD (thread-local) hook on the Excel main thread to intercept shortcuts when Excel has focus. Shortcuts are suspended while dialogs are open via `SuspendWorkbookShortcuts()`.
 - **Version detection**: `WorkbookVersionFamilyResolver` parses filenames for semantic (`v1.2`), year (`2024`), and date (`20240101`) version tokens to group workbooks into families for workspace suggestions.
 
 ### State Persistence
@@ -99,7 +104,7 @@ xl-hub/
 | `Services/WorkspaceStoreService.cs` | JSON persistence for workspaces |
 | `Services/WorkbookVersionFamilyResolver.cs` | Filename version token detection (semantic/year/date) |
 | `Services/GoToParser.cs` | Parses Go To input: row, row:col, A1, Sheet!A1 formats |
-| `Services/WorkbookShortcutHookService.cs` | WH_KEYBOARD_LL hook for global keyboard shortcuts |
+| `Services/WorkbookShortcutHookService.cs` | WH_KEYBOARD (thread-local) hook for shortcuts when Excel has focus |
 | `Services/ExcelWorkbookIdentity.cs` | Stable workbook key generation |
 | `Services/MonitorHelper.cs` | Multi-monitor detection and geometry |
 | `Services/AppStorageService.cs` | AppData directory management |
@@ -191,7 +196,7 @@ xl-hub/
 
 ### Keyboard Shortcuts (configurable in Settings)
 
-Captured via `WorkbookShortcutHookService` (WH_KEYBOARD_LL) regardless of focus. Defaults:
+Captured via `WorkbookShortcutHookService` (WH_KEYBOARD, thread-local) when Excel has focus. Defaults:
 
 | Shortcut | Action |
 |----------|--------|

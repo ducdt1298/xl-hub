@@ -179,7 +179,7 @@ namespace XlHub.UI
                 return ((char)('a' + (key - Key.A))).ToString();
             }
 
-            if (key >= Key.F1 && key <= Key.F15)
+            if (key >= Key.F1 && key <= Key.F24)
             {
                 return $"{{F{key - Key.F1 + 1}}}";
             }
