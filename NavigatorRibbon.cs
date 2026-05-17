@@ -48,7 +48,23 @@ namespace XlHub
 
         public bool GetNavigatorPressed(IRibbonControl control)
         {
-            return AddInContext.PaneStateService?.CurrentState.IsPaneVisible ?? false;
+            var state = AddInContext.PaneStateService?.CurrentState;
+            if (state == null) return false;
+            if (state.PerMonitorVisibility)
+            {
+                var hwnd = AddInContext.ExcelService?.GetActiveWindowHandle();
+                if (hwnd.HasValue)
+                {
+                    var device = MonitorHelper.GetMonitorDeviceName(hwnd.Value);
+                    if (!string.IsNullOrEmpty(device) &&
+                        state.MonitorVisibility.TryGetValue(device, out var vis))
+                    {
+                        return vis;
+                    }
+                }
+                return false;
+            }
+            return state.IsPaneVisible;
         }
 
         public void OnNavigatorToggle(IRibbonControl control, bool isPressed)
@@ -82,7 +98,8 @@ namespace XlHub
                     NavigatorTabShortcutKey = currentState.NavigatorTabShortcutKey,
                     WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
                     PanelPositionMode = currentState.PanelPositionMode,
-                    HorizontalLayoutOnPortrait = currentState.HorizontalLayoutOnPortrait,
+                    AutoPortraitMode = currentState.AutoPortraitMode,
+                    PerMonitorVisibility = currentState.PerMonitorVisibility,
                     ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
                     ShowNotesTab = currentState.ShowNotesTab,
@@ -127,7 +144,8 @@ namespace XlHub
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);
                     paneStateService.UpdatePanelPositionMode(result.PanelPositionMode);
-                    paneStateService.UpdateHorizontalLayoutOnPortrait(result.HorizontalLayoutOnPortrait);
+                    paneStateService.UpdateAutoPortraitMode(result.AutoPortraitMode);
+                    paneStateService.UpdatePerMonitorVisibility(result.PerMonitorVisibility);
                     paneStateService.UpdateShowPerformanceMonitor(result.ShowPerformanceMonitor);
                     paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);
                     paneStateService.UpdateShowNotesTab(result.ShowNotesTab);

@@ -197,10 +197,10 @@
 
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel>
-                                    <CheckBox Content="Horizontal layout on portrait monitors"
-                                              IsChecked="{Binding HorizontalLayoutOnPortrait, Mode=TwoWay}"
+                                    <CheckBox Content="Auto portrait layout"
+                                              IsChecked="{Binding AutoPortraitMode, Mode=TwoWay}"
                                               Style="{StaticResource SettingsCheckBoxStyle}" />
-                                    <TextBlock Text="When enabled, the workbook and sheet lists appear side by side on vertically-oriented monitors."
+                                    <TextBlock Text="When enabled, the panel docks to the bottom and the workbook and sheet lists appear side by side on vertically-oriented monitors. Each monitor is independent."
                                                Style="{StaticResource SettingsHelpTextStyle}" />
                                 </StackPanel>
                             </Border>
@@ -315,6 +315,16 @@
                                                    Style="{StaticResource SettingsHelpTextStyle}" />
                                     </StackPanel>
                                 </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <CheckBox Content="Independent panel visibility per monitor"
+                                              IsChecked="{Binding PerMonitorVisibility, Mode=TwoWay}"
+                                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                                    <TextBlock Text="When enabled, showing or hiding the Hub Panel on one monitor does not affect other monitors."
+                                               Style="{StaticResource SettingsHelpTextStyle}" />
+                                </StackPanel>
                             </Border>
                         </StackPanel>
 

@@ -205,7 +205,7 @@ namespace XlHub.UI.Controls
                 return;
             }
 
-            if (e.ChangeKind == PaneStateChangeKind.HorizontalLayoutOnPortrait)
+            if (e.ChangeKind == PaneStateChangeKind.AutoPortraitMode)
             {
                 ApplyNavigatorLayout();
                 return;
@@ -285,7 +285,7 @@ namespace XlHub.UI.Controls
             var state = AddInContext.PaneStateService?.CurrentState;
             if (state == null) return;
 
-            var shouldBeHorizontal = state.HorizontalLayoutOnPortrait &&
+            var shouldBeHorizontal = state.AutoPortraitMode &&
                                      _windowHandle.HasValue &&
                                      MonitorHelper.IsPortraitMonitor(_windowHandle.Value);
 

@@ -11,23 +11,49 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Notes (markdown notes per workbook), and Workspaces (save/restore workbook sets).
 
-Current version: **1.7.2**
+Current version: **1.8.0**
 
 ## Build Commands
 
 ```powershell
-# Full build — produces packed XLL files ready for Excel
-dotnet build -c Release
+# Distribution build — produces XLL + DNA + DLL, no ExcelDna packing step
+dotnet build -c Release -p:RunExcelDnaPack=false
 
-# Compile-only — skips XLL packing (faster, for code validation)
+# Compile-only — skips ExcelDna build entirely (fastest, for code validation)
 dotnet build -c Release -p:RunExcelDnaBuild=false -p:RunExcelDnaPack=false
 ```
 
-Output files after full build:
-- `bin\Release\net472\publish\XlHub-AddIn64-packed.xll` (Excel 64-bit)
-- `bin\Release\net472\publish\XlHub-AddIn-packed.xll` (Excel 32-bit)
+Output files after distribution build (`bin\Release\net472\`):
+- `XlHub-AddIn.xll` + `XlHub-AddIn.dna` — Excel 32-bit loader + manifest
+- `XlHub-AddIn64.xll` + `XlHub-AddIn64.dna` — Excel 64-bit loader + manifest
+- `XlHub.dll` — main assembly
 
 **Excel must be fully closed before rebuilding** — the XLL file is locked by the running process.
+
+## Release / Zip
+
+Clean, build, then package into `dist\XLHub.zip`:
+
+```powershell
+# 1. Clean
+Remove-Item -Recurse -Force bin -ErrorAction SilentlyContinue
+Get-ChildItem dist | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+# 2. Build
+dotnet build -c Release -p:RunExcelDnaPack=false
+
+# 3. Package — creates XLHub\ subfolder inside the zip (no version in name)
+$out = "bin\Release\net472"
+$tmp = "$out\XLHub"
+New-Item -ItemType Directory -Force $tmp | Out-Null
+Copy-Item "$out\XlHub-AddIn.xll","$out\XlHub-AddIn.dna",`
+          "$out\XlHub-AddIn64.xll","$out\XlHub-AddIn64.dna",`
+          "$out\XlHub.dll" $tmp
+Compress-Archive -Path $tmp -DestinationPath dist\XLHub.zip -Force
+Remove-Item -Recurse -Force $tmp
+```
+
+The resulting `dist\XLHub.zip` extracts to a single `XLHub\` folder containing all five files.
 
 There is no test project or linting configuration in this repo.
 

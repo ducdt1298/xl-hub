@@ -208,6 +208,41 @@ namespace XlHub
 
         public static void SetVisible(bool isVisible)
         {
+            var state = AddInContext.PaneStateService.CurrentState;
+            if (state.PerMonitorVisibility)
+            {
+                var hwnd = AddInContext.ExcelService?.GetActiveWindowHandle();
+                var deviceName = hwnd.HasValue ? MonitorHelper.GetMonitorDeviceName(hwnd.Value) : null;
+                AddInContext.PaneStateService.UpdateMonitorVisible(deviceName, isVisible, hwnd);
+
+                if (isVisible)
+                {
+                    ShowForActiveWindow();
+                }
+                else if (!string.IsNullOrEmpty(deviceName))
+                {
+                    _isBulkVisibilityUpdate = true;
+                    try
+                    {
+                        foreach (var entry in SnapshotPanes())
+                        {
+                            var entryDevice = MonitorHelper.GetMonitorDeviceName(entry.Key);
+                            if (string.Equals(entryDevice, deviceName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                TrySetPaneVisible(entry.Key, entry.Value, false, "Hide task pane for monitor");
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        _isBulkVisibilityUpdate = false;
+                    }
+                }
+
+                NavigatorRibbon.InvalidateRibbon();
+                return;
+            }
+
             AddInContext.PaneStateService.UpdatePaneVisible(isVisible);
 
             if (isVisible)
@@ -274,6 +309,11 @@ namespace XlHub
 
         private static ExcelDockPosition GetTargetDockPosition(PaneState state, int windowHandle)
         {
+            if (state.AutoPortraitMode && MonitorHelper.IsPortraitMonitor(windowHandle))
+            {
+                return ExcelDockPosition.msoCTPDockPositionBottom;
+            }
+
             if (state.PanelPositionMode == PanelPositionMode.PerMonitor)
             {
                 var deviceName = MonitorHelper.GetMonitorDeviceName(windowHandle);
@@ -289,7 +329,39 @@ namespace XlHub
 
         private static void OnActiveWindowChanged(object sender, EventArgs e)
         {
-            if (AddInContext.PaneStateService.CurrentState.IsPaneVisible)
+            var state = AddInContext.PaneStateService.CurrentState;
+            if (state.PerMonitorVisibility)
+            {
+                var hwnd = AddInContext.ExcelService?.GetActiveWindowHandle();
+                bool shouldShow;
+                if (hwnd.HasValue)
+                {
+                    var deviceName = MonitorHelper.GetMonitorDeviceName(hwnd.Value);
+                    if (!string.IsNullOrEmpty(deviceName) &&
+                        state.MonitorVisibility.TryGetValue(deviceName, out var monitorVisible))
+                    {
+                        shouldShow = monitorVisible;
+                    }
+                    else
+                    {
+                        shouldShow = state.IsPaneVisible;
+                    }
+                }
+                else
+                {
+                    shouldShow = false;
+                }
+
+                if (shouldShow)
+                {
+                    ShowForActiveWindow();
+                }
+
+                NavigatorRibbon.InvalidateRibbon();
+                return;
+            }
+
+            if (state.IsPaneVisible)
             {
                 ShowForActiveWindow();
             }
@@ -304,7 +376,26 @@ namespace XlHub
 
             if (!_isBulkVisibilityUpdate)
             {
-                AddInContext.PaneStateService.UpdatePaneVisible(HasAnyVisiblePane());
+                var state = AddInContext.PaneStateService.CurrentState;
+                if (state.PerMonitorVisibility)
+                {
+                    var sourceHandle = GetPaneWindowHandle(customTaskPane);
+                    if (sourceHandle.HasValue)
+                    {
+                        var deviceName = MonitorHelper.GetMonitorDeviceName(sourceHandle.Value);
+                        if (!string.IsNullOrEmpty(deviceName))
+                        {
+                            AddInContext.PaneStateService.UpdateMonitorVisible(
+                                deviceName,
+                                HasAnyVisiblePaneOnMonitor(deviceName),
+                                sourceHandle);
+                        }
+                    }
+                }
+                else
+                {
+                    AddInContext.PaneStateService.UpdatePaneVisible(HasAnyVisiblePane());
+                }
             }
 
             NavigatorRibbon.InvalidateRibbon();
@@ -335,6 +426,13 @@ namespace XlHub
             }
 
             var sourceHandle = sourceWindowHandle.Value;
+
+            if (AddInContext.PaneStateService.CurrentState.AutoPortraitMode &&
+                MonitorHelper.IsPortraitMonitor(sourceHandle))
+            {
+                return;
+            }
+
             AddInContext.PaneStateService.UpdateDockPosition(position, sourceHandle);
 
             if (AddInContext.PaneStateService.CurrentState.PanelPositionMode == PanelPositionMode.PerMonitor)
@@ -368,7 +466,8 @@ namespace XlHub
 
             if (e.ChangeKind == PaneStateChangeKind.DockPosition ||
                 e.ChangeKind == PaneStateChangeKind.MonitorDockPosition ||
-                e.ChangeKind == PaneStateChangeKind.PanelPositionMode)
+                e.ChangeKind == PaneStateChangeKind.PanelPositionMode ||
+                e.ChangeKind == PaneStateChangeKind.AutoPortraitMode)
             {
                 ApplySharedDockPosition(e);
                 return;
@@ -377,6 +476,25 @@ namespace XlHub
             if (e.ChangeKind == PaneStateChangeKind.PaneWidth)
             {
                 ApplySharedPaneWidth(e);
+                return;
+            }
+
+            if (e.ChangeKind == PaneStateChangeKind.PerMonitorVisibility)
+            {
+                var state = AddInContext.PaneStateService.CurrentState;
+                if (state.PerMonitorVisibility)
+                {
+                    foreach (var entry in SnapshotPanes())
+                    {
+                        var deviceName = MonitorHelper.GetMonitorDeviceName(entry.Key);
+                        if (string.IsNullOrEmpty(deviceName)) continue;
+                        if (TryGetPaneValue(entry.Key, entry.Value, "Read pane visibility for monitor init",
+                                pane => pane.Visible, out var isVisible))
+                        {
+                            AddInContext.PaneStateService.UpdateMonitorVisible(deviceName, isVisible, null);
+                        }
+                    }
+                }
             }
         }
 
@@ -528,6 +646,22 @@ namespace XlHub
             foreach (var entry in SnapshotPanes())
             {
                 if (TryGetPaneValue(entry.Key, entry.Value, "Read pane visibility", pane => pane.Visible, out var isVisible) &&
+                    isVisible)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasAnyVisiblePaneOnMonitor(string deviceName)
+        {
+            foreach (var entry in SnapshotPanes())
+            {
+                var entryDevice = MonitorHelper.GetMonitorDeviceName(entry.Key);
+                if (!string.Equals(entryDevice, deviceName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (TryGetPaneValue(entry.Key, entry.Value, "Read pane visibility for monitor", pane => pane.Visible, out var isVisible) &&
                     isVisible)
                 {
                     return true;

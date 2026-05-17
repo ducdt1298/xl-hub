@@ -166,12 +166,37 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateHorizontalLayoutOnPortrait(bool enabled)
+        public void UpdateAutoPortraitMode(bool enabled)
         {
             UpdateState(
-                state => state.HorizontalLayoutOnPortrait = enabled,
-                PaneStateChangeKind.HorizontalLayoutOnPortrait,
+                state => state.AutoPortraitMode = enabled,
+                PaneStateChangeKind.AutoPortraitMode,
                 null);
+        }
+
+        public void UpdatePerMonitorVisibility(bool enabled)
+        {
+            UpdateState(
+                state => state.PerMonitorVisibility = enabled,
+                PaneStateChangeKind.PerMonitorVisibility,
+                null);
+        }
+
+        public void UpdateMonitorVisible(string deviceName, bool isVisible, int? sourceWindowHandle)
+        {
+            if (string.IsNullOrEmpty(deviceName))
+            {
+                return;
+            }
+
+            UpdateState(
+                state =>
+                {
+                    state.MonitorVisibility[deviceName] = isVisible;
+                    state.IsPaneVisible = state.MonitorVisibility.Values.Any(v => v);
+                },
+                PaneStateChangeKind.MonitorVisibility,
+                sourceWindowHandle);
         }
 
         public void UpdateShowNotesTab(bool enabled)
@@ -420,7 +445,9 @@ namespace XlHub.Services
         SelectedTabKey,
         PanelPositionMode,
         MonitorDockPosition,
-        HorizontalLayoutOnPortrait,
+        AutoPortraitMode,
+        PerMonitorVisibility,
+        MonitorVisibility,
         ShowNotesTab,
         ShowWorkspacesTab,
         UseNamedRangesForNotes,
@@ -469,7 +496,7 @@ namespace XlHub.Services
 
         public bool ShowHiddenSheets { get; set; }
 
-        public MsoCTPDockPosition DockPosition { get; set; } = MsoCTPDockPosition.msoCTPDockPositionRight;
+        public MsoCTPDockPosition DockPosition { get; set; } = MsoCTPDockPosition.msoCTPDockPositionLeft;
 
         public int PaneWidth { get; set; } = 320;
 
@@ -508,7 +535,12 @@ namespace XlHub.Services
         public Dictionary<string, MsoCTPDockPosition> MonitorDockPositions { get; set; }
             = new Dictionary<string, MsoCTPDockPosition>(StringComparer.OrdinalIgnoreCase);
 
-        public bool HorizontalLayoutOnPortrait { get; set; }
+        public bool AutoPortraitMode { get; set; }
+
+        public bool PerMonitorVisibility { get; set; }
+
+        public Dictionary<string, bool> MonitorVisibility { get; set; }
+            = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         public bool ShowNotesTab { get; set; } = true;
 
@@ -547,7 +579,11 @@ namespace XlHub.Services
                 MonitorDockPositions = new Dictionary<string, MsoCTPDockPosition>(
                     MonitorDockPositions ?? new Dictionary<string, MsoCTPDockPosition>(),
                     StringComparer.OrdinalIgnoreCase),
-                HorizontalLayoutOnPortrait = HorizontalLayoutOnPortrait,
+                AutoPortraitMode = AutoPortraitMode,
+                PerMonitorVisibility = PerMonitorVisibility,
+                MonitorVisibility = new Dictionary<string, bool>(
+                    MonitorVisibility ?? new Dictionary<string, bool>(),
+                    StringComparer.OrdinalIgnoreCase),
                 ShowNotesTab = ShowNotesTab,
                 ShowWorkspacesTab = ShowWorkspacesTab,
                 UseNamedRangesForNotes = UseNamedRangesForNotes,
@@ -580,7 +616,9 @@ namespace XlHub.Services
                    string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
                    PanelPositionMode == other.PanelPositionMode &&
                    MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
-                   HorizontalLayoutOnPortrait == other.HorizontalLayoutOnPortrait &&
+                   AutoPortraitMode == other.AutoPortraitMode &&
+                   PerMonitorVisibility == other.PerMonitorVisibility &&
+                   MonitorVisibilityEqual(MonitorVisibility, other.MonitorVisibility) &&
                    ShowNotesTab == other.ShowNotesTab &&
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
                    UseNamedRangesForNotes == other.UseNamedRangesForNotes &&
@@ -736,10 +774,28 @@ namespace XlHub.Services
                 {
                     state.PanelPositionMode = (PanelPositionMode)posMode;
                 }
-                else if (key.Equals(nameof(HorizontalLayoutOnPortrait), StringComparison.OrdinalIgnoreCase) &&
-                         bool.TryParse(value, out var horizontalLayout))
+                else if ((key.Equals(nameof(AutoPortraitMode), StringComparison.OrdinalIgnoreCase) ||
+                          key.Equals("HorizontalLayoutOnPortrait", StringComparison.OrdinalIgnoreCase)) &&
+                         bool.TryParse(value, out var autoPortraitMode))
                 {
-                    state.HorizontalLayoutOnPortrait = horizontalLayout;
+                    state.AutoPortraitMode = autoPortraitMode;
+                }
+                else if (key.Equals(nameof(PerMonitorVisibility), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var perMonitorVisibility))
+                {
+                    state.PerMonitorVisibility = perMonitorVisibility;
+                }
+                else if (key.Equals(nameof(MonitorVisibility), StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var entry in value.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var entryParts = entry.Split(new[] { ':' }, 2);
+                        if (entryParts.Length == 2 &&
+                            bool.TryParse(entryParts[1], out var monitorVis))
+                        {
+                            state.MonitorVisibility[Uri.UnescapeDataString(entryParts[0])] = monitorVis;
+                        }
+                    }
                 }
                 else if (key.Equals(nameof(ShowNotesTab), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var showNotesTab))
@@ -809,7 +865,9 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")
                 .AppendLine($"{nameof(PanelPositionMode)}={((int)PanelPositionMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(MonitorDockPositions)}={SerializeMonitorDockPositions()}")
-                .AppendLine($"{nameof(HorizontalLayoutOnPortrait)}={HorizontalLayoutOnPortrait}")
+                .AppendLine($"{nameof(AutoPortraitMode)}={AutoPortraitMode}")
+                .AppendLine($"{nameof(PerMonitorVisibility)}={PerMonitorVisibility}")
+                .AppendLine($"{nameof(MonitorVisibility)}={SerializeMonitorVisibility()}")
                 .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")
                 .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
                 .AppendLine($"{nameof(UseNamedRangesForNotes)}={UseNamedRangesForNotes}")
@@ -835,6 +893,27 @@ namespace XlHub.Services
                 .Select(kv =>
                     Uri.EscapeDataString(kv.Key) + ":" +
                     ((int)kv.Value).ToString(CultureInfo.InvariantCulture)));
+        }
+
+        private string SerializeMonitorVisibility()
+        {
+            return string.Join(
+                "|",
+                (MonitorVisibility ?? new Dictionary<string, bool>())
+                .Select(kv =>
+                    Uri.EscapeDataString(kv.Key) + ":" + kv.Value));
+        }
+
+        private static bool MonitorVisibilityEqual(Dictionary<string, bool> left, Dictionary<string, bool> right)
+        {
+            var l = left ?? new Dictionary<string, bool>();
+            var r = right ?? new Dictionary<string, bool>();
+            if (l.Count != r.Count) return false;
+            foreach (var kv in l)
+            {
+                if (!r.TryGetValue(kv.Key, out var v) || v != kv.Value) return false;
+            }
+            return true;
         }
 
         private string SerializeWorkbookOrder()
