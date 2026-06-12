@@ -223,6 +223,14 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateShowCopyQaReference(bool enabled)
+        {
+            UpdateState(
+                state => state.ShowCopyQaReference = enabled,
+                PaneStateChangeKind.ShowCopyQaReference,
+                null);
+        }
+
         public void UpdatePerformanceMonitorIntervalSeconds(int seconds)
         {
             UpdateState(
@@ -443,7 +451,8 @@ namespace XlHub.Services
         ShowWorkspacesTab,
         UseNamedRangesForNotes,
         ShowPerformanceMonitor,
-        PerformanceMonitorIntervalSeconds
+        PerformanceMonitorIntervalSeconds,
+        ShowCopyQaReference
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -541,6 +550,8 @@ namespace XlHub.Services
 
         public int PerformanceMonitorIntervalSeconds { get; set; } = DefaultPerformanceMonitorIntervalSeconds;
 
+        public bool ShowCopyQaReference { get; set; } = true;
+
         public PaneState Clone()
         {
             return new PaneState
@@ -576,7 +587,8 @@ namespace XlHub.Services
                 ShowWorkspacesTab = ShowWorkspacesTab,
                 UseNamedRangesForNotes = UseNamedRangesForNotes,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
-                PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds
+                PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
+                ShowCopyQaReference = ShowCopyQaReference
             };
         }
 
@@ -610,7 +622,8 @@ namespace XlHub.Services
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
                    UseNamedRangesForNotes == other.UseNamedRangesForNotes &&
                    ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
-                   PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds;
+                   PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds &&
+                   ShowCopyQaReference == other.ShowCopyQaReference;
         }
 
         public static PaneState Load(string path)
@@ -803,6 +816,11 @@ namespace XlHub.Services
                 {
                     state.PerformanceMonitorIntervalSeconds = ClampPerformanceMonitorIntervalSeconds(performanceMonitorIntervalSeconds);
                 }
+                else if (key.Equals(nameof(ShowCopyQaReference), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var showCopyQaReference))
+                {
+                    state.ShowCopyQaReference = showCopyQaReference;
+                }
                 else if (key.Equals(nameof(MonitorDockPositions), StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (var entry in value.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
@@ -853,6 +871,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(UseNamedRangesForNotes)}={UseNamedRangesForNotes}")
                 .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
                 .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(ShowCopyQaReference)}={ShowCopyQaReference}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);

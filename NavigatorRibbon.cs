@@ -103,7 +103,8 @@ namespace XlHub
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
                     ShowNotesTab = currentState.ShowNotesTab,
                     ShowWorkspacesTab = currentState.ShowWorkspacesTab,
-                    UseNamedRangesForNotes = currentState.UseNamedRangesForNotes
+                    UseNamedRangesForNotes = currentState.UseNamedRangesForNotes,
+                    ShowCopyQaReference = currentState.ShowCopyQaReference
                 };
                 var dialog = new NavigatorSettingsWindow(snapshot);
                 var ownerHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
@@ -149,6 +150,7 @@ namespace XlHub
                     paneStateService.UpdateShowNotesTab(result.ShowNotesTab);
                     paneStateService.UpdateShowWorkspacesTab(result.ShowWorkspacesTab);
                     paneStateService.UpdateUseNamedRangesForNotes(result.UseNamedRangesForNotes);
+                    paneStateService.UpdateShowCopyQaReference(result.ShowCopyQaReference);
                     InvalidateRibbon();
                 }
             }
@@ -205,6 +207,16 @@ namespace XlHub
         public void OnFitShapeTextClicked(IRibbonControl control)
         {
             ExecuteFitShapeTextFlow();
+        }
+
+        public void OnCopyQaReferenceClicked(IRibbonControl control)
+        {
+            AddInContext.ExcelService?.CopySelectionReferenceText();
+        }
+
+        public bool GetCopyQaReferenceVisible(IRibbonControl control)
+        {
+            return AddInContext.PaneStateService?.CurrentState.ShowCopyQaReference ?? true;
         }
 
         internal static void ExecuteFitShapeTextFlow()

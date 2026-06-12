@@ -61,4 +61,14 @@
       </tab>
     </tabs>
   </ribbon>
+  <contextMenus>
+    <contextMenu idMso="ContextMenuCell">
+      <button id="xlHubCopyQaReference"
+              label="Copy QA reference"
+              imageMso="Copy"
+              insertBeforeMso="Cut"
+              getVisible="GetCopyQaReferenceVisible"
+              onAction="OnCopyQaReferenceClicked" />
+    </contextMenu>
+  </contextMenus>
 </customUI>

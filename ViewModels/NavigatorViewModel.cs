@@ -657,7 +657,7 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            SetClipboardText(workbook.Name);
+            ClipboardHelper.SetText(workbook.Name);
         }
 
         private void CopyWorkbookPath(WorkbookItem workbook)
@@ -667,19 +667,7 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            SetClipboardText(workbook.FullPath);
-        }
-
-        private static void SetClipboardText(string text)
-        {
-            try
-            {
-                System.Windows.Clipboard.SetText(text);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(SetClipboardText), exception);
-            }
+            ClipboardHelper.SetText(workbook.FullPath);
         }
 
         private int? ResolvePreferredWorkbookWindowHandle(WorkbookItem workbook)

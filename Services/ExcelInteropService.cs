@@ -1138,6 +1138,74 @@ namespace XlHub.Services
             return summary;
         }
 
+        public void CopySelectionReferenceText()
+        {
+            Excel.Worksheet worksheet = null;
+            Excel.Range selection = null;
+            Excel.Areas areas = null;
+            try
+            {
+                worksheet = _application?.ActiveSheet as Excel.Worksheet;
+                selection = _application?.Selection as Excel.Range;
+                if (worksheet == null || selection == null)
+                {
+                    return;
+                }
+
+                var firstRow = int.MaxValue;
+                var lastRow = 0;
+                areas = selection.Areas;
+                var areaCount = areas.Count;
+                for (var index = 1; index <= areaCount; index++)
+                {
+                    Excel.Range area = null;
+                    Excel.Range rows = null;
+                    try
+                    {
+                        area = areas[index];
+                        rows = area.Rows;
+                        var top = area.Row;
+                        var bottom = top + rows.Count - 1;
+                        if (top < firstRow)
+                        {
+                            firstRow = top;
+                        }
+
+                        if (bottom > lastRow)
+                        {
+                            lastRow = bottom;
+                        }
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(rows);
+                        TryReleaseComObject(area);
+                    }
+                }
+
+                if (lastRow == 0)
+                {
+                    return;
+                }
+
+                var lineText = firstRow == lastRow
+                    ? $"line {firstRow}"
+                    : $"line {firstRow}~{lastRow}";
+                var text = $"Ở sheet [{worksheet.Name}], {lineText}";
+                ClipboardHelper.SetText(text);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CopySelectionReferenceText), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(areas);
+                TryReleaseComObject(selection);
+                TryReleaseComObject(worksheet);
+            }
+        }
+
         public void UndoLastShapeTextFit()
         {
             if (_disposed)

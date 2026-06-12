@@ -424,6 +424,34 @@
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Tools">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <TextBlock Text="Tools"
+                                       Style="{StaticResource SettingsTitleTextStyle}" />
+                            <TextBlock Text="Enable optional tools available from the cell right-click menu."
+                                       Style="{StaticResource SettingsSubtitleTextStyle}" />
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <CheckBox Content="Show &quot;Copy QA reference&quot; in cell menu"
+                                              IsChecked="{Binding ShowCopyQaReference, Mode=TwoWay}"
+                                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                                    <TextBlock Text="Adds a right-click option on selected cells that copies a sheet/line reference, e.g. Ở sheet [Tên sheet], line 6~17."
+                                               Style="{StaticResource SettingsHelpTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
                                         <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Keyboard">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
