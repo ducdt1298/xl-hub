@@ -28,8 +28,17 @@ namespace XlHub.Models
         public string FullPath
         {
             get => _fullPath;
-            set => SetProperty(ref _fullPath, value);
+            set
+            {
+                if (SetProperty(ref _fullPath, value))
+                {
+                    OnPropertyChanged(nameof(HasFilePath));
+                }
+            }
         }
+
+        public bool HasFilePath =>
+            !string.IsNullOrWhiteSpace(FullPath) && System.IO.Path.IsPathRooted(FullPath);
 
         public string Key
         {

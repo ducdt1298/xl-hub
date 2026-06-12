@@ -74,6 +74,14 @@ namespace XlHub.ViewModels
                 parameter => RevealWorkbookInFileExplorer(parameter as WorkbookItem),
                 parameter => CanRevealWorkbookInFileExplorer(parameter as WorkbookItem));
 
+            CopyWorkbookNameCommand = new RelayCommand(
+                parameter => CopyWorkbookName(parameter as WorkbookItem),
+                parameter => parameter is WorkbookItem wb && !string.IsNullOrEmpty(wb.Name));
+
+            CopyWorkbookPathCommand = new RelayCommand(
+                parameter => CopyWorkbookPath(parameter as WorkbookItem),
+                parameter => CanCopyWorkbookPath(parameter as WorkbookItem));
+
             ToggleSyncCommand = new RelayCommand(
                 parameter => ExecuteToggleSync(parameter as WorkbookItem),
                 parameter => parameter is WorkbookItem);
@@ -109,6 +117,10 @@ namespace XlHub.ViewModels
         public RelayCommand CloseWorkbookCommand { get; }
 
         public RelayCommand RevealWorkbookInFileExplorerCommand { get; }
+
+        public RelayCommand CopyWorkbookNameCommand { get; }
+
+        public RelayCommand CopyWorkbookPathCommand { get; }
 
         public RelayCommand ToggleSyncCommand { get; }
 
@@ -628,6 +640,45 @@ namespace XlHub.ViewModels
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(RevealWorkbookInFileExplorer), exception);
+            }
+        }
+
+        private bool CanCopyWorkbookPath(WorkbookItem workbook)
+        {
+            return workbook != null &&
+                   !string.IsNullOrWhiteSpace(workbook.FullPath) &&
+                   Path.IsPathRooted(workbook.FullPath);
+        }
+
+        private void CopyWorkbookName(WorkbookItem workbook)
+        {
+            if (workbook == null || string.IsNullOrEmpty(workbook.Name))
+            {
+                return;
+            }
+
+            SetClipboardText(workbook.Name);
+        }
+
+        private void CopyWorkbookPath(WorkbookItem workbook)
+        {
+            if (!CanCopyWorkbookPath(workbook))
+            {
+                return;
+            }
+
+            SetClipboardText(workbook.FullPath);
+        }
+
+        private static void SetClipboardText(string text)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(text);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(SetClipboardText), exception);
             }
         }
 

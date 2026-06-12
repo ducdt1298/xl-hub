@@ -92,6 +92,12 @@
                         <Grid>
                             <Grid.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem Header="Copy file name"
+                                              Click="CopyWorkbookNameMenuItem_Click" />
+                                    <MenuItem Header="Copy file path"
+                                              Click="CopyWorkbookPathMenuItem_Click"
+                                              IsEnabled="{Binding HasFilePath}" />
+                                    <Separator />
                                     <MenuItem Header="Reveal in File Explorer"
                                               Click="RevealInFileExplorerMenuItem_Click" />
                                 </ContextMenu>

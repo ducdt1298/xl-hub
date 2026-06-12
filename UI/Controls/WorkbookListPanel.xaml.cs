@@ -203,6 +203,34 @@ namespace XlHub.UI.Controls
             e.Handled = true;
         }
 
+        private void CopyWorkbookNameMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not WorkbookItem workbookItem ||
+                DataContext is not NavigatorViewModel viewModel ||
+                viewModel.CopyWorkbookNameCommand == null ||
+                !viewModel.CopyWorkbookNameCommand.CanExecute(workbookItem))
+            {
+                return;
+            }
+
+            viewModel.CopyWorkbookNameCommand.Execute(workbookItem);
+            e.Handled = true;
+        }
+
+        private void CopyWorkbookPathMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not WorkbookItem workbookItem ||
+                DataContext is not NavigatorViewModel viewModel ||
+                viewModel.CopyWorkbookPathCommand == null ||
+                !viewModel.CopyWorkbookPathCommand.CanExecute(workbookItem))
+            {
+                return;
+            }
+
+            viewModel.CopyWorkbookPathCommand.Execute(workbookItem);
+            e.Handled = true;
+        }
+
         private void WorkbookListPanel_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (e.OldValue is NavigatorViewModel oldViewModel)
