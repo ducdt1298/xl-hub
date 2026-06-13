@@ -579,6 +579,12 @@ namespace XlHub.Services
                         TryRenderRangeThumbnail(captureRange, out thumbnailPng);
                     }
 
+                    string namedRangeName = null;
+                    if (_paneStateService.CurrentState.BookmarkTrackCellPosition)
+                    {
+                        namedRangeName = TryCreateBookmarkNamedRange(workbook, area);
+                    }
+
                     PublishBookmarkCaptureResult(
                         onCompleted,
                         new BookmarkCaptureResult(
@@ -588,7 +594,8 @@ namespace XlHub.Services
                             fullPath,
                             sheetName,
                             cellAddress,
-                            thumbnailPng));
+                            thumbnailPng,
+                            namedRangeName: namedRangeName));
                 }
                 catch (Exception exception)
                 {
@@ -769,6 +776,254 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(PublishBookmarkCaptureResult), exception);
             }
+        }
+
+        public void ActivateBookmarkCell(
+            string workbookKey,
+            string sheetName,
+            string cellAddress,
+            string namedRangeName,
+            Action<CellActivationCompletion> onCompleted = null)
+        {
+            if (string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                ActivateCell(workbookKey, sheetName, cellAddress, onCompleted);
+                return;
+            }
+
+            if (_disposed)
+            {
+                PublishCellActivationCompletion(
+                    onCompleted,
+                    new CellActivationCompletion(
+                        false,
+                        new InvalidOperationException("Cell activation service is no longer available.")));
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                Excel.Workbook workbook = null;
+                Excel.Range targetRange = null;
+                Excel.Worksheet worksheet = null;
+                try
+                {
+                    workbook = FindWorkbookByKey(workbookKey);
+                    if (workbook == null)
+                    {
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The workbook for this location is no longer open.")));
+                        return;
+                    }
+
+                    ActivateWorkbookIfNeeded(workbook, workbookKey);
+
+                    targetRange = TryResolveBookmarkNamedRange(workbook, namedRangeName);
+                    if (targetRange == null)
+                    {
+                        // Named range is missing (e.g. a different file version) — fall back to the static A1 address.
+                        var sheet = FindSheet(workbook, sheetName);
+                        if (sheet != null)
+                        {
+                            dynamic dynamicSheet = sheet;
+                            dynamicSheet.Activate();
+                            dynamic staticRange = dynamicSheet.Range[cellAddress];
+                            if (staticRange != null)
+                            {
+                                staticRange.Select();
+                                PublishCellActivationCompletion(
+                                    onCompleted,
+                                    new CellActivationCompletion(true, sheetName: sheetName, cellAddress: cellAddress));
+                                return;
+                            }
+                        }
+
+                        PublishCellActivationCompletion(
+                            onCompleted,
+                            new CellActivationCompletion(
+                                false,
+                                new InvalidOperationException("The saved cell could not be found.")));
+                        return;
+                    }
+
+                    worksheet = targetRange.Worksheet as Excel.Worksheet;
+                    worksheet?.Activate();
+                    targetRange.Select();
+
+                    dynamic rangeDynamic = targetRange;
+                    var resolvedSheet = worksheet?.Name ?? sheetName;
+                    var resolvedAddress = rangeDynamic.Address[false, false, Excel.XlReferenceStyle.xlA1] as string;
+                    PublishCellActivationCompletion(
+                        onCompleted,
+                        new CellActivationCompletion(true, sheetName: resolvedSheet, cellAddress: resolvedAddress));
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(ActivateBookmarkCell), exception);
+                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
+                }
+                finally
+                {
+                    TryReleaseComObject(targetRange);
+                    TryReleaseComObject(worksheet);
+                    TryReleaseComObject(workbook);
+                }
+            });
+        }
+
+        public void DeleteBookmarkNamedRange(string workbookKey, string namedRangeName)
+        {
+            if (string.IsNullOrWhiteSpace(workbookKey) ||
+                string.IsNullOrWhiteSpace(namedRangeName) ||
+                _disposed)
+            {
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                try
+                {
+                    var workbook = FindWorkbookByKey(workbookKey);
+                    TryDeleteWorkbookName(workbook, namedRangeName);
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(DeleteBookmarkNamedRange), exception);
+                }
+            });
+        }
+
+        private string TryCreateBookmarkNamedRange(Excel.Workbook workbook, Excel.Range area)
+        {
+            try
+            {
+                var worksheet = area?.Worksheet as Excel.Worksheet;
+                if (workbook == null || worksheet == null)
+                {
+                    return null;
+                }
+
+                var rangeName = "XLHub_BM_" + Guid.NewGuid().ToString("N");
+                TryDeleteWorkbookName(workbook, rangeName);
+
+                var refersToFormula = BuildRefersToFormula(worksheet, area);
+                var createdName = workbook.Names.Add(Name: rangeName, RefersTo: refersToFormula);
+                if (createdName != null)
+                {
+                    createdName.Visible = false;
+                }
+
+                return rangeName;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryCreateBookmarkNamedRange), exception);
+                return null;
+            }
+        }
+
+        private Excel.Range TryResolveBookmarkNamedRange(Excel.Workbook workbook, string namedRangeName)
+        {
+            var workbookName = FindWorkbookName(workbook, namedRangeName);
+            if (workbookName == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return GetFirstCell(workbookName.RefersToRange as Excel.Range);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryResolveBookmarkNamedRange), exception);
+                return null;
+            }
+        }
+
+        private static Excel.Name FindWorkbookName(Excel.Workbook workbook, string namedRangeName)
+        {
+            if (workbook == null || string.IsNullOrWhiteSpace(namedRangeName))
+            {
+                return null;
+            }
+
+            try
+            {
+                return workbook.Names.Item(namedRangeName) as Excel.Name;
+            }
+            catch (Exception)
+            {
+            }
+
+            try
+            {
+                foreach (Excel.Name workbookName in workbook.Names)
+                {
+                    try
+                    {
+                        if (string.Equals(workbookName.Name, namedRangeName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return workbookName;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            return null;
+        }
+
+        private static Excel.Range GetFirstCell(Excel.Range range)
+        {
+            if (range == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                dynamic cells = range.Cells;
+                return cells[1, 1] as Excel.Range;
+            }
+            catch (Exception)
+            {
+                return range;
+            }
+        }
+
+        private static void TryDeleteWorkbookName(Excel.Workbook workbook, string namedRangeName)
+        {
+            try
+            {
+                var workbookName = FindWorkbookName(workbook, namedRangeName);
+                workbookName?.Delete();
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryDeleteWorkbookName), exception);
+            }
+        }
+
+        private static string BuildRefersToFormula(Excel.Worksheet worksheet, Excel.Range range)
+        {
+            dynamic rangeDynamic = range;
+            var address = rangeDynamic.Address[true, true, Excel.XlReferenceStyle.xlA1, false] as string;
+            return "=" + QuoteWorksheetName(worksheet?.Name) + "!" + address;
+        }
+
+        private static string QuoteWorksheetName(string sheetName)
+        {
+            return "'" + (sheetName ?? string.Empty).Replace("'", "''") + "'";
         }
 
         public void CloseWorkbook(string workbookKey)

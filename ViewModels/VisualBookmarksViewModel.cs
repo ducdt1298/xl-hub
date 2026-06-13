@@ -20,7 +20,8 @@ namespace XlHub.ViewModels
         private readonly Dispatcher _dispatcher;
 
         private VisualBookmarkItem _selectedBookmark;
-        private VisualBookmarkItem _pendingReopenBookmark;
+        private VisualBookmarkItem _pendingBookmark;
+        private string _pendingTargetPath;
         private VisualBookmarkItem _dragSourceBookmark;
         private VisualBookmarkItem _dropTargetBookmark;
         private string _activeWorkbookKey;
@@ -345,19 +346,23 @@ namespace XlHub.ViewModels
         {
             RunOnDispatcher(() =>
             {
-                if (_disposed || _pendingReopenBookmark == null)
+                if (_disposed ||
+                    _pendingBookmark == null ||
+                    string.IsNullOrWhiteSpace(_pendingTargetPath))
                 {
                     return;
                 }
 
-                if (!IsWorkbookOpen(_pendingReopenBookmark.WorkbookKey))
+                var openKey = FindOpenWorkbookKeyByPath(_pendingTargetPath);
+                if (openKey == null)
                 {
                     return;
                 }
 
-                var bookmark = _pendingReopenBookmark;
-                _pendingReopenBookmark = null;
-                NavigateToBookmark(bookmark);
+                var bookmark = _pendingBookmark;
+                _pendingBookmark = null;
+                _pendingTargetPath = null;
+                NavigateToBookmark(bookmark, openKey);
             });
         }
 
@@ -378,27 +383,59 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            if (!IsWorkbookOpen(bookmark.WorkbookKey))
+            var openKey = ResolveOpenWorkbookKey(bookmark);
+            if (openKey != null)
             {
-                TryReopenWorkbook(bookmark);
+                NavigateToBookmark(bookmark, openKey);
                 return;
             }
 
-            NavigateToBookmark(bookmark);
+            TryReopenForBookmark(bookmark);
         }
 
-        private void NavigateToBookmark(VisualBookmarkItem bookmark)
+        private void NavigateToBookmark(VisualBookmarkItem bookmark, string workbookKey)
         {
-            _excelService.ActivateCell(
-                bookmark.WorkbookKey,
+            _excelService.ActivateBookmarkCell(
+                workbookKey,
                 bookmark.SheetName,
-                bookmark.CellAddress);
+                bookmark.CellAddress,
+                bookmark.NamedRangeName,
+                completion => RunOnDispatcher(() =>
+                {
+                    if (_disposed || completion == null || !completion.IsSuccess)
+                    {
+                        return;
+                    }
+
+                    var resolvedSheet = completion.SheetName;
+                    var resolvedCell = completion.CellAddress;
+                    if (string.IsNullOrWhiteSpace(resolvedSheet) || string.IsNullOrWhiteSpace(resolvedCell))
+                    {
+                        return;
+                    }
+
+                    if (string.Equals(bookmark.SheetName, resolvedSheet, StringComparison.Ordinal) &&
+                        string.Equals(bookmark.CellAddress, resolvedCell, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    // Named range followed an insert/delete — persist the shifted location.
+                    bookmark.SheetName = resolvedSheet;
+                    bookmark.CellAddress = resolvedCell;
+                    _store.UpdateLocation(bookmark.Id, resolvedSheet, resolvedCell);
+                }));
         }
 
-        private void TryReopenWorkbook(VisualBookmarkItem bookmark)
+        private void TryReopenForBookmark(VisualBookmarkItem bookmark)
         {
-            if (string.IsNullOrWhiteSpace(bookmark.WorkbookFullPath) ||
-                !File.Exists(bookmark.WorkbookFullPath))
+            var targetPath = bookmark.WorkbookFullPath;
+            if (!string.IsNullOrWhiteSpace(targetPath))
+            {
+                TryFindNewestFamilyFileOnDisk(bookmark.WorkbookFullPath, out targetPath);
+            }
+
+            if (string.IsNullOrWhiteSpace(targetPath) || !File.Exists(targetPath))
             {
                 MessageBox.Show(
                     "This workbook is closed and its file could not be found.",
@@ -411,7 +448,7 @@ namespace XlHub.ViewModels
             var prompt = string.Format(
                 CultureInfo.CurrentCulture,
                 "The workbook for this bookmark is not open.\r\n\r\nOpen it now?\r\n{0}",
-                bookmark.WorkbookFullPath);
+                targetPath);
             var answer = MessageBox.Show(
                 prompt,
                 "XL Hub",
@@ -422,8 +459,9 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            _pendingReopenBookmark = bookmark;
-            _excelService.OpenWorkbookByPath(bookmark.WorkbookFullPath);
+            _pendingBookmark = bookmark;
+            _pendingTargetPath = targetPath;
+            _excelService.OpenWorkbookByPath(targetPath);
         }
 
         private void DeleteBookmark(VisualBookmarkItem bookmark)
@@ -433,19 +471,109 @@ namespace XlHub.ViewModels
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(bookmark.NamedRangeName))
+            {
+                _excelService.DeleteBookmarkNamedRange(bookmark.WorkbookKey, bookmark.NamedRangeName);
+            }
+
             _store.Delete(bookmark.Id);
         }
 
-        private bool IsWorkbookOpen(string workbookKey)
+        // Resolves which OPEN workbook a bookmark should navigate into:
+        // exact match first, otherwise the newest open workbook in the same version family.
+        private string ResolveOpenWorkbookKey(VisualBookmarkItem bookmark)
         {
-            if (string.IsNullOrWhiteSpace(workbookKey))
+            var workbooks = _excelService.GetAllWorkbooks();
+            if (workbooks == null || workbooks.Count == 0)
             {
-                return false;
+                return null;
             }
 
+            var exact = workbooks.FirstOrDefault(w => ExcelWorkbookIdentity.EqualsKey(w.Key, bookmark.WorkbookKey));
+            if (exact != null)
+            {
+                return exact.Key;
+            }
+
+            if (string.IsNullOrWhiteSpace(bookmark.WorkbookFullPath) ||
+                !WorkbookVersionFamilyResolver.TryParseFile(bookmark.WorkbookFullPath, out var bookmarkInfo))
+            {
+                return null;
+            }
+
+            WorkbookItem bestItem = null;
+            WorkbookVersionFileInfo bestInfo = null;
+            foreach (var workbook in workbooks)
+            {
+                if (string.IsNullOrWhiteSpace(workbook.FullPath) ||
+                    !WorkbookVersionFamilyResolver.TryParseFile(workbook.FullPath, out var info) ||
+                    !string.Equals(info.FamilyKey, bookmarkInfo.FamilyKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (bestInfo == null ||
+                    (WorkbookVersionFamilyResolver.TryCompareVersions(bestInfo, info, out var comparison) && comparison < 0))
+                {
+                    bestItem = workbook;
+                    bestInfo = info;
+                }
+            }
+
+            return bestItem?.Key;
+        }
+
+        // Finds the newest version file on disk in the same family; falls back to the stored path.
+        private bool TryFindNewestFamilyFileOnDisk(string fullPath, out string newestPath)
+        {
+            newestPath = fullPath;
+            if (string.IsNullOrWhiteSpace(fullPath) ||
+                !WorkbookVersionFamilyResolver.TryParseFile(fullPath, out var info))
+            {
+                return !string.IsNullOrWhiteSpace(fullPath);
+            }
+
+            var newestInfo = info;
+            try
+            {
+                foreach (var filePath in Directory.EnumerateFiles(
+                    info.DirectoryPath,
+                    "*" + info.Extension,
+                    SearchOption.TopDirectoryOnly))
+                {
+                    if (!WorkbookVersionFamilyResolver.TryParseFile(filePath, out var candidate) ||
+                        !string.Equals(candidate.FamilyKey, info.FamilyKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (WorkbookVersionFamilyResolver.TryCompareVersions(newestInfo, candidate, out var comparison) &&
+                        comparison < 0)
+                    {
+                        newestInfo = candidate;
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryFindNewestFamilyFileOnDisk), exception);
+            }
+
+            newestPath = newestInfo.FullPath;
+            return true;
+        }
+
+        private string FindOpenWorkbookKeyByPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            var expectedKey = ExcelWorkbookIdentity.BuildKey(System.IO.Path.GetFileName(path), path);
             var workbooks = _excelService.GetAllWorkbooks();
-            return workbooks != null &&
-                   workbooks.Any(w => ExcelWorkbookIdentity.EqualsKey(w.Key, workbookKey));
+            var match = workbooks?.FirstOrDefault(w => ExcelWorkbookIdentity.EqualsKey(w.Key, expectedKey));
+            return match?.Key;
         }
 
         private void ReloadBookmarks()
@@ -486,6 +614,7 @@ namespace XlHub.ViewModels
                 WorkbookFullPath = entry.WorkbookFullPath,
                 SheetName = entry.SheetName,
                 CellAddress = entry.CellAddress,
+                NamedRangeName = entry.NamedRangeName,
                 ThumbnailFilePath = _store.GetThumbnailPath(entry.ThumbnailFileName)
             };
         }

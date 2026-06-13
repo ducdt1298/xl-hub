@@ -89,6 +89,7 @@ namespace XlHub
                 {
                     WorkbookMonitorMode = currentState.WorkbookMonitorMode,
                     BookmarkThumbnailSize = currentState.BookmarkThumbnailSize,
+                    BookmarkTrackCellPosition = currentState.BookmarkTrackCellPosition,
                     NextWorkbookKey = currentState.NextWorkbookKey,
                     PrevWorkbookKey = currentState.PrevWorkbookKey,
                     LinkedWorkbookKey = currentState.LinkedWorkbookKey,
@@ -124,6 +125,7 @@ namespace XlHub
 
                     paneStateService.UpdateWorkbookMonitorMode(result.WorkbookMonitorMode);
                     paneStateService.UpdateBookmarkThumbnailSize(result.BookmarkThumbnailSize);
+                    paneStateService.UpdateBookmarkTrackCellPosition(result.BookmarkTrackCellPosition);
                     if (!string.Equals(result.NextWorkbookKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.PrevWorkbookKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.LinkedWorkbookKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||

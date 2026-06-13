@@ -211,6 +211,14 @@ namespace XlHub.Services
                 null);
         }
 
+        public void UpdateBookmarkTrackCellPosition(bool enabled)
+        {
+            UpdateState(
+                state => state.BookmarkTrackCellPosition = enabled,
+                PaneStateChangeKind.BookmarkTrackCellPosition,
+                null);
+        }
+
         public void UpdateShowWorkspacesTab(bool enabled)
         {
             UpdateState(
@@ -461,6 +469,7 @@ namespace XlHub.Services
         ShowBookmarksTab,
         BookmarksShowCurrentWorkbookOnly,
         BookmarkThumbnailSize,
+        BookmarkTrackCellPosition,
         ShowWorkspacesTab,
         ShowPerformanceMonitor,
         PerformanceMonitorIntervalSeconds,
@@ -557,6 +566,8 @@ namespace XlHub.Services
 
         public BookmarkThumbnailSize BookmarkThumbnailSize { get; set; } = BookmarkThumbnailSize.Medium;
 
+        public bool BookmarkTrackCellPosition { get; set; }
+
         public bool ShowWorkspacesTab { get; set; } = true;
 
         public bool ShowPerformanceMonitor { get; set; } = true;
@@ -599,6 +610,7 @@ namespace XlHub.Services
                 ShowBookmarksTab = ShowBookmarksTab,
                 BookmarksShowCurrentWorkbookOnly = BookmarksShowCurrentWorkbookOnly,
                 BookmarkThumbnailSize = BookmarkThumbnailSize,
+                BookmarkTrackCellPosition = BookmarkTrackCellPosition,
                 ShowWorkspacesTab = ShowWorkspacesTab,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
@@ -635,6 +647,7 @@ namespace XlHub.Services
                    ShowBookmarksTab == other.ShowBookmarksTab &&
                    BookmarksShowCurrentWorkbookOnly == other.BookmarksShowCurrentWorkbookOnly &&
                    BookmarkThumbnailSize == other.BookmarkThumbnailSize &&
+                   BookmarkTrackCellPosition == other.BookmarkTrackCellPosition &&
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
                    ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
                    PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds &&
@@ -822,6 +835,11 @@ namespace XlHub.Services
                 {
                     state.BookmarkThumbnailSize = (BookmarkThumbnailSize)thumbnailSize;
                 }
+                else if (key.Equals(nameof(BookmarkTrackCellPosition), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var bookmarkTrackCellPosition))
+                {
+                    state.BookmarkTrackCellPosition = bookmarkTrackCellPosition;
+                }
                 else if (key.Equals(nameof(ShowWorkspacesTab), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var showWorkspacesTab))
                 {
@@ -890,6 +908,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(ShowBookmarksTab)}={ShowBookmarksTab}")
                 .AppendLine($"{nameof(BookmarksShowCurrentWorkbookOnly)}={BookmarksShowCurrentWorkbookOnly}")
                 .AppendLine($"{nameof(BookmarkThumbnailSize)}={((int)BookmarkThumbnailSize).ToString(CultureInfo.InvariantCulture)}")
+                .AppendLine($"{nameof(BookmarkTrackCellPosition)}={BookmarkTrackCellPosition}")
                 .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
                 .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
                 .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")

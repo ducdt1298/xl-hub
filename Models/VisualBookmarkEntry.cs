@@ -32,5 +32,8 @@ namespace XlHub.Models
 
         [DataMember(Order = 8)]
         public string CreatedAtUtc { get; set; }
+
+        [DataMember(Order = 9, EmitDefaultValue = false)]
+        public string NamedRangeName { get; set; }
     }
 }

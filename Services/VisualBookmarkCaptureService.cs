@@ -56,6 +56,7 @@ namespace XlHub.Services
                     WorkbookFullPath = result.WorkbookFullPath,
                     SheetName = result.SheetName,
                     CellAddress = result.CellAddress,
+                    NamedRangeName = result.NamedRangeName,
                     CreatedAtUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                 };
 

@@ -13,6 +13,7 @@ namespace XlHub.Models
         private string _sheetName;
         private string _cellAddress;
         private string _thumbnailFilePath;
+        private string _namedRangeName;
         private bool _isDragSource;
         private bool _isDropInsertBefore;
         private bool _isDropInsertAfter;
@@ -113,6 +114,12 @@ namespace XlHub.Models
                     OnPropertyChanged(nameof(HasThumbnail));
                 }
             }
+        }
+
+        public string NamedRangeName
+        {
+            get => _namedRangeName;
+            set => SetProperty(ref _namedRangeName, value);
         }
 
         public bool HasThumbnail => !string.IsNullOrEmpty(ThumbnailFilePath);

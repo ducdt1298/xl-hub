@@ -11,6 +11,8 @@ namespace XlHub.ViewModels
 
         public BookmarkThumbnailSize BookmarkThumbnailSize { get; set; } = BookmarkThumbnailSize.Medium;
 
+        public bool BookmarkTrackCellPosition { get; set; }
+
         public string NextWorkbookKey { get; set; }
 
         public string PrevWorkbookKey { get; set; }
@@ -54,6 +56,7 @@ namespace XlHub.ViewModels
         private ShortcutTarget? _activeShortcutTarget;
         private WorkbookMonitorMode _selectedMonitorMode;
         private BookmarkThumbnailSize _selectedBookmarkThumbnailSize;
+        private bool _bookmarkTrackCellPosition;
         private WorkbookSyncClosePolicy _selectedSyncClosePolicy;
         private PanelPositionMode _selectedPanelPositionMode;
         private bool _perMonitorVisibility;
@@ -137,6 +140,7 @@ namespace XlHub.ViewModels
             SelectedSection = Sections.First();
             SelectedMonitorMode = snapshot.WorkbookMonitorMode;
             SelectedBookmarkThumbnailSize = snapshot.BookmarkThumbnailSize;
+            BookmarkTrackCellPosition = snapshot.BookmarkTrackCellPosition;
             SelectedSyncClosePolicy = snapshot.WorkbookSyncClosePolicy;
             SelectedPanelPositionMode = snapshot.PanelPositionMode;
             PerMonitorVisibility = snapshot.PerMonitorVisibility;
@@ -211,6 +215,12 @@ namespace XlHub.ViewModels
         {
             get => _selectedBookmarkThumbnailSize;
             set => SetProperty(ref _selectedBookmarkThumbnailSize, value);
+        }
+
+        public bool BookmarkTrackCellPosition
+        {
+            get => _bookmarkTrackCellPosition;
+            set => SetProperty(ref _bookmarkTrackCellPosition, value);
         }
 
         public WorkbookSyncClosePolicy SelectedSyncClosePolicy
@@ -520,6 +530,7 @@ namespace XlHub.ViewModels
             {
                 WorkbookMonitorMode = SelectedMonitorMode,
                 BookmarkThumbnailSize = SelectedBookmarkThumbnailSize,
+                BookmarkTrackCellPosition = BookmarkTrackCellPosition,
                 NextWorkbookKey = NextWorkbookKey,
                 PrevWorkbookKey = PrevWorkbookKey,
                 LinkedWorkbookKey = LinkedWorkbookKey,

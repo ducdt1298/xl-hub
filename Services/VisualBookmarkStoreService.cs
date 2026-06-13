@@ -141,6 +141,30 @@ namespace XlHub.Services
             }
         }
 
+        public void UpdateLocation(string id, string sheetName, string cellAddress)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return;
+            }
+
+            lock (_syncRoot)
+            {
+                var list = LoadAllUnsafe();
+                var entry = list.FirstOrDefault(b => string.Equals(b.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (entry == null ||
+                    (string.Equals(entry.SheetName, sheetName, StringComparison.Ordinal) &&
+                     string.Equals(entry.CellAddress, cellAddress, StringComparison.Ordinal)))
+                {
+                    return;
+                }
+
+                entry.SheetName = sheetName ?? entry.SheetName;
+                entry.CellAddress = cellAddress ?? entry.CellAddress;
+                WriteAll(list);
+            }
+        }
+
         public void Reorder(IReadOnlyList<string> orderedIds)
         {
             if (orderedIds == null || orderedIds.Count == 0)

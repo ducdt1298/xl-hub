@@ -35,7 +35,8 @@ namespace XlHub.Services
             string sheetName = null,
             string cellAddress = null,
             byte[] thumbnailPng = null,
-            string failureReason = null)
+            string failureReason = null,
+            string namedRangeName = null)
         {
             Success = success;
             WorkbookKey = workbookKey;
@@ -45,6 +46,7 @@ namespace XlHub.Services
             CellAddress = cellAddress;
             ThumbnailPng = thumbnailPng;
             FailureReason = failureReason;
+            NamedRangeName = namedRangeName;
         }
 
         public bool Success { get; }
@@ -62,6 +64,8 @@ namespace XlHub.Services
         public byte[] ThumbnailPng { get; }
 
         public string FailureReason { get; }
+
+        public string NamedRangeName { get; }
 
         public static BookmarkCaptureResult Failure(string reason)
         {

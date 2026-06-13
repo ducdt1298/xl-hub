@@ -278,6 +278,16 @@
                                     </StackPanel>
                                 </Grid>
                             </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <CheckBox Content="Track cell position when inserting/deleting rows"
+                                              IsChecked="{Binding BookmarkTrackCellPosition, Mode=TwoWay}"
+                                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                                    <TextBlock Text="When enabled, new bookmarks add a hidden workbook name so they follow row/column inserts and deletes. This marks the workbook as modified (needs saving)."
+                                               Style="{StaticResource SettingsHelpTextStyle}" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <StackPanel>
