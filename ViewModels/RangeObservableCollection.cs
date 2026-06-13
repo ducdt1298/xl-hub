@@ -1,8 +1,5 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.ComponentModel;
-using System.Linq;
 
 namespace XlHub.ViewModels
 {
@@ -15,22 +12,14 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            var materialized = items as IList<T> ?? items.ToList();
-            if (materialized.Count == 0)
+            // Add with individual Add notifications (CollectionView-safe and incremental) so the
+            // bound list grows in place instead of fully re-rendering on a Reset — important for
+            // search results, which stream in batch by batch. (A single range-Add notification is
+            // not used because WPF's CollectionView throws on multi-item ranges.)
+            foreach (var item in items)
             {
-                return;
+                Add(item);
             }
-
-            CheckReentrancy();
-
-            foreach (var item in materialized)
-            {
-                Items.Add(item);
-            }
-
-            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
-            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         }
     }
 }

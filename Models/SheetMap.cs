@@ -21,19 +21,6 @@ namespace XlHub.Models
         public int ColumnCount { get; }
     }
 
-    /// <summary>A worksheet rectangle carrying a sampled fill colour (ARGB), used for shapes.</summary>
-    internal readonly struct SheetColorRect
-    {
-        public SheetColorRect(SheetRegionRect rect, int argb)
-        {
-            Rect = rect;
-            Argb = argb;
-        }
-
-        public SheetRegionRect Rect { get; }
-        public int Argb { get; }
-    }
-
     /// <summary>
     /// Raw visible-window bounds in worksheet cell space plus the active sheet identity.
     /// Returned by cheap viewport-only polls.

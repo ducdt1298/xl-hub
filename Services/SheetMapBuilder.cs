@@ -53,27 +53,22 @@ namespace XlHub.Services
             return mask;
         }
 
-        /// <summary>Paints grid cells covered by coloured rectangles (later rects overwrite earlier).</summary>
-        public static int[] RasterizeColorRects(
-            IReadOnlyList<SheetColorRect> rects,
+        /// <summary>Paints a single coloured rectangle into an existing grid array (in place).</summary>
+        public static void StampColorRect(
+            int[] grid,
+            SheetRegionRect rect,
+            int argb,
             int[] columnStart,
             int[] rowStart,
             int gridWidth,
             int gridHeight)
         {
-            var grid = new int[gridWidth * gridHeight];
-            if (rects == null)
+            if (grid == null)
             {
-                return grid;
+                return;
             }
 
-            for (var i = 0; i < rects.Count; i++)
-            {
-                var argb = rects[i].Argb;
-                StampRect(rects[i].Rect, columnStart, rowStart, gridWidth, gridHeight, index => grid[index] = argb);
-            }
-
-            return grid;
+            StampRect(rect, columnStart, rowStart, gridWidth, gridHeight, index => grid[index] = argb);
         }
 
         public static SheetMapViewport ProjectViewport(SheetMap map, int visibleFirstRow, int visibleRowCount)

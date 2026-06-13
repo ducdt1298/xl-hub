@@ -232,7 +232,7 @@ namespace XlHub.ViewModels
             }
 
             var requestId = Interlocked.Increment(ref _requestId);
-            _excelService.RequestActiveSheetMap(requestId, map => RunOnDispatcher(() => ApplyMap(requestId, map)));
+            _excelService.RequestActiveSheetMapProgressive(requestId, map => RunOnDispatcher(() => ApplyMap(requestId, map)));
         }
 
         private void ApplyMap(long requestId, SheetMap map)
@@ -242,7 +242,8 @@ namespace XlHub.ViewModels
                 return;
             }
 
-            // Drop stale results from superseded requests (rapid sheet switches).
+            // Progressive sampling publishes MANY partial maps for the SAME request id — accept them
+            // all (each is a fuller snapshot). Only drop results from a superseded (older) request.
             if (Interlocked.Read(ref _requestId) != requestId)
             {
                 return;

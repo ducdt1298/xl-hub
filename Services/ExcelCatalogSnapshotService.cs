@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Excel = Microsoft.Office.Interop.Excel;
 using XlHub.Models;
 
@@ -163,10 +164,15 @@ namespace XlHub.Services
 
         private ActiveContextSnapshot ReadActiveContext()
         {
+            Excel.Window activeWindow = null;
+            Excel.Workbook workbook = null;
+            object activeSheet = null;
             try
             {
-                var activeWindowHandle = _application?.ActiveWindow?.Hwnd;
-                var workbook = _application?.ActiveWorkbook;
+                activeWindow = _application?.ActiveWindow;
+                int? activeWindowHandle = activeWindow != null ? Convert.ToInt32(activeWindow.Hwnd) : (int?)null;
+
+                workbook = _application?.ActiveWorkbook;
                 if (workbook == null ||
                     workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -179,7 +185,8 @@ namespace XlHub.Services
                 string activeSheetName = null;
                 try
                 {
-                    activeSheetName = (_application.ActiveSheet as dynamic)?.Name as string;
+                    activeSheet = _application.ActiveSheet;
+                    activeSheetName = (activeSheet as dynamic)?.Name as string;
                 }
                 catch (Exception exception)
                 {
@@ -197,48 +204,74 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceComError(nameof(ReadActiveContext), exception);
                 return new ActiveContextSnapshot(null, null, null, null);
             }
+            finally
+            {
+                TryReleaseComObject(activeSheet);
+                TryReleaseComObject(workbook);
+                TryReleaseComObject(activeWindow);
+            }
         }
 
         private IReadOnlyList<WorkbookSnapshot> ReadWorkbooks(string activeWorkbookKey, int? activeWindowHandle)
         {
             var result = new List<WorkbookSnapshot>();
-
+            Excel.Workbooks workbooks = null;
             try
             {
-                foreach (Excel.Workbook workbook in _application.Workbooks)
+                workbooks = _application?.Workbooks;
+                if (workbooks == null)
                 {
-                    if (workbook == null ||
-                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                    return result;
+                }
+
+                var count = workbooks.Count;
+                for (var i = 1; i <= count; i++)
+                {
+                    Excel.Workbook workbook = null;
+                    try
                     {
-                        continue;
+                        workbook = workbooks[i];
+                        if (workbook == null ||
+                            workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
+                        var key = ExcelWorkbookIdentity.BuildKey(workbook.Name, fullPath);
+                        var windowHandles = ReadWorkbookWindowHandles(workbook);
+                        var windowMonitorDeviceNames = windowHandles
+                            .Select(MonitorHelper.GetMonitorDeviceName)
+                            .ToArray();
+                        var isActive = ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey);
+                        var primaryWindowHandle = windowHandles.Count > 0
+                            ? (isActive && activeWindowHandle.HasValue
+                                ? activeWindowHandle
+                                : (int?)windowHandles[0])
+                            : null;
+
+                        result.Add(new WorkbookSnapshot(
+                            workbook.Name,
+                            fullPath,
+                            key,
+                            isActive,
+                            primaryWindowHandle,
+                            windowHandles,
+                            windowMonitorDeviceNames));
                     }
-
-                    var fullPath = ExcelWorkbookIdentity.ResolveFullPath(workbook);
-                    var key = ExcelWorkbookIdentity.BuildKey(workbook.Name, fullPath);
-                    var windowHandles = ReadWorkbookWindowHandles(workbook);
-                    var windowMonitorDeviceNames = windowHandles
-                        .Select(MonitorHelper.GetMonitorDeviceName)
-                        .ToArray();
-                    var isActive = ExcelWorkbookIdentity.EqualsKey(key, activeWorkbookKey);
-                    var primaryWindowHandle = windowHandles.Count > 0
-                        ? (isActive && activeWindowHandle.HasValue
-                            ? activeWindowHandle
-                            : (int?)windowHandles[0])
-                        : null;
-
-                    result.Add(new WorkbookSnapshot(
-                        workbook.Name,
-                        fullPath,
-                        key,
-                        isActive,
-                        primaryWindowHandle,
-                        windowHandles,
-                        windowMonitorDeviceNames));
+                    finally
+                    {
+                        TryReleaseComObject(workbook);
+                    }
                 }
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(ReadWorkbooks), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(workbooks);
             }
 
             return result;
@@ -251,14 +284,24 @@ namespace XlHub.Services
                 return Array.Empty<int>();
             }
 
+            Excel.Windows windows = null;
             try
             {
-                dynamic windows = workbook.Windows;
-                var count = Convert.ToInt32(windows.Count);
+                windows = workbook.Windows;
+                var count = windows.Count;
                 var result = new List<int>(count);
                 for (var index = 1; index <= count; index++)
                 {
-                    result.Add(Convert.ToInt32(windows[index].Hwnd));
+                    Excel.Window window = null;
+                    try
+                    {
+                        window = windows[index];
+                        result.Add(Convert.ToInt32(window.Hwnd));
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(window);
+                    }
                 }
 
                 return result;
@@ -268,48 +311,73 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceComError(nameof(ReadWorkbookWindowHandles), exception);
                 return Array.Empty<int>();
             }
+            finally
+            {
+                TryReleaseComObject(windows);
+            }
         }
 
         private IReadOnlyList<SheetSnapshot> ReadSheets(string activeWorkbookKey, string activeSheetName)
         {
             var result = new List<SheetSnapshot>();
 
+            Excel.Workbooks workbooks = null;
             try
             {
-                var workbooks = _application?.Workbooks;
+                workbooks = _application?.Workbooks;
                 if (workbooks == null)
                 {
                     return result;
                 }
 
-                foreach (Excel.Workbook workbook in workbooks)
+                var workbookCount = workbooks.Count;
+                for (var w = 1; w <= workbookCount; w++)
                 {
-                    if (workbook == null ||
-                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                    Excel.Workbook workbook = null;
+                    Excel.Sheets sheets = null;
+                    try
                     {
-                        continue;
-                    }
-
-                    var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
-                    if (string.IsNullOrWhiteSpace(workbookKey))
-                    {
-                        continue;
-                    }
-
-                    var localActiveSheetName = ExcelWorkbookIdentity.EqualsKey(workbookKey, activeWorkbookKey)
-                        ? activeSheetName
-                        : ReadWorkbookActiveSheetName(workbook);
-
-                    var index = 1;
-                    foreach (object sheetObject in workbook.Sheets)
-                    {
-                        var item = CreateSheetSnapshot(sheetObject, workbookKey, index, localActiveSheetName);
-                        if (item != null)
+                        workbook = workbooks[w];
+                        if (workbook == null ||
+                            workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                         {
-                            result.Add(item);
+                            continue;
                         }
 
-                        index++;
+                        var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                        if (string.IsNullOrWhiteSpace(workbookKey))
+                        {
+                            continue;
+                        }
+
+                        var localActiveSheetName = ExcelWorkbookIdentity.EqualsKey(workbookKey, activeWorkbookKey)
+                            ? activeSheetName
+                            : ReadWorkbookActiveSheetName(workbook);
+
+                        sheets = workbook.Sheets;
+                        var sheetCount = sheets.Count;
+                        for (var index = 1; index <= sheetCount; index++)
+                        {
+                            object sheetObject = null;
+                            try
+                            {
+                                sheetObject = sheets[index];
+                                var item = CreateSheetSnapshot(sheetObject, workbookKey, index, localActiveSheetName);
+                                if (item != null)
+                                {
+                                    result.Add(item);
+                                }
+                            }
+                            finally
+                            {
+                                TryReleaseComObject(sheetObject);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(sheets);
+                        TryReleaseComObject(workbook);
                     }
                 }
             }
@@ -317,20 +385,30 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(ReadSheets), exception);
             }
+            finally
+            {
+                TryReleaseComObject(workbooks);
+            }
 
             return result;
         }
 
         private static string ReadWorkbookActiveSheetName(Excel.Workbook workbook)
         {
+            object activeSheet = null;
             try
             {
-                return (workbook?.ActiveSheet as dynamic)?.Name as string;
+                activeSheet = workbook?.ActiveSheet;
+                return (activeSheet as dynamic)?.Name as string;
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(ReadWorkbookActiveSheetName), exception);
                 return null;
+            }
+            finally
+            {
+                TryReleaseComObject(activeSheet);
             }
         }
 
@@ -507,6 +585,23 @@ namespace XlHub.Services
             }
 
             return true;
+        }
+
+        private static void TryReleaseComObject(object value)
+        {
+            if (value == null || !Marshal.IsComObject(value))
+            {
+                return;
+            }
+
+            try
+            {
+                Marshal.ReleaseComObject(value);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryReleaseComObject), exception);
+            }
         }
     }
 

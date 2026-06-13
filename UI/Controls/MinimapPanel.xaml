@@ -12,25 +12,8 @@
     <Border Background="{StaticResource MinimapPanelBackgroundBrush}"
             BorderBrush="{StaticResource NavigatorBorderBrush}"
             BorderThickness="1,0,0,0">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <TextBlock Grid.Row="0"
-                       Text="MAP"
-                       FontFamily="Segoe UI"
-                       FontSize="9"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource NavigatorMutedBrush}"
-                       HorizontalAlignment="Center"
-                       Margin="0,4,0,3" />
-
-            <Border x:Name="CanvasHost"
-                    Grid.Row="1"
-                    Margin="2,0,2,2"
-                    Cursor="Cross" />
-        </Grid>
+        <Border x:Name="CanvasHost"
+                Margin="2"
+                Cursor="Cross" />
     </Border>
 </UserControl>

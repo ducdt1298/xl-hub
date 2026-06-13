@@ -39,8 +39,6 @@ namespace XlHub.ViewModels
 
         public bool ShowPerformanceMonitor { get; set; }
 
-        public bool ShowMinimap { get; set; }
-
         public int PerformanceMonitorIntervalSeconds { get; set; }
 
         public bool ShowBookmarksTab { get; set; }
@@ -63,7 +61,6 @@ namespace XlHub.ViewModels
         private PanelPositionMode _selectedPanelPositionMode;
         private bool _perMonitorVisibility;
         private bool _showPerformanceMonitor;
-        private bool _showMinimap;
         private int _performanceMonitorIntervalSeconds;
         private bool _showBookmarksTab;
         private bool _showWorkspacesTab;
@@ -148,7 +145,6 @@ namespace XlHub.ViewModels
             SelectedPanelPositionMode = snapshot.PanelPositionMode;
             PerMonitorVisibility = snapshot.PerMonitorVisibility;
             ShowPerformanceMonitor = snapshot.ShowPerformanceMonitor;
-            ShowMinimap = snapshot.ShowMinimap;
             PerformanceMonitorIntervalSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(
                 snapshot.PerformanceMonitorIntervalSeconds);
             ShowBookmarksTab = snapshot.ShowBookmarksTab;
@@ -249,12 +245,6 @@ namespace XlHub.ViewModels
         {
             get => _showPerformanceMonitor;
             set => SetProperty(ref _showPerformanceMonitor, value);
-        }
-
-        public bool ShowMinimap
-        {
-            get => _showMinimap;
-            set => SetProperty(ref _showMinimap, value);
         }
 
         public int PerformanceMonitorIntervalSeconds
@@ -554,7 +544,6 @@ namespace XlHub.ViewModels
                 PanelPositionMode = SelectedPanelPositionMode,
                 PerMonitorVisibility = PerMonitorVisibility,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
-                ShowMinimap = ShowMinimap,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
                 ShowBookmarksTab = ShowBookmarksTab,
                 ShowWorkspacesTab = ShowWorkspacesTab,

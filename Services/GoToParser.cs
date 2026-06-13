@@ -123,7 +123,7 @@ namespace XlHub.Services
                     index++;
                 }
 
-                error = "Tên sheet có dấu nháy chưa đúng cú pháp.";
+                error = "Quoted sheet name has invalid syntax.";
                 return false;
             }
 

@@ -380,12 +380,6 @@
                                                   Style="{StaticResource SettingsCheckBoxStyle}" />
                                         <TextBlock Text="Shows Excel RAM and CPU usage at the bottom of the pane."
                                                    Style="{StaticResource SettingsHelpTextStyle}" />
-                                        <CheckBox Content="Show minimap"
-                                                  IsChecked="{Binding ShowMinimap, Mode=TwoWay}"
-                                                  Style="{StaticResource SettingsCheckBoxStyle}"
-                                                  Margin="0,8,0,0" />
-                                        <TextBlock Text="Shows a VS Code-style minimap of the active sheet on the right edge of the pane."
-                                                   Style="{StaticResource SettingsHelpTextStyle}" />
                                     </StackPanel>
 
                                     <TextBlock Grid.Row="2"

@@ -13,6 +13,16 @@
             size="large"
             getPressed="GetNavigatorPressed"
             onAction="OnNavigatorToggle" />
+          <separator id="panelMinimapSeparator" />
+          <toggleButton
+            id="toggleMinimap"
+            label="Minimap"
+            screentip="Show or hide the minimap"
+            supertip="Show a VS Code-style minimap of the active sheet in a pane docked on the right edge of the Excel window."
+            getImage="GetMinimapImage"
+            size="large"
+            getPressed="GetMinimapPressed"
+            onAction="OnMinimapToggle" />
         </group>
         <group id="toolsGroup" label="Tools">
           <button

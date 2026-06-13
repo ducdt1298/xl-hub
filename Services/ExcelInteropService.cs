@@ -31,6 +31,8 @@ namespace XlHub.Services
         private const int MinimapMaxAreas = 20_000;
         private const int MinimapMaxShapes = 2_000;
         private const int MinimapMaxColorReads = 3_000;
+        private const int MinimapMaxColorReadsPerSlice = 400;
+        private const int MinimapMaxShapesPerSlice = 60;
 
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
@@ -40,8 +42,10 @@ namespace XlHub.Services
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
         private readonly object _shapeTextFitUndoSync = new object();
+        private readonly object _minimapSync = new object();
         private readonly PaneStateService _paneStateService;
         private readonly Timer _nativeSheetMetadataWatcher;
+        private MinimapSamplingSession _currentMinimapSession;
 
         private CatalogInvalidation _pendingInvalidation;
         private ActiveWorkbookMetadataSignature _lastObservedActiveWorkbookMetadata;
@@ -1545,136 +1549,633 @@ namespace XlHub.Services
         }
 
         /// <summary>
-        /// Samples the active worksheet's data/shape layout on the macro thread and returns a
-        /// pure-data <see cref="SheetMap"/> via <paramref name="onCompleted"/> (invoked on the
-        /// macro thread; caller is responsible for marshalling to the UI thread).
+        /// Samples the active worksheet's appearance PROGRESSIVELY on the macro thread, publishing
+        /// partial <see cref="SheetMap"/> snapshots via <paramref name="onUpdate"/> as it fills in
+        /// (so Excel never freezes). A newer request cancels any in-flight session. Each published
+        /// map is a pure-data clone; the caller marshals to the UI thread.
         /// </summary>
-        public void RequestActiveSheetMap(long requestId, Action<SheetMap> onCompleted)
+        public void RequestActiveSheetMapProgressive(long requestId, Action<SheetMap> onUpdate)
         {
-            if (onCompleted == null)
+            if (onUpdate == null)
             {
                 return;
             }
 
             if (_disposed)
             {
-                onCompleted(null);
+                onUpdate(null);
                 return;
             }
 
-            ExcelAsyncUtil.QueueAsMacro(() =>
+            MinimapSamplingSession session;
+            lock (_minimapSync)
             {
-                if (_disposed)
+                _currentMinimapSession?.RequestCancel();
+                session = new MinimapSamplingSession(requestId, onUpdate);
+                _currentMinimapSession = session;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() => StartMinimapSession(session));
+        }
+
+        private bool IsCurrentMinimapSession(MinimapSamplingSession session)
+        {
+            if (session == null)
+            {
+                return false;
+            }
+
+            lock (_minimapSync)
+            {
+                return ReferenceEquals(_currentMinimapSession, session);
+            }
+        }
+
+        private void ClearMinimapSession(MinimapSamplingSession session)
+        {
+            lock (_minimapSync)
+            {
+                if (ReferenceEquals(_currentMinimapSession, session))
                 {
-                    onCompleted(null);
+                    _currentMinimapSession = null;
+                }
+            }
+        }
+
+        private void StartMinimapSession(MinimapSamplingSession session)
+        {
+            if (_disposed || !IsCurrentMinimapSession(session))
+            {
+                return;
+            }
+
+            var requestId = session.RequestId;
+
+            Excel.Worksheet worksheet = null;
+            Excel.Workbook workbook = null;
+            Excel.Range usedRange = null;
+            Excel.Range usedRows = null;
+            Excel.Range usedColumns = null;
+            object shapesCollection = null;
+            Excel.Window window = null;
+            try
+            {
+                worksheet = _application?.ActiveSheet as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    PublishMinimapMap(session, BuildEmptyMap(requestId, null, null));
+                    ClearMinimapSession(session);
                     return;
                 }
 
-                Excel.Worksheet worksheet = null;
-                Excel.Workbook workbook = null;
-                Excel.Range usedRange = null;
-                Excel.Range usedRows = null;
-                Excel.Range usedColumns = null;
-                object shapesCollection = null;
-                Excel.Window window = null;
+                workbook = worksheet.Parent as Excel.Workbook;
+                var plan = new MinimapScanPlan
+                {
+                    WorkbookKey = ExcelWorkbookIdentity.ResolveKey(workbook),
+                    SheetName = worksheet.Name
+                };
+
+                usedRange = worksheet.UsedRange;
+                if (usedRange == null)
+                {
+                    PublishMinimapMap(session, BuildEmptyMap(requestId, plan.WorkbookKey, plan.SheetName));
+                    ClearMinimapSession(session);
+                    return;
+                }
+
+                usedRows = usedRange.Rows;
+                usedColumns = usedRange.Columns;
+                plan.UsedFirstRow = Convert.ToInt32(usedRange.Row);
+                plan.UsedFirstColumn = Convert.ToInt32(usedRange.Column);
+                plan.UsedRowCount = Math.Min(MinimapMaxUsedRows, Convert.ToInt32(usedRows.Count));
+                plan.UsedColumnCount = Math.Min(MinimapMaxUsedColumns, Convert.ToInt32(usedColumns.Count));
+
+                SheetMapBuilder.ComputeGridSize(plan.UsedRowCount, plan.UsedColumnCount, out var gridWidth, out var gridHeight);
+                plan.GridWidth = gridWidth;
+                plan.GridHeight = gridHeight;
+                plan.ColumnStart = SheetMapBuilder.BuildBoundaries(plan.UsedFirstColumn, plan.UsedColumnCount, gridWidth);
+                plan.RowStart = SheetMapBuilder.BuildBoundaries(plan.UsedFirstRow, plan.UsedRowCount, gridHeight);
+
+                var dataRects = new List<SheetRegionRect>();
+                var dataTruncated = false;
+                CollectSpecialCellRects(usedRange, Excel.XlCellType.xlCellTypeConstants, dataRects, MinimapMaxAreas, ref dataTruncated);
+                CollectSpecialCellRects(usedRange, Excel.XlCellType.xlCellTypeFormulas, dataRects, MinimapMaxAreas, ref dataTruncated);
+                plan.DataTruncated = dataTruncated;
+                plan.TextMask = SheetMapBuilder.RasterizeMask(dataRects, plan.ColumnStart, plan.RowStart, gridWidth, gridHeight);
+
+                plan.GridColumnWidths = ReadGridColumnWidths(worksheet, plan.ColumnStart, gridWidth);
+
+                shapesCollection = worksheet.Shapes;
                 try
                 {
-                    worksheet = _application?.ActiveSheet as Excel.Worksheet;
-                    if (worksheet == null)
-                    {
-                        onCompleted(null);
-                        return;
-                    }
-
-                    workbook = worksheet.Parent as Excel.Workbook;
-                    var map = new SheetMap
-                    {
-                        RequestId = requestId,
-                        WorkbookKey = ExcelWorkbookIdentity.ResolveKey(workbook),
-                        SheetName = worksheet.Name,
-                        GridWidth = 1,
-                        GridHeight = 1
-                    };
-
-                    usedRange = worksheet.UsedRange;
-                    if (usedRange == null)
-                    {
-                        onCompleted(map);
-                        return;
-                    }
-
-                    usedRows = usedRange.Rows;
-                    usedColumns = usedRange.Columns;
-                    var firstRow = Convert.ToInt32(usedRange.Row);
-                    var firstColumn = Convert.ToInt32(usedRange.Column);
-                    var rowCount = Math.Min(MinimapMaxUsedRows, Convert.ToInt32(usedRows.Count));
-                    var columnCount = Math.Min(MinimapMaxUsedColumns, Convert.ToInt32(usedColumns.Count));
-
-                    map.UsedFirstRow = firstRow;
-                    map.UsedFirstColumn = firstColumn;
-                    map.UsedRowCount = rowCount;
-                    map.UsedColumnCount = columnCount;
-
-                    SheetMapBuilder.ComputeGridSize(rowCount, columnCount, out var gridWidth, out var gridHeight);
-                    map.GridWidth = gridWidth;
-                    map.GridHeight = gridHeight;
-
-                    var columnStart = SheetMapBuilder.BuildBoundaries(firstColumn, columnCount, gridWidth);
-                    var rowStart = SheetMapBuilder.BuildBoundaries(firstRow, rowCount, gridHeight);
-
-                    // Cheap geometry pass: which grid cells carry text/values.
-                    var dataRects = new List<SheetRegionRect>();
-                    var dataTruncated = false;
-                    CollectSpecialCellRects(usedRange, Excel.XlCellType.xlCellTypeConstants, dataRects, MinimapMaxAreas, ref dataTruncated);
-                    CollectSpecialCellRects(usedRange, Excel.XlCellType.xlCellTypeFormulas, dataRects, MinimapMaxAreas, ref dataTruncated);
-                    map.DataTruncated = dataTruncated;
-                    var textMask = SheetMapBuilder.RasterizeMask(dataRects, columnStart, rowStart, gridWidth, gridHeight);
-
-                    // Read the real fill/text colours for cells that actually carry data.
-                    var fillArgb = new int[gridWidth * gridHeight];
-                    var textArgb = new int[gridWidth * gridHeight];
-                    var hasContent = SampleCellColors(worksheet, textMask, columnStart, rowStart, gridWidth, gridHeight, fillArgb, textArgb);
-                    map.FillArgb = fillArgb;
-                    map.TextArgb = textArgb;
-
-                    // Shapes with their real fill colour, overlaid on top of the cell layer.
-                    var shapeRects = new List<SheetColorRect>();
-                    var shapesTruncated = false;
-                    shapesCollection = worksheet.Shapes;
-                    CollectShapeColorRects(shapesCollection, shapeRects, MinimapMaxShapes, ref shapesTruncated);
-                    map.ShapesTruncated = shapesTruncated;
-                    map.ShapeArgb = SheetMapBuilder.RasterizeColorRects(shapeRects, columnStart, rowStart, gridWidth, gridHeight);
-                    if (shapeRects.Count > 0)
-                    {
-                        hasContent = true;
-                    }
-
-                    map.HasContent = hasContent;
-
-                    window = _application?.ActiveWindow;
-                    if (window != null)
-                    {
-                        PopulateViewport(window, map);
-                    }
-
-                    onCompleted(map);
+                    plan.ShapeCount = Convert.ToInt32(((dynamic)shapesCollection).Count);
                 }
-                catch (Exception exception)
+                catch (Exception)
                 {
-                    ExcelInteropTrace.TraceComError(nameof(RequestActiveSheetMap), exception);
-                    onCompleted(null);
+                    plan.ShapeCount = 0;
+                }
+
+                if (!IsCurrentMinimapSession(session))
+                {
+                    return;
+                }
+
+                var anyText = HasAnyTrue(plan.TextMask);
+                if (!anyText && plan.ShapeCount <= 0)
+                {
+                    PublishMinimapMap(session, BuildEmptyMap(requestId, plan.WorkbookKey, plan.SheetName));
+                    ClearMinimapSession(session);
+                    return;
+                }
+
+                session.Initialize(plan);
+
+                window = _application?.ActiveWindow;
+                if (window != null)
+                {
+                    var probe = new SheetMap { GridHeight = gridHeight, UsedFirstRow = plan.UsedFirstRow, UsedRowCount = plan.UsedRowCount };
+                    PopulateViewport(window, probe);
+                    session.Viewport = probe.Viewport;
+                }
+
+                // Publish a blank-but-correctly-sized map immediately so the old sheet's picture
+                // clears and the viewport shows while colours fill in over the next ticks.
+                PublishMinimapMap(session, BuildPartialMap(session));
+                QueueNextMinimapSlice(session);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(StartMinimapSession), exception);
+                ClearMinimapSession(session);
+            }
+            finally
+            {
+                TryReleaseComObject(window);
+                TryReleaseComObject(shapesCollection);
+                TryReleaseComObject(usedColumns);
+                TryReleaseComObject(usedRows);
+                TryReleaseComObject(usedRange);
+                TryReleaseComObject(workbook);
+                TryReleaseComObject(worksheet);
+            }
+        }
+
+        private void QueueNextMinimapSlice(MinimapSamplingSession session)
+        {
+            ExcelAsyncUtil.QueueAsMacro(() => ProcessMinimapSlice(session));
+        }
+
+        private void ProcessMinimapSlice(MinimapSamplingSession session)
+        {
+            if (_disposed || !IsCurrentMinimapSession(session))
+            {
+                return;
+            }
+
+            if (session.IsCancellationRequested)
+            {
+                ClearMinimapSession(session);
+                return;
+            }
+
+            var plan = session.Plan;
+            Excel.Worksheet worksheet = null;
+            Excel.Workbook workbook = null;
+            object shapesCollection = null;
+            try
+            {
+                worksheet = _application?.ActiveSheet as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    ClearMinimapSession(session);
+                    return;
+                }
+
+                workbook = worksheet.Parent as Excel.Workbook;
+
+                // If the user switched sheet/workbook, abort — a newer session handles the new sheet.
+                if (!string.Equals(ExcelWorkbookIdentity.ResolveKey(workbook), plan.WorkbookKey, StringComparison.Ordinal) ||
+                    !string.Equals(worksheet.Name, plan.SheetName, StringComparison.Ordinal))
+                {
+                    ClearMinimapSession(session);
+                    return;
+                }
+
+                // PHASE A — cell colours, bounded COM reads per tick.
+                if (session.NextGridRow < plan.GridHeight)
+                {
+                    var reads = 0;
+                    while (session.NextGridRow < plan.GridHeight && reads < MinimapMaxColorReadsPerSlice)
+                    {
+                        reads += SampleGridRowColors(worksheet, session, session.NextGridRow);
+                        session.NextGridRow++;
+                    }
+
+                    if (!IsCurrentMinimapSession(session))
+                    {
+                        return;
+                    }
+
+                    PublishMinimapMap(session, BuildPartialMap(session));
+                    QueueNextMinimapSlice(session);
+                    return;
+                }
+
+                // PHASE B — shape colours, bounded shapes per tick.
+                if (session.NextShapeIndex < plan.ShapeCount && session.ShapesProcessed < MinimapMaxShapes)
+                {
+                    shapesCollection = worksheet.Shapes;
+                    var sliceLeaves = 0;
+                    while (session.NextShapeIndex < plan.ShapeCount &&
+                           sliceLeaves < MinimapMaxShapesPerSlice &&
+                           session.ShapesProcessed < MinimapMaxShapes)
+                    {
+                        Excel.Shape shape = null;
+                        try
+                        {
+                            shape = (Excel.Shape)((dynamic)shapesCollection).Item(session.NextShapeIndex + 1);
+                            ProcessShapeForMap(shape, session, ref sliceLeaves);
+                        }
+                        catch (Exception exception)
+                        {
+                            ExcelInteropTrace.TraceComError(nameof(ProcessMinimapSlice), exception);
+                        }
+                        finally
+                        {
+                            TryReleaseComObject(shape);
+                        }
+
+                        session.NextShapeIndex++;
+                    }
+
+                    if (!IsCurrentMinimapSession(session))
+                    {
+                        return;
+                    }
+
+                    PublishMinimapMap(session, BuildPartialMap(session));
+
+                    if (session.NextShapeIndex < plan.ShapeCount && session.ShapesProcessed < MinimapMaxShapes)
+                    {
+                        QueueNextMinimapSlice(session);
+                        return;
+                    }
+
+                    ClearMinimapSession(session);
+                    return;
+                }
+
+                // Nothing left to do.
+                ClearMinimapSession(session);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ProcessMinimapSlice), exception);
+                if (IsCurrentMinimapSession(session))
+                {
+                    PublishMinimapMap(session, BuildPartialMap(session));
+                }
+
+                ClearMinimapSession(session);
+            }
+            finally
+            {
+                TryReleaseComObject(shapesCollection);
+                TryReleaseComObject(workbook);
+                TryReleaseComObject(worksheet);
+            }
+        }
+
+        private int SampleGridRowColors(Excel.Worksheet worksheet, MinimapSamplingSession session, int gy)
+        {
+            var plan = session.Plan;
+            var gridWidth = plan.GridWidth;
+            var rowBase = gy * gridWidth;
+            var sheetRow = plan.RowStart[gy];
+            var firstColumn = plan.ColumnStart[0];
+            var usedColumns = Math.Max(1, plan.ColumnStart[gridWidth] - firstColumn);
+            var reads = 0;
+
+            for (var gx = 0; gx < gridWidth; gx++)
+            {
+                var index = rowBase + gx;
+                if (!plan.TextMask[index])
+                {
+                    continue;
+                }
+
+                session.HasContent = true;
+
+                if (session.ColorReads >= MinimapMaxColorReads)
+                {
+                    // Beyond the global read budget: mark as data with a neutral colour (no COM).
+                    if (session.TextArgb[index] == 0)
+                    {
+                        session.TextArgb[index] = unchecked((int)0xFF333333);
+                    }
+
+                    continue;
+                }
+
+                ReadCellColorsFast(worksheet, sheetRow, plan.ColumnStart[gx], plan.GridColumnWidths[gx], out var fill, out var text, out var overflowColumns);
+                session.FillArgb[index] = fill;
+                session.TextArgb[index] = text;
+                session.ColorReads++;
+                reads++;
+
+                if (overflowColumns > 1)
+                {
+                    var endColumn = plan.ColumnStart[gx] + overflowColumns - 1;
+                    var endGridX = (int)((long)(endColumn - firstColumn) * gridWidth / usedColumns);
+                    if (endGridX > gridWidth - 1)
+                    {
+                        endGridX = gridWidth - 1;
+                    }
+
+                    for (var nx = gx + 1; nx <= endGridX; nx++)
+                    {
+                        var spillIndex = rowBase + nx;
+                        if (plan.TextMask[spillIndex])
+                        {
+                            break;
+                        }
+
+                        if (session.TextArgb[spillIndex] == 0)
+                        {
+                            session.TextArgb[spillIndex] = text;
+                        }
+                    }
+                }
+            }
+
+            return reads;
+        }
+
+        private void ReadCellColorsFast(Excel.Worksheet worksheet, int row, int column, double columnWidth, out int fillArgb, out int textArgb, out int overflowColumns)
+        {
+            fillArgb = 0;
+            textArgb = unchecked((int)0xFF000000);
+            overflowColumns = 1;
+
+            Excel.Range cell = null;
+            Excel.Interior interior = null;
+            Excel.Font font = null;
+            try
+            {
+                cell = worksheet.Cells[row, column] as Excel.Range;
+                if (cell == null)
+                {
+                    return;
+                }
+
+                interior = cell.Interior;
+                if (interior != null)
+                {
+                    try
+                    {
+                        fillArgb = OleToArgb(Convert.ToInt32(interior.Color), treatWhiteAsNone: true);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                font = cell.Font;
+                if (font != null)
+                {
+                    try
+                    {
+                        textArgb = OleToArgb(Convert.ToInt32(font.Color), treatWhiteAsNone: false);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                // Visible text width: only string values overflow; column width comes from the cached plan.
+                try
+                {
+                    if (cell.Value2 is string text && text.Length > 0)
+                    {
+                        var width = columnWidth < 1 ? 1 : columnWidth;
+                        overflowColumns = Math.Max(1, Math.Min(500, (int)Math.Ceiling(text.Length / width)));
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ReadCellColorsFast), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(font);
+                TryReleaseComObject(interior);
+                TryReleaseComObject(cell);
+            }
+        }
+
+        private double[] ReadGridColumnWidths(Excel.Worksheet worksheet, int[] columnStart, int gridWidth)
+        {
+            var widths = new double[gridWidth];
+            for (var gx = 0; gx < gridWidth; gx++)
+            {
+                var width = 8.43;
+                Excel.Range column = null;
+                try
+                {
+                    column = worksheet.Columns[columnStart[gx]] as Excel.Range;
+                    if (column != null)
+                    {
+                        width = Convert.ToDouble(column.ColumnWidth);
+                    }
+                }
+                catch (Exception)
+                {
                 }
                 finally
                 {
-                    TryReleaseComObject(window);
-                    TryReleaseComObject(shapesCollection);
-                    TryReleaseComObject(usedColumns);
-                    TryReleaseComObject(usedRows);
-                    TryReleaseComObject(usedRange);
-                    TryReleaseComObject(workbook);
-                    TryReleaseComObject(worksheet);
+                    TryReleaseComObject(column);
                 }
-            });
+
+                widths[gx] = width < 1 ? 1 : width;
+            }
+
+            return widths;
+        }
+
+        private void ProcessShapeForMap(Excel.Shape shape, MinimapSamplingSession session, ref int sliceLeaves)
+        {
+            if (session.ShapesProcessed >= MinimapMaxShapes)
+            {
+                return;
+            }
+
+            object groupItems = null;
+            try
+            {
+                if (IsGroupShape(shape))
+                {
+                    groupItems = ((dynamic)shape).GroupItems();
+                    var childCount = Convert.ToInt32(((dynamic)groupItems).Count);
+                    for (var i = 1; i <= childCount && session.ShapesProcessed < MinimapMaxShapes; i++)
+                    {
+                        Excel.Shape child = null;
+                        try
+                        {
+                            child = (Excel.Shape)((dynamic)groupItems).Item(i);
+                            ProcessShapeForMap(child, session, ref sliceLeaves);
+                        }
+                        finally
+                        {
+                            TryReleaseComObject(child);
+                        }
+                    }
+                }
+                else if (TryGetShapeCellRect(shape, out var rect))
+                {
+                    var argb = IsImageShape(shape) ? MinimapImageArgb : ReadShapeColor(shape);
+                    var plan = session.Plan;
+                    SheetMapBuilder.StampColorRect(session.ShapeArgb, rect, argb, plan.ColumnStart, plan.RowStart, plan.GridWidth, plan.GridHeight);
+                    session.HasContent = true;
+                    session.ShapesProcessed++;
+                    sliceLeaves++;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ProcessShapeForMap), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(groupItems);
+            }
+        }
+
+        private static SheetMap BuildPartialMap(MinimapSamplingSession session)
+        {
+            var plan = session.Plan;
+            return new SheetMap
+            {
+                RequestId = session.RequestId,
+                WorkbookKey = plan.WorkbookKey,
+                SheetName = plan.SheetName,
+                GridWidth = plan.GridWidth,
+                GridHeight = plan.GridHeight,
+                UsedFirstRow = plan.UsedFirstRow,
+                UsedFirstColumn = plan.UsedFirstColumn,
+                UsedRowCount = plan.UsedRowCount,
+                UsedColumnCount = plan.UsedColumnCount,
+                FillArgb = (int[])session.FillArgb.Clone(),
+                TextArgb = (int[])session.TextArgb.Clone(),
+                ShapeArgb = (int[])session.ShapeArgb.Clone(),
+                Viewport = session.Viewport,
+                DataTruncated = plan.DataTruncated,
+                ShapesTruncated = session.ShapesProcessed >= MinimapMaxShapes,
+                HasContent = true
+            };
+        }
+
+        private static SheetMap BuildEmptyMap(long requestId, string workbookKey, string sheetName)
+        {
+            return new SheetMap
+            {
+                RequestId = requestId,
+                WorkbookKey = workbookKey,
+                SheetName = sheetName,
+                GridWidth = 1,
+                GridHeight = 1,
+                HasContent = false
+            };
+        }
+
+        private static void PublishMinimapMap(MinimapSamplingSession session, SheetMap map)
+        {
+            try
+            {
+                session.OnUpdate?.Invoke(map);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishMinimapMap), exception);
+            }
+        }
+
+        private static bool HasAnyTrue(bool[] mask)
+        {
+            if (mask == null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < mask.Length; i++)
+            {
+                if (mask[i])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private sealed class MinimapScanPlan
+        {
+            public string WorkbookKey;
+            public string SheetName;
+            public int UsedFirstRow;
+            public int UsedFirstColumn;
+            public int UsedRowCount;
+            public int UsedColumnCount;
+            public int GridWidth;
+            public int GridHeight;
+            public int[] ColumnStart;
+            public int[] RowStart;
+            public bool[] TextMask;
+            public double[] GridColumnWidths;
+            public int ShapeCount;
+            public bool DataTruncated;
+        }
+
+        private sealed class MinimapSamplingSession
+        {
+            public MinimapSamplingSession(long requestId, Action<SheetMap> onUpdate)
+            {
+                RequestId = requestId;
+                OnUpdate = onUpdate;
+            }
+
+            public long RequestId { get; }
+            public Action<SheetMap> OnUpdate { get; }
+            public MinimapScanPlan Plan { get; private set; }
+            public int[] FillArgb { get; private set; }
+            public int[] TextArgb { get; private set; }
+            public int[] ShapeArgb { get; private set; }
+            public SheetMapViewport? Viewport { get; set; }
+            public int NextGridRow;
+            public int NextShapeIndex;
+            public int ColorReads;
+            public int ShapesProcessed;
+            public bool HasContent;
+            public volatile bool IsCancellationRequested;
+
+            public void RequestCancel() => IsCancellationRequested = true;
+
+            public void Initialize(MinimapScanPlan plan)
+            {
+                Plan = plan;
+                var size = Math.Max(1, plan.GridWidth * plan.GridHeight);
+                FillArgb = new int[size];
+                TextArgb = new int[size];
+                ShapeArgb = new int[size];
+                NextGridRow = 0;
+                NextShapeIndex = 0;
+                ColorReads = 0;
+                ShapesProcessed = 0;
+                HasContent = false;
+            }
         }
 
         /// <summary>
@@ -1884,157 +2385,6 @@ namespace XlHub.Services
             }
         }
 
-        private bool SampleCellColors(
-            Excel.Worksheet worksheet,
-            bool[] textMask,
-            int[] columnStart,
-            int[] rowStart,
-            int gridWidth,
-            int gridHeight,
-            int[] fillArgb,
-            int[] textArgb)
-        {
-            var hasContent = false;
-            var reads = 0;
-            var firstColumn = columnStart[0];
-            var usedColumns = Math.Max(1, columnStart[gridWidth] - firstColumn);
-
-            for (var gy = 0; gy < gridHeight; gy++)
-            {
-                var row = rowStart[gy];
-                var rowBase = gy * gridWidth;
-                for (var gx = 0; gx < gridWidth; gx++)
-                {
-                    var index = rowBase + gx;
-                    if (!textMask[index])
-                    {
-                        continue;
-                    }
-
-                    hasContent = true;
-
-                    if (reads >= MinimapMaxColorReads)
-                    {
-                        // Beyond the read budget: still mark as data with a neutral text colour.
-                        textArgb[index] = unchecked((int)0xFF333333);
-                        continue;
-                    }
-
-                    reads++;
-                    ReadCellColors(worksheet, row, columnStart[gx], out var fill, out var text, out var overflowColumns);
-                    fillArgb[index] = fill;
-                    textArgb[index] = text;
-
-                    // Show the visible text width: left-aligned text spills into empty cells to the
-                    // right until it hits the next occupied cell — extend the text colour to match.
-                    if (overflowColumns > 1)
-                    {
-                        var endColumn = columnStart[gx] + overflowColumns - 1;
-                        var endGridX = (int)((long)(endColumn - firstColumn) * gridWidth / usedColumns);
-                        if (endGridX > gridWidth - 1)
-                        {
-                            endGridX = gridWidth - 1;
-                        }
-
-                        for (var nx = gx + 1; nx <= endGridX; nx++)
-                        {
-                            var spillIndex = rowBase + nx;
-                            if (textMask[spillIndex])
-                            {
-                                break;
-                            }
-
-                            if (textArgb[spillIndex] == 0)
-                            {
-                                textArgb[spillIndex] = text;
-                            }
-                        }
-                    }
-                }
-            }
-
-            return hasContent;
-        }
-
-        private void ReadCellColors(Excel.Worksheet worksheet, int row, int column, out int fillArgb, out int textArgb, out int overflowColumns)
-        {
-            fillArgb = 0;
-            textArgb = unchecked((int)0xFF000000);
-            overflowColumns = 1;
-
-            Excel.Range cell = null;
-            Excel.Interior interior = null;
-            Excel.Font font = null;
-            try
-            {
-                cell = worksheet.Cells[row, column] as Excel.Range;
-                if (cell == null)
-                {
-                    return;
-                }
-
-                interior = cell.Interior;
-                if (interior != null)
-                {
-                    try
-                    {
-                        fillArgb = OleToArgb(Convert.ToInt32(interior.Color), treatWhiteAsNone: true);
-                    }
-                    catch (Exception)
-                    {
-                    }
-                }
-
-                font = cell.Font;
-                if (font != null)
-                {
-                    try
-                    {
-                        textArgb = OleToArgb(Convert.ToInt32(font.Color), treatWhiteAsNone: false);
-                    }
-                    catch (Exception)
-                    {
-                    }
-                }
-
-                // Estimate how many columns the text visually spans (only string values overflow).
-                try
-                {
-                    if (cell.Value2 is string text && text.Length > 0)
-                    {
-                        var columnWidth = 8.43;
-                        try
-                        {
-                            columnWidth = Convert.ToDouble(cell.ColumnWidth);
-                        }
-                        catch (Exception)
-                        {
-                        }
-
-                        if (columnWidth < 1)
-                        {
-                            columnWidth = 1;
-                        }
-
-                        overflowColumns = Math.Max(1, Math.Min(500, (int)Math.Ceiling(text.Length / columnWidth)));
-                    }
-                }
-                catch (Exception)
-                {
-                }
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(ReadCellColors), exception);
-            }
-            finally
-            {
-                TryReleaseComObject(font);
-                TryReleaseComObject(interior);
-                TryReleaseComObject(cell);
-            }
-        }
-
         private static int OleToArgb(int ole, bool treatWhiteAsNone)
         {
             if (ole < 0)
@@ -2111,64 +2461,6 @@ namespace XlHub.Services
             {
                 TryReleaseComObject(areas);
                 TryReleaseComObject(special);
-            }
-        }
-
-        private void CollectShapeColorRects(
-            object shapesCollection,
-            List<SheetColorRect> into,
-            int maxShapes,
-            ref bool truncated)
-        {
-            if (shapesCollection == null)
-            {
-                return;
-            }
-
-            int count;
-            try
-            {
-                count = Convert.ToInt32(((dynamic)shapesCollection).Count);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(CollectShapeColorRects), exception);
-                return;
-            }
-
-            for (var index = 1; index <= count; index++)
-            {
-                if (into.Count >= maxShapes)
-                {
-                    truncated = true;
-                    break;
-                }
-
-                Excel.Shape shape = null;
-                object groupItems = null;
-                try
-                {
-                    shape = (Excel.Shape)((dynamic)shapesCollection).Item(index);
-                    if (IsGroupShape(shape))
-                    {
-                        groupItems = ((dynamic)shape).GroupItems();
-                        CollectShapeColorRects(groupItems, into, maxShapes, ref truncated);
-                    }
-                    else if (TryGetShapeCellRect(shape, out var rect))
-                    {
-                        var argb = IsImageShape(shape) ? MinimapImageArgb : ReadShapeColor(shape);
-                        into.Add(new SheetColorRect(rect, argb));
-                    }
-                }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(CollectShapeColorRects), exception);
-                }
-                finally
-                {
-                    TryReleaseComObject(groupItems);
-                    TryReleaseComObject(shape);
-                }
             }
         }
 
@@ -3330,9 +3622,11 @@ namespace XlHub.Services
 
         private ActiveWorkbookMetadataSignature CaptureActiveWorkbookMetadata()
         {
+            Excel.Workbook workbook = null;
+            Excel.Sheets sheetsCollection = null;
             try
             {
-                var workbook = _application?.ActiveWorkbook;
+                workbook = _application?.ActiveWorkbook;
                 if (workbook == null ||
                     workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -3343,17 +3637,25 @@ namespace XlHub.Services
                 var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
                 var activeSheetName = GetActiveSheetNameSafe();
                 var sheets = new List<SheetMetadataSignature>();
-                var index = 1;
 
-                foreach (object sheetObject in workbook.Sheets)
+                sheetsCollection = workbook.Sheets;
+                var sheetCount = sheetsCollection.Count;
+                for (var index = 1; index <= sheetCount; index++)
                 {
-                    var sheetMetadata = CreateSheetMetadataSignature(sheetObject, index);
-                    if (sheetMetadata != null)
+                    object sheetObject = null;
+                    try
                     {
-                        sheets.Add(sheetMetadata);
+                        sheetObject = sheetsCollection[index];
+                        var sheetMetadata = CreateSheetMetadataSignature(sheetObject, index);
+                        if (sheetMetadata != null)
+                        {
+                            sheets.Add(sheetMetadata);
+                        }
                     }
-
-                    index++;
+                    finally
+                    {
+                        TryReleaseComObject(sheetObject);
+                    }
                 }
 
                 return new ActiveWorkbookMetadataSignature(
@@ -3367,43 +3669,96 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceComError(nameof(CaptureActiveWorkbookMetadata), exception);
                 return ActiveWorkbookMetadataSignature.Empty;
             }
+            finally
+            {
+                TryReleaseComObject(sheetsCollection);
+                TryReleaseComObject(workbook);
+            }
+        }
+
+        private bool IsMonitorAwarenessActive()
+        {
+            var state = _paneStateService.CurrentState;
+            return state.WorkbookMonitorMode != WorkbookMonitorMode.All ||
+                   state.PanelPositionMode == PanelPositionMode.PerMonitor ||
+                   state.PerMonitorVisibility;
         }
 
         private IReadOnlyList<WorkbookWindowMonitorSignature> CaptureWorkbookWindowMonitorSignatures()
         {
             var result = new List<WorkbookWindowMonitorSignature>();
 
+            // Window→monitor signatures only matter for monitor-aware features (per-monitor docking
+            // / visibility / workbook grouping by monitor). When all are off (the common case) skip
+            // the all-workbooks × all-windows COM scan that the 750ms watcher would otherwise run.
+            if (!IsMonitorAwarenessActive())
+            {
+                return result;
+            }
+
+            Excel.Workbooks workbooks = null;
             try
             {
-                foreach (Excel.Workbook workbook in _application.Workbooks)
+                workbooks = _application?.Workbooks;
+                if (workbooks == null)
                 {
-                    if (workbook == null ||
-                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
+                    return result;
+                }
 
-                    var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
-                    if (string.IsNullOrWhiteSpace(workbookKey))
+                var workbookCount = workbooks.Count;
+                for (var w = 1; w <= workbookCount; w++)
+                {
+                    Excel.Workbook workbook = null;
+                    Excel.Windows windows = null;
+                    try
                     {
-                        continue;
-                    }
+                        workbook = workbooks[w];
+                        if (workbook == null ||
+                            workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
 
-                    dynamic windows = workbook.Windows;
-                    var count = Convert.ToInt32(windows.Count);
-                    for (var index = 1; index <= count; index++)
+                        var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                        if (string.IsNullOrWhiteSpace(workbookKey))
+                        {
+                            continue;
+                        }
+
+                        windows = workbook.Windows;
+                        var windowCount = windows.Count;
+                        for (var index = 1; index <= windowCount; index++)
+                        {
+                            Excel.Window window = null;
+                            try
+                            {
+                                window = windows[index];
+                                var windowHandle = Convert.ToInt32(window.Hwnd);
+                                result.Add(new WorkbookWindowMonitorSignature(
+                                    workbookKey,
+                                    windowHandle,
+                                    MonitorHelper.GetMonitorDeviceName(windowHandle)));
+                            }
+                            finally
+                            {
+                                TryReleaseComObject(window);
+                            }
+                        }
+                    }
+                    finally
                     {
-                        var windowHandle = Convert.ToInt32(windows[index].Hwnd);
-                        result.Add(new WorkbookWindowMonitorSignature(
-                            workbookKey,
-                            windowHandle,
-                            MonitorHelper.GetMonitorDeviceName(windowHandle)));
+                        TryReleaseComObject(windows);
+                        TryReleaseComObject(workbook);
                     }
                 }
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(CaptureWorkbookWindowMonitorSignatures), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(workbooks);
             }
 
             return result

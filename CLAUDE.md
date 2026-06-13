@@ -236,7 +236,8 @@ xl-hub/
 - **True vertical proportion**: a short sheet only occupies the top of the pane (does not stretch to fill); each grid row ≈ a fixed band height
 - **Y-only navigation**: **click** a row to scroll there (keeps the current column, selects); **press-and-drag** vertically to scrub-scroll continuously (throttled ~55 ms). Horizontal position is never changed. A green viewport band tracks the visible rows in real time (~300 ms poll while shown + active)
 - Toggle via Settings (`Show minimap`); the pane width is drag-resizable (Excel CTP edge) and persisted (`MinimapWidth`)
-- Sampling runs on the Excel macro thread (`RequestActiveSheetMap`/`RequestActiveViewport`/`ScrollToSheetCell`) with request-id cancellation and COM release; refresh debounced on sheet/window change and on cell edits (`ActiveSheetDataChanged`)
+- Sampling runs on the Excel macro thread (`RequestActiveSheetMapProgressive`/`RequestActiveViewport`/`ScrollToSheetRow`) with request-id cancellation and COM release; refresh debounced on sheet/window change and on cell edits (`ActiveSheetDataChanged`)
+- **Progressive (non-blocking) sampling** (mirrors `ExcelSearchService`): a `MinimapSamplingSession` reads colours in bounded slices (`MinimapMaxColorReadsPerSlice`) re-queued via `QueueAsMacro`, publishing partial cloned `SheetMap` snapshots so the picture fills in top-down without freezing Excel; a newer request cancels the in-flight session. Column widths are cached once per grid column (not per cell) to cut COM calls.
 
 ### Go To
 - Ribbon button or configurable keyboard shortcut (default `Ctrl+G`)

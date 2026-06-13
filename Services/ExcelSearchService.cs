@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using ExcelDna.Integration;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -131,11 +132,14 @@ namespace XlHub.Services
                 return;
             }
 
+            Excel.Workbook workbook = null;
+            Excel.Worksheet worksheet = null;
+            Excel.Range cell = null;
             try
             {
-                var workbook = FindWorkbook(result.WorkbookName);
-                var worksheet = FindWorksheet(workbook, result.SheetName);
-                var cell = worksheet?.Range[result.CellAddress] as Excel.Range;
+                workbook = FindWorkbook(result.WorkbookName);
+                worksheet = FindWorksheet(workbook, result.SheetName);
+                cell = worksheet?.Range[result.CellAddress] as Excel.Range;
                 ReplaceCellText(
                     cell,
                     PrepareSearchOptions(CloneOptions(options)),
@@ -144,6 +148,12 @@ namespace XlHub.Services
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(ReplaceMatch), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(cell);
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
             }
         }
 
@@ -269,9 +279,9 @@ namespace XlHub.Services
                 var lastColumn = plan.FirstColumn + plan.ColumnCount - 1;
 
                 var blockWatch = Stopwatch.StartNew();
-                var blockRange = worksheet.Range[
-                    worksheet.Cells[firstRow, plan.FirstColumn],
-                    worksheet.Cells[lastRow, lastColumn]];
+                var firstCell = worksheet.Cells[firstRow, plan.FirstColumn] as Excel.Range;
+                var lastCell = worksheet.Cells[lastRow, lastColumn] as Excel.Range;
+                var blockRange = worksheet.Range[firstCell, lastCell];
                 var blockValues = blockRange.Value2;
                 var blockResults = ScanSearchBlock(
                     plan,
@@ -281,6 +291,12 @@ namespace XlHub.Services
                     rowsInBlock,
                     plan.ColumnCount);
                 blockWatch.Stop();
+
+                TryReleaseComObject(blockRange);
+                TryReleaseComObject(lastCell);
+                TryReleaseComObject(firstCell);
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
 
                 if (!IsCurrentSearchSession(session))
                 {
@@ -402,9 +418,9 @@ namespace XlHub.Services
                 var lastColumn = plan.FirstColumn + plan.ColumnCount - 1;
 
                 var blockWatch = Stopwatch.StartNew();
-                var blockRange = worksheet.Range[
-                    worksheet.Cells[firstRow, plan.FirstColumn],
-                    worksheet.Cells[lastRow, lastColumn]];
+                var firstCell = worksheet.Cells[firstRow, plan.FirstColumn] as Excel.Range;
+                var lastCell = worksheet.Cells[lastRow, lastColumn] as Excel.Range;
+                var blockRange = worksheet.Range[firstCell, lastCell];
                 var blockValues = blockRange.Value2;
                 var updatedInBlock = ReplaceAllInBlock(
                     worksheet,
@@ -416,6 +432,12 @@ namespace XlHub.Services
                     plan.FirstColumn,
                     plan.ColumnCount);
                 blockWatch.Stop();
+
+                TryReleaseComObject(blockRange);
+                TryReleaseComObject(lastCell);
+                TryReleaseComObject(firstCell);
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
 
                 operation.UpdatedCellCount += updatedInBlock;
                 operation.BlocksProcessed++;
@@ -471,15 +493,18 @@ namespace XlHub.Services
                 return;
             }
 
+            Excel.Workbook workbook = null;
+            Excel.Worksheet worksheet = null;
+            Excel.Range cell = null;
             try
             {
-                var workbook = FindWorkbook(activation.WorkbookName);
+                workbook = FindWorkbook(activation.WorkbookName);
                 workbook?.Activate();
 
-                var worksheet = FindWorksheet(workbook, activation.SheetName);
+                worksheet = FindWorksheet(workbook, activation.SheetName);
                 worksheet?.Activate();
 
-                var cell = worksheet?.Range[activation.CellAddress] as Excel.Range;
+                cell = worksheet?.Range[activation.CellAddress] as Excel.Range;
                 cell?.Activate();
 
                 PublishSearchActivationCompletion(
@@ -499,6 +524,12 @@ namespace XlHub.Services
                     SearchActivationStatus.Failed,
                     exception);
             }
+            finally
+            {
+                TryReleaseComObject(cell);
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
+            }
         }
 
         private void QueueNextReplaceAllBlock(ReplaceAllOperation operation)
@@ -509,41 +540,65 @@ namespace XlHub.Services
         private IReadOnlyList<WorksheetScanPlan> BuildSearchPlan(SearchMatchOptions options)
         {
             var plans = new List<WorksheetScanPlan>();
-            var workbook = _application?.ActiveWorkbook;
-            if (workbook == null ||
-                workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+            Excel.Workbook workbook = null;
+            Excel.Sheets sheets = null;
+            object activeSheet = null;
+            try
             {
-                return plans;
-            }
-
-            var workbookName = workbook.Name;
-            if (options?.Scope == SearchScope.Sheet)
-            {
-                if (_application?.ActiveSheet is Excel.Worksheet activeWorksheet)
+                workbook = _application?.ActiveWorkbook;
+                if (workbook == null ||
+                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
                 {
-                    var plan = BuildWorksheetScanPlan(workbookName, activeWorksheet);
-                    if (plan != null)
+                    return plans;
+                }
+
+                var workbookName = workbook.Name;
+                if (options?.Scope == SearchScope.Sheet)
+                {
+                    activeSheet = _application?.ActiveSheet;
+                    if (activeSheet is Excel.Worksheet activeWorksheet)
                     {
-                        plans.Add(plan);
+                        var plan = BuildWorksheetScanPlan(workbookName, activeWorksheet);
+                        if (plan != null)
+                        {
+                            plans.Add(plan);
+                        }
+                    }
+
+                    return plans;
+                }
+
+                sheets = workbook.Sheets;
+                var count = sheets.Count;
+                for (var index = 1; index <= count; index++)
+                {
+                    object sheetObject = null;
+                    try
+                    {
+                        sheetObject = sheets[index];
+                        if (sheetObject is Excel.Worksheet worksheet)
+                        {
+                            var plan = BuildWorksheetScanPlan(workbookName, worksheet);
+                            if (plan != null)
+                            {
+                                plans.Add(plan);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(sheetObject);
                     }
                 }
 
                 return plans;
             }
-
-            foreach (object sheetObject in workbook.Sheets)
+            finally
             {
-                if (sheetObject is Excel.Worksheet worksheet)
-                {
-                    var plan = BuildWorksheetScanPlan(workbookName, worksheet);
-                    if (plan != null)
-                    {
-                        plans.Add(plan);
-                    }
-                }
+                TryReleaseComObject(sheets);
+                TryReleaseComObject(activeSheet);
+                TryReleaseComObject(workbook);
             }
-
-            return plans;
         }
 
         private static WorksheetScanPlan BuildWorksheetScanPlan(string workbookName, Excel.Worksheet worksheet)
@@ -553,26 +608,37 @@ namespace XlHub.Services
                 return null;
             }
 
+            Excel.Range usedRange = null;
+            Excel.Range rows = null;
+            Excel.Range columns = null;
             try
             {
-                var usedRange = worksheet.UsedRange;
+                usedRange = worksheet.UsedRange;
                 if (usedRange == null)
                 {
                     return null;
                 }
 
+                rows = usedRange.Rows;
+                columns = usedRange.Columns;
                 return new WorksheetScanPlan(
                     workbookName,
                     worksheet.Name,
                     usedRange.Row,
                     usedRange.Column,
-                    usedRange.Rows.Count,
-                    usedRange.Columns.Count);
+                    rows.Count,
+                    columns.Count);
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(BuildWorksheetScanPlan), exception);
                 return null;
+            }
+            finally
+            {
+                TryReleaseComObject(columns);
+                TryReleaseComObject(rows);
+                TryReleaseComObject(usedRange);
             }
         }
 
@@ -660,9 +726,10 @@ namespace XlHub.Services
                         continue;
                     }
 
+                    Excel.Range cell = null;
                     try
                     {
-                        var cell = worksheet.Cells[absoluteRow, absoluteColumn] as Excel.Range;
+                        cell = worksheet.Cells[absoluteRow, absoluteColumn] as Excel.Range;
                         if (cell == null)
                         {
                             continue;
@@ -674,6 +741,10 @@ namespace XlHub.Services
                     catch (Exception exception)
                     {
                         ExcelInteropTrace.TraceComError(nameof(ReplaceAllInBlock), exception);
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(cell);
                     }
                 }
             }
@@ -887,15 +958,39 @@ namespace XlHub.Services
 
         private Excel.Workbook FindWorkbook(string workbookName)
         {
-            foreach (Excel.Workbook workbook in _application.Workbooks)
+            Excel.Workbooks workbooks = null;
+            try
             {
-                if (workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase))
+                workbooks = _application?.Workbooks;
+                if (workbooks == null)
                 {
-                    return workbook;
+                    return null;
                 }
-            }
 
-            return null;
+                var count = workbooks.Count;
+                for (var i = 1; i <= count; i++)
+                {
+                    var workbook = workbooks[i];
+                    if (workbook != null &&
+                        workbook.Name.Equals(workbookName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return workbook;
+                    }
+
+                    TryReleaseComObject(workbook);
+                }
+
+                return null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(FindWorkbook), exception);
+                return null;
+            }
+            finally
+            {
+                TryReleaseComObject(workbooks);
+            }
         }
 
         private Excel.Worksheet FindWorksheet(Excel.Workbook workbook, string sheetName)
@@ -905,23 +1000,45 @@ namespace XlHub.Services
                 return null;
             }
 
-            foreach (object sheetObject in workbook.Sheets)
+            Excel.Sheets sheets = null;
+            try
             {
-                try
+                sheets = workbook.Sheets;
+                var count = sheets.Count;
+                for (var index = 1; index <= count; index++)
                 {
-                    if (sheetObject is Excel.Worksheet worksheet &&
-                        sheetName.Equals(worksheet.Name, StringComparison.OrdinalIgnoreCase))
+                    object sheetObject = null;
+                    try
                     {
-                        return worksheet;
+                        sheetObject = sheets[index];
+                        if (sheetObject is Excel.Worksheet worksheet &&
+                            sheetName.Equals(worksheet.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            sheetObject = null; // ownership transferred to caller; do not release
+                            return worksheet;
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(FindWorksheet), exception);
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(sheetObject);
                     }
                 }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(FindWorksheet), exception);
-                }
-            }
 
-            return null;
+                return null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(FindWorksheet), exception);
+                return null;
+            }
+            finally
+            {
+                TryReleaseComObject(sheets);
+            }
         }
 
         private static SearchMatchOptions CloneOptions(SearchMatchOptions options)
@@ -987,6 +1104,23 @@ namespace XlHub.Services
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(PublishReplaceAllUpdate), exception);
+            }
+        }
+
+        private static void TryReleaseComObject(object value)
+        {
+            if (value == null || !Marshal.IsComObject(value))
+            {
+                return;
+            }
+
+            try
+            {
+                Marshal.ReleaseComObject(value);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryReleaseComObject), exception);
             }
         }
 
