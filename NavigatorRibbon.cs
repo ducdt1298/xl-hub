@@ -103,6 +103,7 @@ namespace XlHub
                     PanelPositionMode = currentState.PanelPositionMode,
                     PerMonitorVisibility = currentState.PerMonitorVisibility,
                     ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
+                    ShowMinimap = currentState.ShowMinimap,
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
                     ShowBookmarksTab = currentState.ShowBookmarksTab,
                     ShowWorkspacesTab = currentState.ShowWorkspacesTab,
@@ -152,6 +153,7 @@ namespace XlHub
                     paneStateService.UpdatePanelPositionMode(result.PanelPositionMode);
                     paneStateService.UpdatePerMonitorVisibility(result.PerMonitorVisibility);
                     paneStateService.UpdateShowPerformanceMonitor(result.ShowPerformanceMonitor);
+                    paneStateService.UpdateShowMinimap(result.ShowMinimap);
                     paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);
                     paneStateService.UpdateShowBookmarksTab(result.ShowBookmarksTab);
                     paneStateService.UpdateShowWorkspacesTab(result.ShowWorkspacesTab);

@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Notes (markdown notes per workbook), and Workspaces (save/restore workbook sets).
 
-Current version: **1.9.0**
+Current version: **1.10.0**
 
 ## Build Commands
 
@@ -68,7 +68,7 @@ There is no test project or linting configuration in this repo.
 4. `ExcelInteropService` — wires Excel application events (depends on PaneStateService + NotesStoreService); internally instantiates `WorkbookShortcutHookService`
 5. `CTPManager.Initialize()` — creates the Custom Task Pane and root WPF control
 
-`CTPManager.cs` manages one `CustomTaskPane` per Excel window, keyed by HWND. Each pane hosts a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
+`CTPManager.cs` manages, per Excel window (keyed by HWND), the main `CustomTaskPane` hosting a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`, plus a separate right-docked minimap `CustomTaskPane` hosting `MinimapTaskPaneHost` (embeds `MinimapPanel`). The minimap pane's visibility mirrors the main pane and the `ShowMinimap` setting.
 
 ### Data Flow
 
@@ -96,7 +96,7 @@ Excel COM events
 
 | File | Location | Contents |
 |------|----------|----------|
-| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, shortcut config, workspace tab visibility. Writes are debounced 250 ms (timer reset on each mutation). |
+| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, shortcut config, workspace tab visibility, minimap visibility (`ShowMinimap`) and width (`MinimapWidth`). Writes are debounced 250 ms (timer reset on each mutation). |
 | `workspaces.json` | `%APPDATA%\XL Hub\` | Saved workspace entries with workbook file paths and timestamps |
 
 Delete `pane-state.ini` to reset all pane state.
@@ -134,6 +134,7 @@ xl-hub/
 | `Services/ExcelWorkbookIdentity.cs` | Stable workbook key generation |
 | `Services/MonitorHelper.cs` | Multi-monitor detection and geometry |
 | `Services/AppStorageService.cs` | AppData directory management |
+| `Services/SheetMapBuilder.cs` | Pure-managed downsampler: projects cell/shape rectangles onto the minimap grid (`Models/SheetMap.cs`) |
 
 ### ViewModels
 
@@ -147,6 +148,7 @@ xl-hub/
 | `ViewModels/BaseViewModel.cs` | `INotifyPropertyChanged` base class |
 | `ViewModels/RelayCommand.cs` | `ICommand` implementation |
 | `ViewModels/RangeObservableCollection.cs` | Bulk-add observable collection |
+| `ViewModels/MinimapViewModel.cs` | Minimap sampling/refresh, viewport poll, request-id, click-to-jump |
 
 ### UI Controls
 
@@ -160,6 +162,8 @@ xl-hub/
 | `UI/Controls/WorkspacesPanel.xaml` | Workspace list and editor |
 | `UI/Controls/WorkspacesTabPanel.xaml` | Tab container for workspace operations |
 | `UI/Controls/SearchHighlightTextBlock.cs` | Custom TextBlock for search result highlighting |
+| `UI/Controls/MinimapPanel.xaml` | Right-side minimap panel; hosts the custom `MinimapCanvas` |
+| `UI/Controls/MinimapCanvas.cs` | Custom `FrameworkElement` (`OnRender`) drawing data/shape blocks + viewport, click→cell |
 
 ### Dialogs
 
@@ -214,6 +218,17 @@ xl-hub/
 - Scans the active sheet for shapes whose text overflows their bounding box
 - Expands each shape's height until all text is visible
 - Summarises how many shapes were resized (with undo support)
+
+### Mini Map
+- VS Code-style minimap hosted in its **own Custom Task Pane** docked on the right edge of the Excel window — completely separate from the main XL Hub pane. Reflects the **active sheet** of that window
+- A second CTP (`MinimapTaskPaneHost`, title "XL Hub Map") managed by `CTPManager` alongside the main pane; its visibility follows the main pane's show/hide and the `ShowMinimap` setting
+- Renders the **real cell fill/text colours** (and shape fill colours) of the sheet as a tiny picture (VS Code-style), not an abstract heatmap. `SheetMapBuilder` lays out a bounded grid; `ExcelInteropService` reads actual `Interior.Color`/`Font.Color` for data cells (capped at `MinimapMaxColorReads`, cells beyond use a neutral mark) and shape `Fill.ForeColor`; `MinimapCanvas` paints a `WriteableBitmap` (nearest-neighbour, crisp)
+- **Text overflow**: left-aligned text that visually spills into empty cells to the right is shown at its full visible width (estimated from text length vs `ColumnWidth`, stopping at the next occupied cell), not just the owning cell
+- **Images** (`msoPicture`/`msoLinkedPicture`) are drawn as a distinct violet block marking their location and area, separate from other shapes
+- **True vertical proportion**: a short sheet only occupies the top of the pane (does not stretch to fill); each grid row ≈ a fixed band height
+- **Y-only navigation**: **click** a row to scroll there (keeps the current column, selects); **press-and-drag** vertically to scrub-scroll continuously (throttled ~55 ms). Horizontal position is never changed. A green viewport band tracks the visible rows in real time (~300 ms poll while shown + active)
+- Toggle via Settings (`Show minimap`); the pane width is drag-resizable (Excel CTP edge) and persisted (`MinimapWidth`)
+- Sampling runs on the Excel macro thread (`RequestActiveSheetMap`/`RequestActiveViewport`/`ScrollToSheetCell`) with request-id cancellation and COM release; refresh debounced on sheet/window change and on cell edits (`ActiveSheetDataChanged`)
 
 ### Go To
 - Ribbon button or configurable keyboard shortcut (default `Ctrl+Shift+G`)

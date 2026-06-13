@@ -1,0 +1,36 @@
+<UserControl x:Class="XlHub.UI.Controls.MinimapPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border Background="{StaticResource MinimapPanelBackgroundBrush}"
+            BorderBrush="{StaticResource NavigatorBorderBrush}"
+            BorderThickness="1,0,0,0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="MAP"
+                       FontFamily="Segoe UI"
+                       FontSize="9"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource NavigatorMutedBrush}"
+                       HorizontalAlignment="Center"
+                       Margin="0,4,0,3" />
+
+            <Border x:Name="CanvasHost"
+                    Grid.Row="1"
+                    Margin="2,0,2,2"
+                    Cursor="Cross" />
+        </Grid>
+    </Border>
+</UserControl>
