@@ -11,24 +11,36 @@ namespace XlHub.UI.Controls
     {
         private Point _dragStartPoint;
         private VisualBookmarkItem _draggedBookmark;
-        private int? _windowHandle;
 
         public VisualBookmarksPanel()
         {
             InitializeComponent();
         }
 
-        internal void AttachWindowHandle(int windowHandle)
-        {
-            _windowHandle = windowHandle;
-        }
-
         private void BookmarksListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (DataContext is VisualBookmarksViewModel viewModel &&
-                viewModel.GoToBookmarkCommand.CanExecute(null))
+            if (!(DataContext is VisualBookmarksViewModel viewModel))
             {
-                viewModel.GoToBookmarkCommand.Execute(null);
+                return;
+            }
+
+            var originalSource = e.OriginalSource as DependencyObject;
+
+            // Only navigate when a real bookmark row was double-clicked, not the delete button or empty space.
+            if (UiTreeHelper.FindAncestor<Button>(originalSource) != null)
+            {
+                return;
+            }
+
+            var listBoxItem = UiTreeHelper.FindAncestor<ListBoxItem>(originalSource);
+            if (!(listBoxItem?.DataContext is VisualBookmarkItem bookmark))
+            {
+                return;
+            }
+
+            if (viewModel.GoToBookmarkCommand.CanExecute(bookmark))
+            {
+                viewModel.GoToBookmarkCommand.Execute(bookmark);
                 e.Handled = true;
             }
         }
@@ -69,6 +81,12 @@ namespace XlHub.UI.Controls
             if (e.LeftButton != MouseButtonState.Pressed ||
                 _draggedBookmark == null ||
                 !(DataContext is VisualBookmarksViewModel viewModel))
+            {
+                return;
+            }
+
+            // Reorder is unavailable while the list is filtered to the current workbook.
+            if (viewModel.ShowCurrentWorkbookOnly)
             {
                 return;
             }

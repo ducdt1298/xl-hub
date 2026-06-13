@@ -239,7 +239,10 @@ namespace XlHub.ViewModels
 
         public void MoveBookmark(VisualBookmarkItem source, VisualBookmarkItem target, bool insertAfterTarget)
         {
-            if (!CanMoveBookmark(source, target))
+            // Reordering is computed against the full Bookmarks collection. While the list is filtered
+            // to the current workbook, the visible neighbours are not adjacent in the underlying list,
+            // so a move would silently shift unrelated workbooks' bookmarks. Disable reorder when filtered.
+            if (ShowCurrentWorkbookOnly || !CanMoveBookmark(source, target))
             {
                 ClearBookmarkDragState();
                 return;
@@ -294,7 +297,15 @@ namespace XlHub.ViewModels
 
         private void OnStoreChanged(object sender, EventArgs e)
         {
-            RunOnDispatcher(ReloadBookmarks);
+            RunOnDispatcher(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                ReloadBookmarks();
+            });
         }
 
         private void OnActiveWindowChanged(object sender, EventArgs e)
@@ -570,7 +581,7 @@ namespace XlHub.ViewModels
                 return null;
             }
 
-            var expectedKey = ExcelWorkbookIdentity.BuildKey(System.IO.Path.GetFileName(path), path);
+            var expectedKey = ExcelWorkbookIdentity.BuildKey(null, path);
             var workbooks = _excelService.GetAllWorkbooks();
             var match = workbooks?.FirstOrDefault(w => ExcelWorkbookIdentity.EqualsKey(w.Key, expectedKey));
             return match?.Key;
@@ -578,6 +589,10 @@ namespace XlHub.ViewModels
 
         private void ReloadBookmarks()
         {
+            // Re-read the active workbook so the "current workbook only" filter is never applied with a
+            // stale key (StoreChanged and ActiveWindowChanged have no ordering guarantee).
+            _activeWorkbookKey = _excelService.GetActiveWorkbookKey();
+
             var selectedId = SelectedBookmark?.Id;
 
             Bookmarks.Clear();

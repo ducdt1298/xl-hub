@@ -27,7 +27,7 @@ namespace XlHub.UI
                 _viewModel.SelectKeyboardSection();
                 MessageBox.Show(
                     this,
-                    "Choose different shortcuts for Next workbook, Previous workbook, Linked workbook, Go To, Search, Fit Shape Text, Hub Panel, and Navigator.",
+                    "Choose different shortcuts for Next workbook, Previous workbook, Linked workbook, Go To, Search, Fit Shape Text, Hub Panel, Navigator, and Visual Bookmark.",
                     "XL Hub",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

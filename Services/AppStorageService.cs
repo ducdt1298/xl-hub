@@ -35,30 +35,10 @@ namespace XlHub.Services
                 CopyFileIfMissing(
                     Path.Combine(legacyDirectory, "pane-state.ini"),
                     Path.Combine(currentDirectory, "pane-state.ini"));
-                CopyDirectoryIfMissing(
-                    Path.Combine(legacyDirectory, "notes"),
-                    Path.Combine(currentDirectory, "notes"));
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(MigrateLegacyAppDataDirectory), exception);
-            }
-        }
-
-        private static void CopyDirectoryIfMissing(string sourceDirectory, string destinationDirectory)
-        {
-            if (!Directory.Exists(sourceDirectory) ||
-                Directory.Exists(destinationDirectory))
-            {
-                return;
-            }
-
-            Directory.CreateDirectory(destinationDirectory);
-            foreach (var sourceFilePath in Directory.GetFiles(sourceDirectory))
-            {
-                CopyFileIfMissing(
-                    sourceFilePath,
-                    Path.Combine(destinationDirectory, Path.GetFileName(sourceFilePath)));
             }
         }
 

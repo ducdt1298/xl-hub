@@ -523,6 +523,11 @@ namespace XlHub.Services
 
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
                 Excel.Workbook workbook = null;
                 Excel.Range selection = null;
                 Excel.Areas areas = null;
@@ -650,8 +655,23 @@ namespace XlHub.Services
                     }
                 }
 
-                var rows = candidate.Rows.Count;
-                var columns = candidate.Columns.Count;
+                Excel.Range candidateRows = null;
+                Excel.Range candidateColumns = null;
+                int rows;
+                int columns;
+                try
+                {
+                    candidateRows = candidate.Rows;
+                    candidateColumns = candidate.Columns;
+                    rows = candidateRows.Count;
+                    columns = candidateColumns.Count;
+                }
+                finally
+                {
+                    TryReleaseComObject(candidateRows);
+                    TryReleaseComObject(candidateColumns);
+                }
+
                 if (rows > maxRows || columns > maxColumns)
                 {
                     dynamic candidateDynamic = candidate;
@@ -686,7 +706,11 @@ namespace XlHub.Services
             {
                 range.CopyPicture(Excel.XlPictureAppearance.xlScreen, Excel.XlCopyPictureFormat.xlBitmap);
 
-                for (var attempt = 0; attempt < 8 && clipboardImage == null; attempt++)
+                // CopyPicture is synchronous for an in-process STA caller, so the image is normally
+                // available immediately. We retry a few times for transient OLE clipboard contention,
+                // but must NOT pump the message queue here (Application.DoEvents) — doing so would
+                // re-enter Excel mid-macro while we still hold live COM references.
+                for (var attempt = 0; attempt < 5 && clipboardImage == null; attempt++)
                 {
                     try
                     {
@@ -701,7 +725,7 @@ namespace XlHub.Services
 
                     if (clipboardImage == null)
                     {
-                        System.Windows.Forms.Application.DoEvents();
+                        System.Threading.Thread.Sleep(15);
                     }
                 }
 
@@ -803,9 +827,15 @@ namespace XlHub.Services
 
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
                 Excel.Workbook workbook = null;
                 Excel.Range targetRange = null;
                 Excel.Worksheet worksheet = null;
+                object fallbackSheet = null;
                 try
                 {
                     workbook = FindWorkbookByKey(workbookKey);
@@ -825,15 +855,15 @@ namespace XlHub.Services
                     if (targetRange == null)
                     {
                         // Named range is missing (e.g. a different file version) — fall back to the static A1 address.
-                        var sheet = FindSheet(workbook, sheetName);
-                        if (sheet != null)
+                        fallbackSheet = FindSheet(workbook, sheetName);
+                        if (fallbackSheet != null)
                         {
-                            dynamic dynamicSheet = sheet;
+                            dynamic dynamicSheet = fallbackSheet;
                             dynamicSheet.Activate();
-                            dynamic staticRange = dynamicSheet.Range[cellAddress];
-                            if (staticRange != null)
+                            targetRange = dynamicSheet.Range[cellAddress] as Excel.Range;
+                            if (targetRange != null)
                             {
-                                staticRange.Select();
+                                targetRange.Select();
                                 PublishCellActivationCompletion(
                                     onCompleted,
                                     new CellActivationCompletion(true, sheetName: sheetName, cellAddress: cellAddress));
@@ -869,6 +899,7 @@ namespace XlHub.Services
                 {
                     TryReleaseComObject(targetRange);
                     TryReleaseComObject(worksheet);
+                    TryReleaseComObject(fallbackSheet);
                     TryReleaseComObject(workbook);
                 }
             });
@@ -885,6 +916,11 @@ namespace XlHub.Services
 
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
                 try
                 {
                     var workbook = FindWorkbookByKey(workbookKey);
@@ -934,14 +970,27 @@ namespace XlHub.Services
                 return null;
             }
 
+            Excel.Range refersToRange = null;
             try
             {
-                return GetFirstCell(workbookName.RefersToRange as Excel.Range);
+                refersToRange = workbookName.RefersToRange as Excel.Range;
+                var firstCell = GetFirstCell(refersToRange);
+                if (!ReferenceEquals(firstCell, refersToRange))
+                {
+                    TryReleaseComObject(refersToRange);
+                }
+
+                return firstCell;
             }
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(TryResolveBookmarkNamedRange), exception);
+                TryReleaseComObject(refersToRange);
                 return null;
+            }
+            finally
+            {
+                TryReleaseComObject(workbookName);
             }
         }
 
@@ -964,16 +1013,21 @@ namespace XlHub.Services
             {
                 foreach (Excel.Name workbookName in workbook.Names)
                 {
+                    var isMatch = false;
                     try
                     {
-                        if (string.Equals(workbookName.Name, namedRangeName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return workbookName;
-                        }
+                        isMatch = string.Equals(workbookName.Name, namedRangeName, StringComparison.OrdinalIgnoreCase);
                     }
                     catch (Exception)
                     {
                     }
+
+                    if (isMatch)
+                    {
+                        return workbookName;
+                    }
+
+                    TryReleaseComObject(workbookName);
                 }
             }
             catch (Exception)
@@ -990,14 +1044,23 @@ namespace XlHub.Services
                 return null;
             }
 
+            object cells = null;
             try
             {
-                dynamic cells = range.Cells;
-                return cells[1, 1] as Excel.Range;
+                dynamic cellsDynamic = range.Cells;
+                cells = cellsDynamic;
+                return cellsDynamic[1, 1] as Excel.Range;
             }
             catch (Exception)
             {
                 return range;
+            }
+            finally
+            {
+                if (!ReferenceEquals(cells, range))
+                {
+                    TryReleaseComObject(cells);
+                }
             }
         }
 

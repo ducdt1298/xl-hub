@@ -8,7 +8,7 @@
             id="toggleNavigatorPane"
             label="Hub&#xA0;Panel"
             screentip="Show or hide Hub Panel"
-            supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, take notes, and manage workspaces."
+            supertip="Open the side pane to switch workbooks, rename sheets, reorder sheets, pin visual bookmarks, and manage workspaces."
             getImage="GetNavigatorImage"
             size="large"
             getPressed="GetNavigatorPressed"

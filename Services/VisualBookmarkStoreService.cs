@@ -36,6 +36,10 @@ namespace XlHub.Services
 
         public event EventHandler StoreChanged;
 
+        // Raised (outside the lock) when entries are evicted by the MaxBookmarks cap, so a coordinator
+        // can clean up their hidden workbook named ranges (the store itself has no Excel access).
+        public event Action<IReadOnlyList<VisualBookmarkEntry>> BookmarksEvicted;
+
         public List<VisualBookmarkEntry> LoadAll()
         {
             lock (_syncRoot)
@@ -58,6 +62,7 @@ namespace XlHub.Services
                 return;
             }
 
+            List<VisualBookmarkEntry> trimmed;
             lock (_syncRoot)
             {
                 if (pngBytes != null && pngBytes.Length > 0)
@@ -73,11 +78,12 @@ namespace XlHub.Services
                 list.RemoveAll(b => string.Equals(b.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
                 list.Insert(0, entry);
 
-                TrimToMaxBookmarks(list);
+                trimmed = TrimToMaxBookmarks(list);
                 WriteAll(list);
             }
 
             RaiseStoreChanged();
+            RaiseBookmarksEvicted(trimmed);
         }
 
         public void Delete(string id)
@@ -148,6 +154,7 @@ namespace XlHub.Services
                 return;
             }
 
+            var changed = false;
             lock (_syncRoot)
             {
                 var list = LoadAllUnsafe();
@@ -162,6 +169,12 @@ namespace XlHub.Services
                 entry.SheetName = sheetName ?? entry.SheetName;
                 entry.CellAddress = cellAddress ?? entry.CellAddress;
                 WriteAll(list);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                RaiseStoreChanged();
             }
         }
 
@@ -193,7 +206,7 @@ namespace XlHub.Services
                     .Select(x => x.entry)
                     .ToList();
 
-                if (ordered.Select(e => e.Id).SequenceEqual(list.Select(e => e.Id)))
+                if (ordered.Select(e => e.Id).SequenceEqual(list.Select(e => e.Id), StringComparer.OrdinalIgnoreCase))
                 {
                     return;
                 }
@@ -229,11 +242,11 @@ namespace XlHub.Services
             }
         }
 
-        private void TrimToMaxBookmarks(List<VisualBookmarkEntry> list)
+        private List<VisualBookmarkEntry> TrimToMaxBookmarks(List<VisualBookmarkEntry> list)
         {
             if (list.Count <= MaxBookmarks)
             {
-                return;
+                return new List<VisualBookmarkEntry>();
             }
 
             var trimmed = list.GetRange(MaxBookmarks, list.Count - MaxBookmarks);
@@ -242,6 +255,8 @@ namespace XlHub.Services
             {
                 DeleteThumbnail(entry.ThumbnailFileName);
             }
+
+            return trimmed;
         }
 
         private bool TrySaveThumbnail(string fileName, byte[] pngBytes)
@@ -319,6 +334,31 @@ namespace XlHub.Services
             catch (Exception exception)
             {
                 ExcelInteropTrace.TraceComError(nameof(RaiseStoreChanged), exception);
+            }
+        }
+
+        private void RaiseBookmarksEvicted(List<VisualBookmarkEntry> trimmed)
+        {
+            if (trimmed == null || trimmed.Count == 0)
+            {
+                return;
+            }
+
+            var withNames = trimmed
+                .Where(e => e != null && !string.IsNullOrWhiteSpace(e.NamedRangeName))
+                .ToList();
+            if (withNames.Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                BookmarksEvicted?.Invoke(withNames);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(RaiseBookmarksEvicted), exception);
             }
         }
     }

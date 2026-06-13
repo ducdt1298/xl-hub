@@ -36,7 +36,6 @@ namespace XlHub.UI.Controls
         internal void AttachWindowHandle(int windowHandle)
         {
             _windowHandle = windowHandle;
-            BookmarksTabPanel?.AttachWindowHandle(windowHandle);
         }
 
         internal void MarkSharedPaneRatioDirty()
@@ -93,11 +92,6 @@ namespace XlHub.UI.Controls
             if (AddInContext.PaneStateService == null)
             {
                 return;
-            }
-
-            if (_windowHandle.HasValue)
-            {
-                BookmarksTabPanel?.AttachWindowHandle(_windowHandle.Value);
             }
 
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
