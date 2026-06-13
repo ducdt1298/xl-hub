@@ -16,7 +16,6 @@ namespace XlHub.Services
         private const int NativeSheetMetadataWatcherIntervalMilliseconds = 750;
         private const int ShowWindowRestore = 9;
         private const string PersonalWorkbookName = "PERSONAL.XLSB";
-        private const string NoteNamedRangePrefix = "XLHub_Note_";
         private const int MsoAutoSizeNone = 0;
         private const int MsoShapeTypeGroup = 6;
         private const int MsoTriStateFalse = 0;
@@ -30,7 +29,6 @@ namespace XlHub.Services
         private readonly ExcelCatalogSnapshotService _catalogService;
         private readonly ExcelSearchService _searchService;
         private readonly WorkbookShortcutHookService _workbookShortcutHookService;
-        private readonly WorkbookNotesStoreService _workbookNotesStoreService;
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
         private readonly object _shapeTextFitUndoSync = new object();
@@ -46,15 +44,12 @@ namespace XlHub.Services
         private int _invalidationBurstCount;
         private int _workbookSyncApplyDepth;
         private int _workbookSyncActivationVersion;
-        private string _pendingWorkbookBeforeSaveNotesGroupKey;
         private ShapeTextFitUndoState _lastShapeTextFitUndoState;
 
         public ExcelInteropService(
-            PaneStateService paneStateService,
-            WorkbookNotesStoreService workbookNotesStoreService)
+            PaneStateService paneStateService)
         {
             _paneStateService = paneStateService ?? throw new ArgumentNullException(nameof(paneStateService));
-            _workbookNotesStoreService = workbookNotesStoreService ?? throw new ArgumentNullException(nameof(workbookNotesStoreService));
             _application = (Excel.Application)ExcelDnaUtil.Application;
             _applicationEvents = (Excel.AppEvents_Event)_application;
             _catalogService = new ExcelCatalogSnapshotService(_application);
@@ -66,7 +61,8 @@ namespace XlHub.Services
                 OpenSearchTabAndFocus,
                 RunFitShapeTextCommand,
                 ToggleHubPanelCommand,
-                OpenNavigatorTab);
+                OpenNavigatorTab,
+                CaptureVisualBookmarkFromShortcut);
             _nativeSheetMetadataWatcher = new Timer(OnNativeSheetMetadataWatcherTick, null, Timeout.Infinite, Timeout.Infinite);
             _lastObservedActiveWorkbookMetadata = CaptureActiveWorkbookMetadata();
             _lastObservedWorkbookWindowMonitors = CaptureWorkbookWindowMonitorSignatures();
@@ -84,9 +80,7 @@ namespace XlHub.Services
 
         public event EventHandler ActiveWindowChanged;
 
-        public event EventHandler WorkbookNoteLocationsChanged;
-
-        public event EventHandler<WorkbookNotesMigrationEventArgs> WorkbookNotesMigrationRequested;
+        public event EventHandler VisualBookmarkCaptureRequested;
 
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr hWnd);
@@ -141,91 +135,6 @@ namespace XlHub.Services
             {
                 ExcelInteropTrace.TraceComError(nameof(GetActiveCellAddress), exception);
                 return null;
-            }
-        }
-
-        public NoteNamedRangeCreationResult TryCreateNoteNamedRangeForActiveCell(string noteId)
-        {
-            if (_disposed)
-            {
-                return new NoteNamedRangeCreationResult(
-                    false,
-                    error: new InvalidOperationException("Cell activation service is no longer available."));
-            }
-
-            try
-            {
-                var workbook = _application?.ActiveWorkbook;
-                if (workbook == null ||
-                    workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return new NoteNamedRangeCreationResult(
-                        false,
-                        error: new InvalidOperationException("No supported active workbook is available."));
-                }
-
-                if (!(_application?.ActiveCell is Excel.Range activeCell))
-                {
-                    return new NoteNamedRangeCreationResult(
-                        false,
-                        error: new InvalidOperationException("No active cell is available."));
-                }
-
-                var worksheet = activeCell.Worksheet as Excel.Worksheet;
-                if (worksheet == null)
-                {
-                    return new NoteNamedRangeCreationResult(
-                        false,
-                        error: new InvalidOperationException("No supported active worksheet is available."));
-                }
-
-                var namedRangeName = BuildNoteNamedRangeName(noteId);
-                TryDeleteWorkbookName(workbook, namedRangeName);
-
-                var refersToFormula = BuildRefersToFormula(worksheet, activeCell);
-                var createdName = workbook.Names.Add(
-                    Name: namedRangeName,
-                    RefersTo: refersToFormula);
-                if (createdName != null)
-                {
-                    createdName.Visible = false;
-                }
-
-                var location = CreateLocationFromRange(activeCell);
-                return new NoteNamedRangeCreationResult(
-                    true,
-                    namedRangeName,
-                    location.SheetName,
-                    location.CellAddress);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(TryCreateNoteNamedRangeForActiveCell), exception);
-                return new NoteNamedRangeCreationResult(false, error: exception);
-            }
-        }
-
-        public NoteCellLocation TryResolveNoteNamedRange(string workbookKey, string namedRangeName)
-        {
-            if (string.IsNullOrWhiteSpace(namedRangeName))
-            {
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotRequested);
-            }
-
-            try
-            {
-                var workbook = FindWorkbookByKey(workbookKey);
-                if (workbook == null)
-                {
-                    return new NoteCellLocation(NoteNamedRangeResolveStatus.NotFound);
-                }
-
-                return TryResolveNoteNamedRange(workbook, namedRangeName, out _);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(TryResolveNoteNamedRange), exception);
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
             }
         }
 
@@ -585,6 +494,283 @@ namespace XlHub.Services
             });
         }
 
+        public void CaptureVisualBookmarkFromShortcut()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                VisualBookmarkCaptureRequested?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(CaptureVisualBookmarkFromShortcut), exception);
+            }
+        }
+
+        public void CaptureCurrentSelectionBookmark(Action<BookmarkCaptureResult> onCompleted)
+        {
+            if (_disposed)
+            {
+                PublishBookmarkCaptureResult(
+                    onCompleted,
+                    BookmarkCaptureResult.Failure("Bookmark capture service is no longer available."));
+                return;
+            }
+
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                Excel.Workbook workbook = null;
+                Excel.Range selection = null;
+                Excel.Areas areas = null;
+                Excel.Range area = null;
+                Excel.Worksheet worksheet = null;
+                Excel.Range captureRange = null;
+                try
+                {
+                    workbook = _application?.ActiveWorkbook;
+                    if (workbook == null ||
+                        workbook.Name.Equals(PersonalWorkbookName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        PublishBookmarkCaptureResult(
+                            onCompleted,
+                            BookmarkCaptureResult.Failure("No supported active workbook is available."));
+                        return;
+                    }
+
+                    selection = _application?.Selection as Excel.Range;
+                    if (selection == null)
+                    {
+                        PublishBookmarkCaptureResult(
+                            onCompleted,
+                            BookmarkCaptureResult.Failure("Select a cell or range to bookmark."));
+                        return;
+                    }
+
+                    areas = selection.Areas;
+                    area = areas != null && areas.Count > 1 ? areas[1] : selection;
+
+                    worksheet = area.Worksheet as Excel.Worksheet;
+                    if (worksheet == null)
+                    {
+                        PublishBookmarkCaptureResult(
+                            onCompleted,
+                            BookmarkCaptureResult.Failure("No supported active worksheet is available."));
+                        return;
+                    }
+
+                    var workbookName = workbook.Name;
+                    var fullPath = string.IsNullOrWhiteSpace(workbook.Path) ? null : workbook.FullName;
+                    var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+                    var sheetName = worksheet.Name;
+
+                    dynamic areaDynamic = area;
+                    var cellAddress = areaDynamic.Address[false, false, Excel.XlReferenceStyle.xlA1] as string;
+
+                    var isSingleCell = area.Rows.Count == 1 && area.Columns.Count == 1;
+                    captureRange = ResolveBookmarkCaptureRange(area, isSingleCell);
+
+                    byte[] thumbnailPng = null;
+                    if (captureRange != null)
+                    {
+                        TryRenderRangeThumbnail(captureRange, out thumbnailPng);
+                    }
+
+                    PublishBookmarkCaptureResult(
+                        onCompleted,
+                        new BookmarkCaptureResult(
+                            true,
+                            workbookKey,
+                            workbookName,
+                            fullPath,
+                            sheetName,
+                            cellAddress,
+                            thumbnailPng));
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(CaptureCurrentSelectionBookmark), exception);
+                    PublishBookmarkCaptureResult(
+                        onCompleted,
+                        BookmarkCaptureResult.Failure(exception.Message));
+                }
+                finally
+                {
+                    if (!ReferenceEquals(captureRange, area) && !ReferenceEquals(captureRange, selection))
+                    {
+                        TryReleaseComObject(captureRange);
+                    }
+
+                    if (!ReferenceEquals(area, selection))
+                    {
+                        TryReleaseComObject(area);
+                    }
+
+                    TryReleaseComObject(areas);
+                    TryReleaseComObject(worksheet);
+                    TryReleaseComObject(selection);
+                    TryReleaseComObject(workbook);
+                }
+            });
+        }
+
+        private Excel.Range ResolveBookmarkCaptureRange(Excel.Range area, bool isSingleCell)
+        {
+            const int maxRows = 60;
+            const int maxColumns = 30;
+
+            try
+            {
+                var candidate = area;
+                if (isSingleCell)
+                {
+                    Excel.Window activeWindow = null;
+                    try
+                    {
+                        activeWindow = _application?.ActiveWindow;
+                        var visibleRange = activeWindow?.VisibleRange;
+                        if (visibleRange != null)
+                        {
+                            candidate = visibleRange;
+                        }
+                    }
+                    finally
+                    {
+                        TryReleaseComObject(activeWindow);
+                    }
+                }
+
+                var rows = candidate.Rows.Count;
+                var columns = candidate.Columns.Count;
+                if (rows > maxRows || columns > maxColumns)
+                {
+                    dynamic candidateDynamic = candidate;
+                    var clamped = candidateDynamic.Resize[Math.Min(rows, maxRows), Math.Min(columns, maxColumns)] as Excel.Range;
+                    if (!ReferenceEquals(candidate, area))
+                    {
+                        TryReleaseComObject(candidate);
+                    }
+
+                    return clamped ?? area;
+                }
+
+                return candidate;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(ResolveBookmarkCaptureRange), exception);
+                return area;
+            }
+        }
+
+        private bool TryRenderRangeThumbnail(Excel.Range range, out byte[] pngBytes)
+        {
+            pngBytes = null;
+            if (range == null)
+            {
+                return false;
+            }
+
+            System.Drawing.Image clipboardImage = null;
+            try
+            {
+                range.CopyPicture(Excel.XlPictureAppearance.xlScreen, Excel.XlCopyPictureFormat.xlBitmap);
+
+                for (var attempt = 0; attempt < 8 && clipboardImage == null; attempt++)
+                {
+                    try
+                    {
+                        if (System.Windows.Forms.Clipboard.ContainsImage())
+                        {
+                            clipboardImage = System.Windows.Forms.Clipboard.GetImage();
+                        }
+                    }
+                    catch (System.Runtime.InteropServices.ExternalException)
+                    {
+                    }
+
+                    if (clipboardImage == null)
+                    {
+                        System.Windows.Forms.Application.DoEvents();
+                    }
+                }
+
+                if (clipboardImage == null)
+                {
+                    return false;
+                }
+
+                pngBytes = RenderThumbnailPng(clipboardImage);
+                return pngBytes != null;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryRenderRangeThumbnail), exception);
+                return false;
+            }
+            finally
+            {
+                clipboardImage?.Dispose();
+            }
+        }
+
+        private static byte[] RenderThumbnailPng(System.Drawing.Image source)
+        {
+            const int maxWidth = 240;
+            const int maxHeight = 160;
+
+            var scale = Math.Min(
+                (double)maxWidth / source.Width,
+                (double)maxHeight / source.Height);
+            if (scale > 1.0 || double.IsNaN(scale) || double.IsInfinity(scale))
+            {
+                scale = 1.0;
+            }
+
+            var targetWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
+            var targetHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
+
+            using (var bitmap = new System.Drawing.Bitmap(targetWidth, targetHeight, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                    graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    graphics.Clear(System.Drawing.Color.White);
+                    graphics.DrawImage(source, new System.Drawing.Rectangle(0, 0, targetWidth, targetHeight));
+                }
+
+                using (var stream = new System.IO.MemoryStream())
+                {
+                    bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                    return stream.ToArray();
+                }
+            }
+        }
+
+        private static void PublishBookmarkCaptureResult(
+            Action<BookmarkCaptureResult> onCompleted,
+            BookmarkCaptureResult result)
+        {
+            if (onCompleted == null)
+            {
+                return;
+            }
+
+            try
+            {
+                onCompleted(result ?? BookmarkCaptureResult.Failure("Unknown error."));
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(PublishBookmarkCaptureResult), exception);
+            }
+        }
+
         public void CloseWorkbook(string workbookKey)
         {
             if (string.IsNullOrWhiteSpace(workbookKey))
@@ -908,7 +1094,7 @@ namespace XlHub.Services
                             onCompleted,
                             new CellActivationCompletion(
                                 false,
-                                new InvalidOperationException("The workbook for this note is no longer open.")));
+                                new InvalidOperationException("The workbook for this location is no longer open.")));
                         return;
                     }
 
@@ -921,7 +1107,7 @@ namespace XlHub.Services
                             onCompleted,
                             new CellActivationCompletion(
                                 false,
-                                new InvalidOperationException("The sheet saved with this note could not be found.")));
+                                new InvalidOperationException("The saved sheet could not be found.")));
                         return;
                     }
 
@@ -935,7 +1121,7 @@ namespace XlHub.Services
                             onCompleted,
                             new CellActivationCompletion(
                                 false,
-                                new InvalidOperationException("The cell saved with this note could not be found.")));
+                                new InvalidOperationException("The saved cell could not be found.")));
                         return;
                     }
 
@@ -951,114 +1137,6 @@ namespace XlHub.Services
                 {
                     ExcelInteropTrace.TraceComError(nameof(ActivateCell), exception);
                     PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
-                }
-            });
-        }
-
-        public void ActivateNoteCell(
-            string workbookKey,
-            string sheetName,
-            string cellAddress,
-            string namedRangeName,
-            Action<CellActivationCompletion> onCompleted = null)
-        {
-            if (string.IsNullOrWhiteSpace(namedRangeName))
-            {
-                ActivateCell(workbookKey, sheetName, cellAddress, onCompleted);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(workbookKey))
-            {
-                PublishCellActivationCompletion(
-                    onCompleted,
-                    new CellActivationCompletion(
-                        false,
-                        new InvalidOperationException("A workbook is required.")));
-                return;
-            }
-
-            if (_disposed)
-            {
-                PublishCellActivationCompletion(
-                    onCompleted,
-                    new CellActivationCompletion(
-                        false,
-                        new InvalidOperationException("Cell activation service is no longer available.")));
-                return;
-            }
-
-            ExcelAsyncUtil.QueueAsMacro(() =>
-            {
-                try
-                {
-                    var workbook = FindWorkbookByKey(workbookKey);
-                    if (workbook == null)
-                    {
-                        PublishCellActivationCompletion(
-                            onCompleted,
-                            new CellActivationCompletion(
-                                false,
-                                new InvalidOperationException("The workbook for this note is no longer open.")));
-                        return;
-                    }
-
-                    ActivateWorkbookIfNeeded(workbook, workbookKey);
-
-                    var location = TryResolveNoteNamedRange(workbook, namedRangeName, out var targetRange);
-                    if (!location.IsResolved || targetRange == null)
-                    {
-                        PublishCellActivationCompletion(
-                            onCompleted,
-                            new CellActivationCompletion(
-                                false,
-                                CreateNamedRangeActivationException(location)));
-                        return;
-                    }
-
-                    var targetWorksheet = targetRange.Worksheet as Excel.Worksheet;
-                    targetWorksheet?.Activate();
-                    targetRange.Select();
-
-                    PublishCellActivationCompletion(
-                        onCompleted,
-                        new CellActivationCompletion(
-                            true,
-                            sheetName: location.SheetName,
-                            cellAddress: location.CellAddress));
-                }
-                catch (COMException exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(ActivateNoteCell), exception);
-                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
-                }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(ActivateNoteCell), exception);
-                    PublishCellActivationCompletion(onCompleted, new CellActivationCompletion(false, exception));
-                }
-            });
-        }
-
-        public void DeleteNoteNamedRange(string workbookKey, string namedRangeName)
-        {
-            if (string.IsNullOrWhiteSpace(workbookKey) ||
-                string.IsNullOrWhiteSpace(namedRangeName) ||
-                _disposed)
-            {
-                return;
-            }
-
-            ExcelAsyncUtil.QueueAsMacro(() =>
-            {
-                try
-                {
-                    var workbook = FindWorkbookByKey(workbookKey);
-                    TryDeleteWorkbookName(workbook, namedRangeName);
-                }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(DeleteNoteNamedRange), exception);
                 }
             });
         }
@@ -1304,12 +1382,10 @@ namespace XlHub.Services
         {
             _applicationEvents.WorkbookOpen += OnWorkbookOpen;
             _applicationEvents.NewWorkbook += OnNewWorkbook;
-            _applicationEvents.WorkbookBeforeSave += OnWorkbookBeforeSave;
             _applicationEvents.WorkbookBeforeClose += OnWorkbookBeforeClose;
             _applicationEvents.WorkbookActivate += OnWorkbookActivate;
             _applicationEvents.WorkbookAfterSave += OnWorkbookAfterSave;
             _applicationEvents.SheetBeforeDelete += OnSheetBeforeDelete;
-            _applicationEvents.SheetChange += OnSheetChange;
             _applicationEvents.SheetActivate += OnSheetActivate;
             _applicationEvents.SheetDeactivate += OnSheetDeactivate;
             _applicationEvents.WorkbookNewSheet += OnWorkbookNewSheet;
@@ -1323,12 +1399,10 @@ namespace XlHub.Services
             {
                 _applicationEvents.WorkbookOpen -= OnWorkbookOpen;
                 _applicationEvents.NewWorkbook -= OnNewWorkbook;
-                _applicationEvents.WorkbookBeforeSave -= OnWorkbookBeforeSave;
                 _applicationEvents.WorkbookBeforeClose -= OnWorkbookBeforeClose;
                 _applicationEvents.WorkbookActivate -= OnWorkbookActivate;
                 _applicationEvents.WorkbookAfterSave -= OnWorkbookAfterSave;
                 _applicationEvents.SheetBeforeDelete -= OnSheetBeforeDelete;
-                _applicationEvents.SheetChange -= OnSheetChange;
                 _applicationEvents.SheetActivate -= OnSheetActivate;
                 _applicationEvents.SheetDeactivate -= OnSheetDeactivate;
                 _applicationEvents.WorkbookNewSheet -= OnWorkbookNewSheet;
@@ -2130,193 +2204,6 @@ namespace XlHub.Services
             }
         }
 
-        private NoteCellLocation TryResolveNoteNamedRange(
-            Excel.Workbook workbook,
-            string namedRangeName,
-            out Excel.Range targetRange)
-        {
-            targetRange = null;
-
-            if (workbook == null || string.IsNullOrWhiteSpace(namedRangeName))
-            {
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotRequested);
-            }
-
-            var workbookName = FindWorkbookName(workbook, namedRangeName);
-            if (workbookName == null)
-            {
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.NotFound);
-            }
-
-            try
-            {
-                targetRange = GetFirstCell(workbookName.RefersToRange as Excel.Range);
-                return targetRange == null
-                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.Failed)
-                    : CreateLocationFromRange(targetRange);
-            }
-            catch (COMException exception)
-            {
-                return NameRefersToInvalidReference(workbookName)
-                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.InvalidReference, error: exception)
-                    : new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(TryResolveNoteNamedRange), exception);
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
-            }
-        }
-
-        private static Excel.Name FindWorkbookName(Excel.Workbook workbook, string namedRangeName)
-        {
-            if (workbook == null || string.IsNullOrWhiteSpace(namedRangeName))
-            {
-                return null;
-            }
-
-            try
-            {
-                return workbook.Names.Item(namedRangeName) as Excel.Name;
-            }
-            catch (Exception)
-            {
-            }
-
-            try
-            {
-                foreach (Excel.Name workbookName in workbook.Names)
-                {
-                    try
-                    {
-                        if (string.Equals(workbookName.Name, namedRangeName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return workbookName;
-                        }
-                    }
-                    catch (Exception)
-                    {
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
-
-            return null;
-        }
-
-        private static void TryDeleteWorkbookName(Excel.Workbook workbook, string namedRangeName)
-        {
-            try
-            {
-                var workbookName = FindWorkbookName(workbook, namedRangeName);
-                workbookName?.Delete();
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(TryDeleteWorkbookName), exception);
-            }
-        }
-
-        private static Excel.Range GetFirstCell(Excel.Range range)
-        {
-            if (range == null)
-            {
-                return null;
-            }
-
-            try
-            {
-                dynamic cells = range.Cells;
-                return cells[1, 1] as Excel.Range;
-            }
-            catch (Exception)
-            {
-                return range;
-            }
-        }
-
-        private static NoteCellLocation CreateLocationFromRange(Excel.Range range)
-        {
-            if (range == null)
-            {
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed);
-            }
-
-            try
-            {
-                var worksheet = range.Worksheet as Excel.Worksheet;
-                var sheetName = worksheet?.Name ?? string.Empty;
-                dynamic rangeDynamic = range;
-                var cellAddress = rangeDynamic.Address[false, false, Excel.XlReferenceStyle.xlA1] as string;
-                return string.IsNullOrWhiteSpace(sheetName) || string.IsNullOrWhiteSpace(cellAddress)
-                    ? new NoteCellLocation(NoteNamedRangeResolveStatus.Failed)
-                    : new NoteCellLocation(NoteNamedRangeResolveStatus.Resolved, sheetName, cellAddress);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(CreateLocationFromRange), exception);
-                return new NoteCellLocation(NoteNamedRangeResolveStatus.Failed, error: exception);
-            }
-        }
-
-        private static bool NameRefersToInvalidReference(Excel.Name workbookName)
-        {
-            try
-            {
-                var refersTo = workbookName?.RefersTo as string;
-                return !string.IsNullOrWhiteSpace(refersTo) &&
-                       refersTo.IndexOf("#REF!", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        private static InvalidOperationException CreateNamedRangeActivationException(NoteCellLocation location)
-        {
-            switch (location?.Status ?? NoteNamedRangeResolveStatus.Failed)
-            {
-                case NoteNamedRangeResolveStatus.NotFound:
-                    return new InvalidOperationException("The named range saved with this note could not be found.");
-                case NoteNamedRangeResolveStatus.InvalidReference:
-                    return new InvalidOperationException("The cell saved with this note was deleted.");
-                default:
-                    return new InvalidOperationException("The named range saved with this note could not be resolved.");
-            }
-        }
-
-        private static string BuildNoteNamedRangeName(string noteId)
-        {
-            var source = string.IsNullOrWhiteSpace(noteId)
-                ? Guid.NewGuid().ToString("N")
-                : noteId.Trim();
-            var characters = source
-                .Select(character => char.IsLetterOrDigit(character) || character == '_' ? character : '_')
-                .ToArray();
-            var suffix = new string(characters).Trim('_');
-            if (string.IsNullOrWhiteSpace(suffix))
-            {
-                suffix = Guid.NewGuid().ToString("N");
-            }
-
-            return NoteNamedRangePrefix + suffix;
-        }
-
-        private static string BuildRefersToFormula(Excel.Worksheet worksheet, Excel.Range range)
-        {
-            dynamic rangeDynamic = range;
-            var address = rangeDynamic.Address[true, true, Excel.XlReferenceStyle.xlA1, false] as string;
-            return "=" + QuoteWorksheetName(worksheet?.Name) + "!" + address;
-        }
-
-        private static string QuoteWorksheetName(string sheetName)
-        {
-            return "'" + (sheetName ?? string.Empty).Replace("'", "''") + "'";
-        }
-
         private void OnPaneStateChanged(object sender, PaneStateChangedEventArgs e)
         {
             if (e.ChangeKind == PaneStateChangeKind.WorkbookShortcutKeys)
@@ -2345,7 +2232,8 @@ namespace XlHub.Services
                 state.SearchShortcutKey ?? PaneState.DefaultSearchShortcutKey,
                 state.FitShapeTextShortcutKey ?? PaneState.DefaultFitShapeTextShortcutKey,
                 state.HubPanelShortcutKey ?? PaneState.DefaultHubPanelShortcutKey,
-                state.NavigatorTabShortcutKey ?? PaneState.DefaultNavigatorTabShortcutKey);
+                state.NavigatorTabShortcutKey ?? PaneState.DefaultNavigatorTabShortcutKey,
+                state.VisualBookmarkShortcutKey ?? PaneState.DefaultVisualBookmarkShortcutKey);
         }
 
         private void UpdateNativeSheetMetadataWatcherState(bool isPaneVisible, bool queueImmediateCheck)
@@ -2810,48 +2698,11 @@ namespace XlHub.Services
             }
         }
 
-        private void RaiseWorkbookNotesMigrationRequested(WorkbookNotesMigrationEventArgs eventArgs)
-        {
-            var eventHandler = WorkbookNotesMigrationRequested;
-            if (eventHandler == null)
-            {
-                return;
-            }
-
-            foreach (EventHandler<WorkbookNotesMigrationEventArgs> handler in eventHandler.GetInvocationList())
-            {
-                try
-                {
-                    handler(this, eventArgs);
-                }
-                catch (Exception exception)
-                {
-                    ExcelInteropTrace.TraceComError(nameof(WorkbookNotesMigrationRequested), exception);
-                }
-            }
-        }
-
-        private void RaiseWorkbookNoteLocationsChanged() =>
-            RaiseEventSafely(WorkbookNoteLocationsChanged, nameof(WorkbookNoteLocationsChanged));
-
         private void OnWorkbookOpen(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
 
         private void OnNewWorkbook(Excel.Workbook workbook) =>
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
-
-        private void OnWorkbookBeforeSave(Excel.Workbook workbook, bool saveAsUi, ref bool cancel)
-        {
-            try
-            {
-                _pendingWorkbookBeforeSaveNotesGroupKey = ResolveNotesGroupKey(workbook);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(OnWorkbookBeforeSave), exception);
-                _pendingWorkbookBeforeSaveNotesGroupKey = null;
-            }
-        }
 
         private void OnWorkbookBeforeClose(Excel.Workbook workbook, ref bool cancel)
         {
@@ -2891,23 +2742,11 @@ namespace XlHub.Services
 
         private void OnWorkbookAfterSave(Excel.Workbook workbook, bool success)
         {
-            if (success)
-            {
-                TryMigrateWorkbookNotesAfterSave(workbook);
-            }
-            else
-            {
-                _pendingWorkbookBeforeSaveNotesGroupKey = null;
-            }
-
             InvalidateCatalog(CatalogInvalidation.WorkbookCatalog);
         }
 
         private void OnSheetBeforeDelete(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.SheetCatalog | CatalogInvalidation.ActiveContext);
-
-        private void OnSheetChange(object sheet, Excel.Range target) =>
-            RaiseWorkbookNoteLocationsChanged();
 
         private void OnSheetActivate(object sheet) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
@@ -2960,55 +2799,6 @@ namespace XlHub.Services
 
         private void OnWindowResize(Excel.Workbook workbook, Excel.Window window) =>
             InvalidateCatalog(CatalogInvalidation.ActiveContext);
-
-        private void TryMigrateWorkbookNotesAfterSave(Excel.Workbook workbook)
-        {
-            var sourceNotesGroupKey = _pendingWorkbookBeforeSaveNotesGroupKey;
-            _pendingWorkbookBeforeSaveNotesGroupKey = null;
-
-            if (workbook == null || string.IsNullOrWhiteSpace(sourceNotesGroupKey))
-            {
-                return;
-            }
-
-            try
-            {
-                var fullPath = GetWorkbookFullPathOrNull(workbook);
-                var destinationNotesGroupKey = ExcelWorkbookIdentity.BuildNotesGroupKey(workbook.Name, fullPath);
-                if (ExcelWorkbookIdentity.EqualsKey(sourceNotesGroupKey, destinationNotesGroupKey))
-                {
-                    return;
-                }
-
-                RaiseWorkbookNotesMigrationRequested(
-                    new WorkbookNotesMigrationEventArgs(
-                        sourceNotesGroupKey,
-                        destinationNotesGroupKey,
-                        workbook.Name,
-                        fullPath));
-                _workbookNotesStoreService.MigrateWorkbookNotes(
-                    sourceNotesGroupKey,
-                    destinationNotesGroupKey,
-                    workbook.Name,
-                    fullPath);
-            }
-            catch (Exception exception)
-            {
-                ExcelInteropTrace.TraceComError(nameof(TryMigrateWorkbookNotesAfterSave), exception);
-            }
-        }
-
-        private static string ResolveNotesGroupKey(Excel.Workbook workbook)
-        {
-            if (workbook == null)
-            {
-                return null;
-            }
-
-            return ExcelWorkbookIdentity.BuildNotesGroupKey(
-                workbook.Name,
-                GetWorkbookFullPathOrNull(workbook));
-        }
 
         private static string GetWorkbookFullPathOrNull(Excel.Workbook workbook)
         {

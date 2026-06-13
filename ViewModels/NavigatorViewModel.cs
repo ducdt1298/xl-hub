@@ -43,7 +43,7 @@ namespace XlHub.ViewModels
         public NavigatorViewModel(
             ExcelInteropService excelService,
             PaneStateService paneStateService,
-            WorkbookNotesStoreService notesStoreService,
+            VisualBookmarkStoreService bookmarkStore,
             WorkspaceStoreService workspaceStoreService)
         {
             _excelService = excelService;
@@ -53,7 +53,7 @@ namespace XlHub.ViewModels
             Workbooks = new ObservableCollection<WorkbookItem>();
             Sheets = new ObservableCollection<SheetItem>();
             Search = new SearchViewModel(_excelService);
-            Notes = new NotesViewModel(_excelService, notesStoreService);
+            Bookmarks = new VisualBookmarksViewModel(_excelService, bookmarkStore, paneStateService);
             Workspaces = new WorkspacesViewModel(_excelService, workspaceStoreService);
 
             SwitchWorkbookCommand = new RelayCommand(
@@ -130,7 +130,7 @@ namespace XlHub.ViewModels
 
         public SearchViewModel Search { get; }
 
-        public NotesViewModel Notes { get; }
+        public VisualBookmarksViewModel Bookmarks { get; }
 
         public WorkspacesViewModel Workspaces { get; }
 
@@ -614,7 +614,7 @@ namespace XlHub.ViewModels
             _paneStateService.StateChanged -= OnPaneStateChanged;
             SetContextTargetSheet(null);
             Search.Dispose();
-            Notes.Dispose();
+            Bookmarks.Dispose();
             Workspaces.Dispose();
         }
 

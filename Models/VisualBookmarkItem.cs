@@ -1,21 +1,21 @@
-using System;
 using System.Globalization;
 using XlHub.ViewModels;
 
 namespace XlHub.Models
 {
-    internal sealed class WorkbookNoteItem : BaseViewModel
+    internal sealed class VisualBookmarkItem : BaseViewModel
     {
         private string _id;
         private string _title;
-        private string _body;
         private string _workbookKey;
         private string _workbookName;
+        private string _workbookFullPath;
         private string _sheetName;
         private string _cellAddress;
-        private string _namedRangeName;
-        private DateTime _createdAtUtc;
-        private DateTime _updatedAtUtc;
+        private string _thumbnailFilePath;
+        private bool _isDragSource;
+        private bool _isDropInsertBefore;
+        private bool _isDropInsertAfter;
 
         public string Id
         {
@@ -35,12 +35,6 @@ namespace XlHub.Models
             }
         }
 
-        public string Body
-        {
-            get => _body;
-            set => SetProperty(ref _body, value);
-        }
-
         public string WorkbookKey
         {
             get => _workbookKey;
@@ -50,7 +44,19 @@ namespace XlHub.Models
         public string WorkbookName
         {
             get => _workbookName;
-            set => SetProperty(ref _workbookName, value);
+            set
+            {
+                if (SetProperty(ref _workbookName, value))
+                {
+                    OnPropertyChanged(nameof(LocationText));
+                }
+            }
+        }
+
+        public string WorkbookFullPath
+        {
+            get => _workbookFullPath;
+            set => SetProperty(ref _workbookFullPath, value);
         }
 
         public string SheetName
@@ -61,6 +67,7 @@ namespace XlHub.Models
                 if (SetProperty(ref _sheetName, value))
                 {
                     OnPropertyChanged(nameof(LocationText));
+                    OnPropertyChanged(nameof(DisplayTitle));
                 }
             }
         }
@@ -73,40 +80,44 @@ namespace XlHub.Models
                 if (SetProperty(ref _cellAddress, value))
                 {
                     OnPropertyChanged(nameof(LocationText));
+                    OnPropertyChanged(nameof(DisplayTitle));
                 }
             }
         }
 
-        public string NamedRangeName
+        public bool IsDragSource
         {
-            get => _namedRangeName;
-            set => SetProperty(ref _namedRangeName, value);
+            get => _isDragSource;
+            set => SetProperty(ref _isDragSource, value);
         }
 
-        public DateTime CreatedAtUtc
+        public bool IsDropInsertBefore
         {
-            get => _createdAtUtc;
-            set => SetProperty(ref _createdAtUtc, value);
+            get => _isDropInsertBefore;
+            set => SetProperty(ref _isDropInsertBefore, value);
         }
 
-        public DateTime UpdatedAtUtc
+        public bool IsDropInsertAfter
         {
-            get => _updatedAtUtc;
+            get => _isDropInsertAfter;
+            set => SetProperty(ref _isDropInsertAfter, value);
+        }
+
+        public string ThumbnailFilePath
+        {
+            get => _thumbnailFilePath;
             set
             {
-                if (SetProperty(ref _updatedAtUtc, value))
+                if (SetProperty(ref _thumbnailFilePath, value))
                 {
-                    OnPropertyChanged(nameof(UpdatedAtDisplayText));
+                    OnPropertyChanged(nameof(HasThumbnail));
                 }
             }
         }
 
-        public string DisplayTitle =>
-            string.IsNullOrWhiteSpace(Title)
-                ? "Untitled note"
-                : Title.Trim();
+        public bool HasThumbnail => !string.IsNullOrEmpty(ThumbnailFilePath);
 
-        public string LocationText
+        public string CellReference
         {
             get
             {
@@ -116,9 +127,16 @@ namespace XlHub.Models
             }
         }
 
-        public string UpdatedAtDisplayText =>
-            UpdatedAtUtc == DateTime.MinValue
-                ? string.Empty
-                : UpdatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        public string LocationText
+        {
+            get
+            {
+                var workbookName = string.IsNullOrWhiteSpace(WorkbookName) ? "Unknown workbook" : WorkbookName;
+                return string.Format(CultureInfo.CurrentCulture, "{0} — {1}", workbookName, CellReference);
+            }
+        }
+
+        public string DisplayTitle =>
+            string.IsNullOrWhiteSpace(Title) ? CellReference : Title.Trim();
     }
 }

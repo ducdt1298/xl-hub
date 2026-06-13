@@ -88,6 +88,7 @@ namespace XlHub
                 var snapshot = new NavigatorSettingsSnapshot
                 {
                     WorkbookMonitorMode = currentState.WorkbookMonitorMode,
+                    BookmarkThumbnailSize = currentState.BookmarkThumbnailSize,
                     NextWorkbookKey = currentState.NextWorkbookKey,
                     PrevWorkbookKey = currentState.PrevWorkbookKey,
                     LinkedWorkbookKey = currentState.LinkedWorkbookKey,
@@ -96,14 +97,14 @@ namespace XlHub
                     FitShapeTextShortcutKey = currentState.FitShapeTextShortcutKey,
                     HubPanelShortcutKey = currentState.HubPanelShortcutKey,
                     NavigatorTabShortcutKey = currentState.NavigatorTabShortcutKey,
+                    VisualBookmarkShortcutKey = currentState.VisualBookmarkShortcutKey,
                     WorkbookSyncClosePolicy = currentState.WorkbookSyncClosePolicy,
                     PanelPositionMode = currentState.PanelPositionMode,
                     PerMonitorVisibility = currentState.PerMonitorVisibility,
                     ShowPerformanceMonitor = currentState.ShowPerformanceMonitor,
                     PerformanceMonitorIntervalSeconds = currentState.PerformanceMonitorIntervalSeconds,
-                    ShowNotesTab = currentState.ShowNotesTab,
+                    ShowBookmarksTab = currentState.ShowBookmarksTab,
                     ShowWorkspacesTab = currentState.ShowWorkspacesTab,
-                    UseNamedRangesForNotes = currentState.UseNamedRangesForNotes,
                     ShowCopyQaReference = currentState.ShowCopyQaReference
                 };
                 var dialog = new NavigatorSettingsWindow(snapshot);
@@ -122,6 +123,7 @@ namespace XlHub
                     }
 
                     paneStateService.UpdateWorkbookMonitorMode(result.WorkbookMonitorMode);
+                    paneStateService.UpdateBookmarkThumbnailSize(result.BookmarkThumbnailSize);
                     if (!string.Equals(result.NextWorkbookKey, currentState.NextWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.PrevWorkbookKey, currentState.PrevWorkbookKey, StringComparison.Ordinal) ||
                         !string.Equals(result.LinkedWorkbookKey, currentState.LinkedWorkbookKey, StringComparison.Ordinal) ||
@@ -129,7 +131,8 @@ namespace XlHub
                         !string.Equals(result.SearchShortcutKey, currentState.SearchShortcutKey, StringComparison.Ordinal) ||
                         !string.Equals(result.FitShapeTextShortcutKey, currentState.FitShapeTextShortcutKey, StringComparison.Ordinal) ||
                         !string.Equals(result.HubPanelShortcutKey, currentState.HubPanelShortcutKey, StringComparison.Ordinal) ||
-                        !string.Equals(result.NavigatorTabShortcutKey, currentState.NavigatorTabShortcutKey, StringComparison.Ordinal))
+                        !string.Equals(result.NavigatorTabShortcutKey, currentState.NavigatorTabShortcutKey, StringComparison.Ordinal) ||
+                        !string.Equals(result.VisualBookmarkShortcutKey, currentState.VisualBookmarkShortcutKey, StringComparison.Ordinal))
                     {
                         paneStateService.UpdateWorkbookShortcutKeys(
                             result.NextWorkbookKey,
@@ -139,7 +142,8 @@ namespace XlHub
                             result.SearchShortcutKey,
                             result.FitShapeTextShortcutKey,
                             result.HubPanelShortcutKey,
-                            result.NavigatorTabShortcutKey);
+                            result.NavigatorTabShortcutKey,
+                            result.VisualBookmarkShortcutKey);
                     }
 
                     paneStateService.UpdateWorkbookSyncClosePolicy(result.WorkbookSyncClosePolicy);
@@ -147,9 +151,8 @@ namespace XlHub
                     paneStateService.UpdatePerMonitorVisibility(result.PerMonitorVisibility);
                     paneStateService.UpdateShowPerformanceMonitor(result.ShowPerformanceMonitor);
                     paneStateService.UpdatePerformanceMonitorIntervalSeconds(result.PerformanceMonitorIntervalSeconds);
-                    paneStateService.UpdateShowNotesTab(result.ShowNotesTab);
+                    paneStateService.UpdateShowBookmarksTab(result.ShowBookmarksTab);
                     paneStateService.UpdateShowWorkspacesTab(result.ShowWorkspacesTab);
-                    paneStateService.UpdateUseNamedRangesForNotes(result.UseNamedRangesForNotes);
                     paneStateService.UpdateShowCopyQaReference(result.ShowCopyQaReference);
                     InvalidateRibbon();
                 }
@@ -202,6 +205,11 @@ namespace XlHub
         public void OnGoToClicked(IRibbonControl control)
         {
             AddInContext.ExcelService?.OpenGoToDialog();
+        }
+
+        public void OnPinBookmarkClicked(IRibbonControl control)
+        {
+            AddInContext.ExcelService?.CaptureVisualBookmarkFromShortcut();
         }
 
         public void OnFitShapeTextClicked(IRibbonControl control)

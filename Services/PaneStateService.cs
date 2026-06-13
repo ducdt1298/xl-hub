@@ -73,14 +73,6 @@ namespace XlHub.Services
                 sourceWindowHandle);
         }
 
-        public void UpdateNotesPaneRatio(double notesPaneRatio, int? sourceWindowHandle = null)
-        {
-            UpdateState(
-                state => state.NotesPaneRatio = Math.Max(PaneState.MinNotesPaneRatio, Math.Min(PaneState.MaxNotesPaneRatio, notesPaneRatio)),
-                PaneStateChangeKind.NotesPaneRatio,
-                sourceWindowHandle);
-        }
-
         public void UpdateWorkbookOrder(IReadOnlyList<string> workbookOrder)
         {
             UpdateState(
@@ -99,7 +91,7 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey)
+        public void UpdateWorkbookShortcutKeys(string nextKey, string prevKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey, string visualBookmarkKey)
         {
             UpdateState(
                 state =>
@@ -128,6 +120,9 @@ namespace XlHub.Services
                     state.NavigatorTabShortcutKey = string.IsNullOrWhiteSpace(navigatorTabKey)
                         ? PaneState.DefaultNavigatorTabShortcutKey
                         : navigatorTabKey;
+                    state.VisualBookmarkShortcutKey = string.IsNullOrWhiteSpace(visualBookmarkKey)
+                        ? PaneState.DefaultVisualBookmarkShortcutKey
+                        : visualBookmarkKey;
                 },
                 PaneStateChangeKind.WorkbookShortcutKeys,
                 null);
@@ -191,11 +186,28 @@ namespace XlHub.Services
                 sourceWindowHandle);
         }
 
-        public void UpdateShowNotesTab(bool enabled)
+        public void UpdateShowBookmarksTab(bool enabled)
         {
             UpdateState(
-                state => state.ShowNotesTab = enabled,
-                PaneStateChangeKind.ShowNotesTab,
+                state => state.ShowBookmarksTab = enabled,
+                PaneStateChangeKind.ShowBookmarksTab,
+                null);
+        }
+
+        public void UpdateBookmarksShowCurrentWorkbookOnly(bool enabled)
+        {
+            UpdateState(
+                state => state.BookmarksShowCurrentWorkbookOnly = enabled,
+                PaneStateChangeKind.BookmarksShowCurrentWorkbookOnly,
+                null);
+        }
+
+        public void UpdateBookmarkThumbnailSize(BookmarkThumbnailSize size)
+        {
+            UpdateState(
+                state => state.BookmarkThumbnailSize =
+                    Enum.IsDefined(typeof(BookmarkThumbnailSize), size) ? size : BookmarkThumbnailSize.Medium,
+                PaneStateChangeKind.BookmarkThumbnailSize,
                 null);
         }
 
@@ -204,14 +216,6 @@ namespace XlHub.Services
             UpdateState(
                 state => state.ShowWorkspacesTab = enabled,
                 PaneStateChangeKind.ShowWorkspacesTab,
-                null);
-        }
-
-        public void UpdateUseNamedRangesForNotes(bool enabled)
-        {
-            UpdateState(
-                state => state.UseNamedRangesForNotes = enabled,
-                PaneStateChangeKind.UseNamedRangesForNotes,
                 null);
         }
 
@@ -388,11 +392,19 @@ namespace XlHub.Services
         PerMonitor = 1
     }
 
+    internal enum BookmarkThumbnailSize
+    {
+        None = 0,
+        Small = 1,
+        Medium = 2,
+        Large = 3
+    }
+
     internal static class NavigatorTabKeys
     {
         public const string Navigator = "navigator";
         public const string Search = "search";
-        public const string Notes = "notes";
+        public const string Bookmarks = "bookmarks";
         public const string Workspaces = "workspaces";
 
         public static string Normalize(string key)
@@ -406,8 +418,8 @@ namespace XlHub.Services
             {
                 case Search:
                     return Search;
-                case Notes:
-                    return Notes;
+                case Bookmarks:
+                    return Bookmarks;
                 case Workspaces:
                     return Workspaces;
                 default:
@@ -422,7 +434,7 @@ namespace XlHub.Services
                 case 1:
                     return Search;
                 case 2:
-                    return Notes;
+                    return Bookmarks;
                 default:
                     return Navigator;
             }
@@ -436,7 +448,6 @@ namespace XlHub.Services
         PaneWidth,
         ShowHiddenSheets,
         WorkbookPaneRatio,
-        NotesPaneRatio,
         WorkbookOrder,
         WorkbookMonitorMode,
         WorkbookShortcutKeys,
@@ -447,9 +458,10 @@ namespace XlHub.Services
         MonitorDockPosition,
         PerMonitorVisibility,
         MonitorVisibility,
-        ShowNotesTab,
+        ShowBookmarksTab,
+        BookmarksShowCurrentWorkbookOnly,
+        BookmarkThumbnailSize,
         ShowWorkspacesTab,
-        UseNamedRangesForNotes,
         ShowPerformanceMonitor,
         PerformanceMonitorIntervalSeconds,
         ShowCopyQaReference
@@ -473,8 +485,6 @@ namespace XlHub.Services
         internal const int MinPaneWidth = 220;
         internal const double MinWorkbookPaneRatio = 0.15;
         internal const double MaxWorkbookPaneRatio = 0.85;
-        internal const double MinNotesPaneRatio = 0.30;
-        internal const double MaxNotesPaneRatio = 0.75;
         internal const double RatioComparisonEpsilon = 0.0001;
         internal const string DefaultNextWorkbookKey = "%2";
         internal const string DefaultPrevWorkbookKey = "%1";
@@ -484,6 +494,7 @@ namespace XlHub.Services
         internal const string DefaultFitShapeTextShortcutKey = "^%f";
         internal const string DefaultHubPanelShortcutKey = "%h";
         internal const string DefaultNavigatorTabShortcutKey = "%n";
+        internal const string DefaultVisualBookmarkShortcutKey = "^+b";
         internal const string DefaultSelectedTabKey = NavigatorTabKeys.Navigator;
         internal const int DefaultPerformanceMonitorIntervalSeconds = 5;
         internal const int MinPerformanceMonitorIntervalSeconds = 1;
@@ -501,8 +512,6 @@ namespace XlHub.Services
         public int PaneWidth { get; set; } = 320;
 
         public double WorkbookPaneRatio { get; set; } = 0.4;
-
-        public double NotesPaneRatio { get; set; } = 0.58;
 
         public string[] WorkbookOrder { get; set; } = Array.Empty<string>();
 
@@ -524,6 +533,8 @@ namespace XlHub.Services
 
         public string NavigatorTabShortcutKey { get; set; } = DefaultNavigatorTabShortcutKey;
 
+        public string VisualBookmarkShortcutKey { get; set; } = DefaultVisualBookmarkShortcutKey;
+
         public WorkbookSyncGroup[] WorkbookSyncGroups { get; set; } = Array.Empty<WorkbookSyncGroup>();
 
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; } = WorkbookSyncClosePolicy.BreakSync;
@@ -540,11 +551,13 @@ namespace XlHub.Services
         public Dictionary<string, bool> MonitorVisibility { get; set; }
             = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        public bool ShowNotesTab { get; set; } = true;
+        public bool ShowBookmarksTab { get; set; } = true;
+
+        public bool BookmarksShowCurrentWorkbookOnly { get; set; }
+
+        public BookmarkThumbnailSize BookmarkThumbnailSize { get; set; } = BookmarkThumbnailSize.Medium;
 
         public bool ShowWorkspacesTab { get; set; } = true;
-
-        public bool UseNamedRangesForNotes { get; set; } = true;
 
         public bool ShowPerformanceMonitor { get; set; } = true;
 
@@ -561,7 +574,6 @@ namespace XlHub.Services
                 DockPosition = DockPosition,
                 PaneWidth = PaneWidth,
                 WorkbookPaneRatio = WorkbookPaneRatio,
-                NotesPaneRatio = NotesPaneRatio,
                 WorkbookOrder = WorkbookOrder?.ToArray() ?? Array.Empty<string>(),
                 WorkbookMonitorMode = WorkbookMonitorMode,
                 NextWorkbookKey = NextWorkbookKey,
@@ -572,6 +584,7 @@ namespace XlHub.Services
                 FitShapeTextShortcutKey = FitShapeTextShortcutKey,
                 HubPanelShortcutKey = HubPanelShortcutKey,
                 NavigatorTabShortcutKey = NavigatorTabShortcutKey,
+                VisualBookmarkShortcutKey = VisualBookmarkShortcutKey,
                 WorkbookSyncGroups = WorkbookSyncGroups?.ToArray() ?? Array.Empty<WorkbookSyncGroup>(),
                 WorkbookSyncClosePolicy = WorkbookSyncClosePolicy,
                 SelectedTabKey = SelectedTabKey,
@@ -583,9 +596,10 @@ namespace XlHub.Services
                 MonitorVisibility = new Dictionary<string, bool>(
                     MonitorVisibility ?? new Dictionary<string, bool>(),
                     StringComparer.OrdinalIgnoreCase),
-                ShowNotesTab = ShowNotesTab,
+                ShowBookmarksTab = ShowBookmarksTab,
+                BookmarksShowCurrentWorkbookOnly = BookmarksShowCurrentWorkbookOnly,
+                BookmarkThumbnailSize = BookmarkThumbnailSize,
                 ShowWorkspacesTab = ShowWorkspacesTab,
-                UseNamedRangesForNotes = UseNamedRangesForNotes,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
                 ShowCopyQaReference = ShowCopyQaReference
@@ -600,7 +614,6 @@ namespace XlHub.Services
                    DockPosition == other.DockPosition &&
                    PaneWidth == other.PaneWidth &&
                    Math.Abs(WorkbookPaneRatio - other.WorkbookPaneRatio) < RatioComparisonEpsilon &&
-                   Math.Abs(NotesPaneRatio - other.NotesPaneRatio) < RatioComparisonEpsilon &&
                    WorkbookOrder.SequenceEqual(other.WorkbookOrder ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) &&
                    WorkbookMonitorMode == other.WorkbookMonitorMode &&
                    string.Equals(NextWorkbookKey, other.NextWorkbookKey, StringComparison.Ordinal) &&
@@ -611,6 +624,7 @@ namespace XlHub.Services
                    string.Equals(FitShapeTextShortcutKey, other.FitShapeTextShortcutKey, StringComparison.Ordinal) &&
                    string.Equals(HubPanelShortcutKey, other.HubPanelShortcutKey, StringComparison.Ordinal) &&
                    string.Equals(NavigatorTabShortcutKey, other.NavigatorTabShortcutKey, StringComparison.Ordinal) &&
+                   string.Equals(VisualBookmarkShortcutKey, other.VisualBookmarkShortcutKey, StringComparison.Ordinal) &&
                    WorkbookSyncGroupsEqual(WorkbookSyncGroups, other.WorkbookSyncGroups) &&
                    WorkbookSyncClosePolicy == other.WorkbookSyncClosePolicy &&
                    string.Equals(SelectedTabKey, other.SelectedTabKey, StringComparison.OrdinalIgnoreCase) &&
@@ -618,9 +632,10 @@ namespace XlHub.Services
                    MonitorDockPositionsEqual(MonitorDockPositions, other.MonitorDockPositions) &&
                    PerMonitorVisibility == other.PerMonitorVisibility &&
                    MonitorVisibilityEqual(MonitorVisibility, other.MonitorVisibility) &&
-                   ShowNotesTab == other.ShowNotesTab &&
+                   ShowBookmarksTab == other.ShowBookmarksTab &&
+                   BookmarksShowCurrentWorkbookOnly == other.BookmarksShowCurrentWorkbookOnly &&
+                   BookmarkThumbnailSize == other.BookmarkThumbnailSize &&
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
-                   UseNamedRangesForNotes == other.UseNamedRangesForNotes &&
                    ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
                    PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds &&
                    ShowCopyQaReference == other.ShowCopyQaReference;
@@ -676,11 +691,6 @@ namespace XlHub.Services
                 {
                     state.WorkbookPaneRatio = Math.Max(MinWorkbookPaneRatio, Math.Min(MaxWorkbookPaneRatio, ratio));
                 }
-                else if (key.Equals(nameof(NotesPaneRatio), StringComparison.OrdinalIgnoreCase) &&
-                         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var notesRatio))
-                {
-                    state.NotesPaneRatio = Math.Max(MinNotesPaneRatio, Math.Min(MaxNotesPaneRatio, notesRatio));
-                }
                 else if (key.Equals(nameof(WorkbookOrder), StringComparison.OrdinalIgnoreCase))
                 {
                     state.WorkbookOrder = value
@@ -734,6 +744,11 @@ namespace XlHub.Services
                          !string.IsNullOrWhiteSpace(value))
                 {
                     state.NavigatorTabShortcutKey = value;
+                }
+                else if (key.Equals(nameof(VisualBookmarkShortcutKey), StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(value))
+                {
+                    state.VisualBookmarkShortcutKey = value;
                 }
                 else if (key.Equals(nameof(WorkbookSyncGroups), StringComparison.OrdinalIgnoreCase))
                 {
@@ -791,20 +806,26 @@ namespace XlHub.Services
                         }
                     }
                 }
-                else if (key.Equals(nameof(ShowNotesTab), StringComparison.OrdinalIgnoreCase) &&
-                         bool.TryParse(value, out var showNotesTab))
+                else if (key.Equals(nameof(ShowBookmarksTab), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var showBookmarksTab))
                 {
-                    state.ShowNotesTab = showNotesTab;
+                    state.ShowBookmarksTab = showBookmarksTab;
+                }
+                else if (key.Equals(nameof(BookmarksShowCurrentWorkbookOnly), StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(value, out var bookmarksCurrentOnly))
+                {
+                    state.BookmarksShowCurrentWorkbookOnly = bookmarksCurrentOnly;
+                }
+                else if (key.Equals(nameof(BookmarkThumbnailSize), StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var thumbnailSize) &&
+                         Enum.IsDefined(typeof(BookmarkThumbnailSize), thumbnailSize))
+                {
+                    state.BookmarkThumbnailSize = (BookmarkThumbnailSize)thumbnailSize;
                 }
                 else if (key.Equals(nameof(ShowWorkspacesTab), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var showWorkspacesTab))
                 {
                     state.ShowWorkspacesTab = showWorkspacesTab;
-                }
-                else if (key.Equals(nameof(UseNamedRangesForNotes), StringComparison.OrdinalIgnoreCase) &&
-                         bool.TryParse(value, out var useNamedRangesForNotes))
-                {
-                    state.UseNamedRangesForNotes = useNamedRangesForNotes;
                 }
                 else if (key.Equals(nameof(ShowPerformanceMonitor), StringComparison.OrdinalIgnoreCase) &&
                          bool.TryParse(value, out var showPerformanceMonitor))
@@ -848,7 +869,6 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(DockPosition)}={DockPosition}")
                 .AppendLine($"{nameof(PaneWidth)}={PaneWidth.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookPaneRatio)}={WorkbookPaneRatio.ToString(CultureInfo.InvariantCulture)}")
-                .AppendLine($"{nameof(NotesPaneRatio)}={NotesPaneRatio.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(WorkbookOrder)}={SerializeWorkbookOrder()}")
                 .AppendLine($"{nameof(WorkbookMonitorMode)}={((int)WorkbookMonitorMode).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(NextWorkbookKey)}={NextWorkbookKey}")
@@ -859,6 +879,7 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(FitShapeTextShortcutKey)}={FitShapeTextShortcutKey}")
                 .AppendLine($"{nameof(HubPanelShortcutKey)}={HubPanelShortcutKey}")
                 .AppendLine($"{nameof(NavigatorTabShortcutKey)}={NavigatorTabShortcutKey}")
+                .AppendLine($"{nameof(VisualBookmarkShortcutKey)}={VisualBookmarkShortcutKey}")
                 .AppendLine($"{nameof(WorkbookSyncGroups)}={SerializeWorkbookSyncGroups()}")
                 .AppendLine($"{nameof(WorkbookSyncClosePolicy)}={((int)WorkbookSyncClosePolicy).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(SelectedTabKey)}={NavigatorTabKeys.Normalize(SelectedTabKey)}")
@@ -866,9 +887,10 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(MonitorDockPositions)}={SerializeMonitorDockPositions()}")
                 .AppendLine($"{nameof(PerMonitorVisibility)}={PerMonitorVisibility}")
                 .AppendLine($"{nameof(MonitorVisibility)}={SerializeMonitorVisibility()}")
-                .AppendLine($"{nameof(ShowNotesTab)}={ShowNotesTab}")
+                .AppendLine($"{nameof(ShowBookmarksTab)}={ShowBookmarksTab}")
+                .AppendLine($"{nameof(BookmarksShowCurrentWorkbookOnly)}={BookmarksShowCurrentWorkbookOnly}")
+                .AppendLine($"{nameof(BookmarkThumbnailSize)}={((int)BookmarkThumbnailSize).ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(ShowWorkspacesTab)}={ShowWorkspacesTab}")
-                .AppendLine($"{nameof(UseNamedRangesForNotes)}={UseNamedRangesForNotes}")
                 .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
                 .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(ShowCopyQaReference)}={ShowCopyQaReference}")

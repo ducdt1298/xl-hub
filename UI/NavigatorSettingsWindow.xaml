@@ -245,26 +245,38 @@
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Notes">
+                                        <DataTrigger Binding="{Binding SelectedSectionKey}" Value="Bookmarks">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
 
-                            <TextBlock Text="Notes"
+                            <TextBlock Text="Bookmarks"
                                        Style="{StaticResource SettingsTitleTextStyle}" />
-                            <TextBlock Text="Control how notes stay linked to workbook cells."
+                            <TextBlock Text="Control how visual bookmarks appear in the Bookmarks tab."
                                        Style="{StaticResource SettingsSubtitleTextStyle}" />
 
                             <Border Style="{StaticResource SettingsCardStyle}">
-                                <StackPanel>
-                                    <CheckBox Content="Use named ranges for new cell-linked notes"
-                                              IsChecked="{Binding UseNamedRangesForNotes, Mode=TwoWay}"
-                                              Style="{StaticResource SettingsCheckBoxStyle}" />
-                                    <TextBlock Text="When enabled, new notes create hidden workbook names so their cell links follow row and column insertions or deletions."
-                                               Style="{StaticResource SettingsHelpTextStyle}" />
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0"
+                                               Text="Thumbnail size"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <StackPanel Grid.Column="1">
+                                        <ComboBox ItemsSource="{Binding BookmarkThumbnailSizeOptions}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectedValuePath="Value"
+                                                  SelectedValue="{Binding SelectedBookmarkThumbnailSize, Mode=TwoWay}"
+                                                  Style="{StaticResource SettingsComboBoxStyle}" />
+                                        <TextBlock Text="Choose the preview size shown for each bookmark, or hide thumbnails for a compact text-only list."
+                                                   Style="{StaticResource SettingsHelpTextStyle}" />
+                                    </StackPanel>
+                                </Grid>
                             </Border>
                         </StackPanel>
 
@@ -408,8 +420,8 @@
                                               IsEnabled="False"
                                               Style="{StaticResource SettingsCheckBoxStyle}"
                                               Margin="0,0,0,10" />
-                                    <CheckBox Content="Show Notes tab"
-                                              IsChecked="{Binding ShowNotesTab, Mode=TwoWay}"
+                                    <CheckBox Content="Show Bookmarks tab"
+                                              IsChecked="{Binding ShowBookmarksTab, Mode=TwoWay}"
                                               Style="{StaticResource SettingsCheckBoxStyle}"
                                               Margin="0,0,0,10" />
                                     <CheckBox Content="Show Workspaces tab"
@@ -530,6 +542,42 @@
                                         <Button Grid.Column="2"
                                                 Content="Reset"
                                                 Command="{Binding ResetNavigatorTabKeyCommand}"
+                                                MinWidth="58"
+                                                MinHeight="26" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Visual Bookmark"
+                                               Style="{StaticResource SettingsLabelTextStyle}" />
+                                    <TextBlock Text="Capture a thumbnail bookmark of the current cell from anywhere in Excel."
+                                               Style="{StaticResource SettingsHelpTextStyle}"
+                                               Margin="0,4,0,12" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="Visual Bookmark"
+                                                   Style="{StaticResource SettingsLabelTextStyle}" />
+                                        <TextBox x:Name="VisualBookmarkKeyBox"
+                                                 Grid.Column="1"
+                                                 Text="{Binding VisualBookmarkShortcutKeyDisplay, Mode=OneWay}"
+                                                 Tag="VisualBookmark"
+                                                 PreviewKeyDown="ShortcutKeyBox_PreviewKeyDown"
+                                                 GotFocus="ShortcutKeyBox_GotFocus"
+                                                 LostFocus="ShortcutKeyBox_LostFocus"
+                                                 Style="{StaticResource SettingsShortcutTextBoxStyle}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Content="Reset"
+                                                Command="{Binding ResetVisualBookmarkKeyCommand}"
                                                 MinWidth="58"
                                                 MinHeight="26" />
                                     </Grid>

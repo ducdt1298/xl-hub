@@ -25,64 +25,47 @@ namespace XlHub.Services
         public string CellAddress { get; }
     }
 
-    internal enum NoteNamedRangeResolveStatus
+    internal sealed class BookmarkCaptureResult
     {
-        NotRequested,
-        Resolved,
-        NotFound,
-        InvalidReference,
-        Failed
-    }
-
-    internal sealed class NoteCellLocation
-    {
-        public NoteCellLocation(
-            NoteNamedRangeResolveStatus status,
+        public BookmarkCaptureResult(
+            bool success,
+            string workbookKey = null,
+            string workbookName = null,
+            string workbookFullPath = null,
             string sheetName = null,
             string cellAddress = null,
-            Exception error = null)
+            byte[] thumbnailPng = null,
+            string failureReason = null)
         {
-            Status = status;
+            Success = success;
+            WorkbookKey = workbookKey;
+            WorkbookName = workbookName;
+            WorkbookFullPath = workbookFullPath;
             SheetName = sheetName;
             CellAddress = cellAddress;
-            Error = error;
+            ThumbnailPng = thumbnailPng;
+            FailureReason = failureReason;
         }
 
-        public NoteNamedRangeResolveStatus Status { get; }
+        public bool Success { get; }
 
-        public bool IsResolved => Status == NoteNamedRangeResolveStatus.Resolved;
+        public string WorkbookKey { get; }
+
+        public string WorkbookName { get; }
+
+        public string WorkbookFullPath { get; }
 
         public string SheetName { get; }
 
         public string CellAddress { get; }
 
-        public Exception Error { get; }
-    }
+        public byte[] ThumbnailPng { get; }
 
-    internal sealed class NoteNamedRangeCreationResult
-    {
-        public NoteNamedRangeCreationResult(
-            bool isSuccess,
-            string namedRangeName = null,
-            string sheetName = null,
-            string cellAddress = null,
-            Exception error = null)
+        public string FailureReason { get; }
+
+        public static BookmarkCaptureResult Failure(string reason)
         {
-            IsSuccess = isSuccess;
-            NamedRangeName = namedRangeName;
-            SheetName = sheetName;
-            CellAddress = cellAddress;
-            Error = error;
+            return new BookmarkCaptureResult(false, failureReason: reason);
         }
-
-        public bool IsSuccess { get; }
-
-        public string NamedRangeName { get; }
-
-        public string SheetName { get; }
-
-        public string CellAddress { get; }
-
-        public Exception Error { get; }
     }
 }

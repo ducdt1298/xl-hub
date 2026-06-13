@@ -36,7 +36,7 @@ namespace XlHub.UI.Controls
         internal void AttachWindowHandle(int windowHandle)
         {
             _windowHandle = windowHandle;
-            NotesTabPanel?.AttachWindowHandle(windowHandle);
+            BookmarksTabPanel?.AttachWindowHandle(windowHandle);
         }
 
         internal void MarkSharedPaneRatioDirty()
@@ -61,8 +61,6 @@ namespace XlHub.UI.Controls
                     RestoreTabInteractionAfterResize();
                 }
             }
-
-            NotesTabPanel?.ApplySharedNotesPaneRatioIfNeeded();
         }
 
         internal void RestoreTabInteractionAfterResize(bool restoreFocus = false)
@@ -99,7 +97,7 @@ namespace XlHub.UI.Controls
 
             if (_windowHandle.HasValue)
             {
-                NotesTabPanel?.AttachWindowHandle(_windowHandle.Value);
+                BookmarksTabPanel?.AttachWindowHandle(_windowHandle.Value);
             }
 
             AddInContext.PaneStateService.StateChanged -= PaneStateService_StateChanged;
@@ -180,7 +178,7 @@ namespace XlHub.UI.Controls
                 return;
             }
 
-            if (e.ChangeKind == PaneStateChangeKind.ShowNotesTab ||
+            if (e.ChangeKind == PaneStateChangeKind.ShowBookmarksTab ||
                 e.ChangeKind == PaneStateChangeKind.ShowWorkspacesTab)
             {
                 ApplyTabVisibility();
@@ -327,14 +325,14 @@ namespace XlHub.UI.Controls
         private void ApplyTabVisibility()
         {
             if (AddInContext.PaneStateService == null ||
-                NotesTabItem == null ||
+                BookmarksTabItem == null ||
                 WorkspacesTabItem == null)
             {
                 return;
             }
 
             var state = AddInContext.PaneStateService.CurrentState;
-            NotesTabItem.Visibility = state.ShowNotesTab ? Visibility.Visible : Visibility.Collapsed;
+            BookmarksTabItem.Visibility = state.ShowBookmarksTab ? Visibility.Visible : Visibility.Collapsed;
             WorkspacesTabItem.Visibility = state.ShowWorkspacesTab ? Visibility.Visible : Visibility.Collapsed;
 
             var resolvedKey = ResolveSelectedTabKeyFromState();
@@ -531,8 +529,8 @@ namespace XlHub.UI.Controls
             {
                 case NavigatorTabKeys.Search:
                     return SearchTabItem;
-                case NavigatorTabKeys.Notes:
-                    return NotesTabItem;
+                case NavigatorTabKeys.Bookmarks:
+                    return BookmarksTabItem;
                 case NavigatorTabKeys.Workspaces:
                     return WorkspacesTabItem;
                 default:
@@ -547,9 +545,9 @@ namespace XlHub.UI.Controls
                 return NavigatorTabKeys.Search;
             }
 
-            if (ReferenceEquals(tabItem, NotesTabItem))
+            if (ReferenceEquals(tabItem, BookmarksTabItem))
             {
-                return NavigatorTabKeys.Notes;
+                return NavigatorTabKeys.Bookmarks;
             }
 
             if (ReferenceEquals(tabItem, WorkspacesTabItem))

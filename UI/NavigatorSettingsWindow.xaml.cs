@@ -103,6 +103,9 @@ namespace XlHub.UI
                 case "NavigatorTab":
                     target = ShortcutTarget.NavigatorTab;
                     return true;
+                case "VisualBookmark":
+                    target = ShortcutTarget.VisualBookmark;
+                    return true;
                 default:
                     target = default;
                     return false;

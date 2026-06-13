@@ -54,10 +54,10 @@
                     <controls:SearchPanel x:Name="SearchTabPanel" Margin="6" DataContext="{Binding Search}" />
                 </TabItem>
 
-                <TabItem x:Name="NotesTabItem"
-                         Header="Notes"
+                <TabItem x:Name="BookmarksTabItem"
+                         Header="Bookmarks"
                          Style="{StaticResource NavigatorRootTabItemStyle}">
-                    <controls:NotesPanel x:Name="NotesTabPanel" Margin="6" DataContext="{Binding Notes}" />
+                    <controls:VisualBookmarksPanel x:Name="BookmarksTabPanel" Margin="6" DataContext="{Binding Bookmarks}" />
                 </TabItem>
 
                 <TabItem x:Name="WorkspacesTabItem"

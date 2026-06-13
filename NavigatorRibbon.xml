@@ -32,6 +32,14 @@
             size="large"
             onAction="OnFitShapeTextClicked" />
           <button
+            id="pinBookmarkButton"
+            label="Pin&#xA;Bookmark"
+            screentip="Pin a visual bookmark"
+            supertip="Capture a thumbnail of the current selection and add it to the Bookmarks tab so you can jump back later."
+            imageMso="Camera"
+            size="large"
+            onAction="OnPinBookmarkClicked" />
+          <button
             id="workspacesButton"
             label="Workspaces"
             screentip="Manage workspaces"

@@ -1,0 +1,330 @@
+<UserControl x:Class="XlHub.UI.Controls.VisualBookmarksPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:XlHub.UI.Converters"
+             MinHeight="160">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/XlHub;component/UI/Themes/OfficeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <converters:ThumbnailPathToImageConverter x:Key="ThumbnailConverter" />
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+
+            <Style x:Key="BookmarkCaptureButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="{StaticResource NavigatorGreenBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="10,5" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="ButtonBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ButtonBorder" Property="Background" Value="#1B5E3A" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource NavigatorMutedBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="BookmarkListBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+            </Style>
+
+            <Style x:Key="BookmarkListBoxStyle" TargetType="ListBox" BasedOn="{StaticResource NavigatorListBoxStyle}">
+                <Setter Property="Background" Value="{StaticResource NavigatorPanelBrush}" />
+            </Style>
+
+            <Style x:Key="BookmarkDeleteButtonStyle" TargetType="Button" BasedOn="{StaticResource SearchIconButtonStyle}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="BookmarkListBoxItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Grid SnapsToDevicePixels="True">
+                                <Border x:Name="ItemBorder"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="6,5"
+                                        SnapsToDevicePixels="True">
+                                    <ContentPresenter />
+                                </Border>
+                                <Border x:Name="DropBeforeLine"
+                                        Height="2"
+                                        VerticalAlignment="Top"
+                                        Background="{StaticResource NavigatorDropBorderBrush}"
+                                        CornerRadius="1"
+                                        Visibility="Collapsed" />
+                                <Border x:Name="DropAfterLine"
+                                        Height="2"
+                                        VerticalAlignment="Bottom"
+                                        Background="{StaticResource NavigatorDropBorderBrush}"
+                                        CornerRadius="1"
+                                        Visibility="Collapsed" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource NavigatorHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource SearchResultSelectedBrush}" />
+                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource SearchResultSelectedBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsDropInsertBefore}" Value="True">
+                                    <Setter TargetName="DropBeforeLine" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDropInsertAfter}" Value="True">
+                                    <Setter TargetName="DropAfterLine" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDragSource}" Value="True">
+                                    <Setter Property="Opacity" Value="0.65" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="BookmarkTitleTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="BookmarkMetaTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
+                <Setter Property="Opacity" Value="0.82" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="BookmarkEmptyStateTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
+                <Setter Property="Margin" Value="12" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="BookmarkCheckBoxStyle" TargetType="CheckBox">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="BookmarkEditorLabelStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorMutedBrush}" />
+                <Setter Property="Margin" Value="0,0,0,4" />
+            </Style>
+
+            <Style x:Key="BookmarkEditorTextBoxStyle" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="Segoe UI" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource NavigatorTextBrush}" />
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="{StaticResource NavigatorBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                <TextBlock Text="BOOKMARKS"
+                           Style="{StaticResource NavigatorSectionLabelStyle}" />
+            </StackPanel>
+
+            <Button Grid.Column="1"
+                    Content="Capture"
+                    Command="{Binding CaptureBookmarkCommand}"
+                    Style="{StaticResource BookmarkCaptureButtonStyle}"
+                    ToolTip="{Binding CaptureButtonText}" />
+        </Grid>
+
+        <CheckBox Grid.Row="1"
+                  Margin="0,0,0,6"
+                  Content="Current workbook only"
+                  IsChecked="{Binding ShowCurrentWorkbookOnly, Mode=TwoWay}"
+                  Style="{StaticResource BookmarkCheckBoxStyle}"
+                  ToolTip="Show only bookmarks that belong to the active workbook" />
+
+        <Border Grid.Row="2" Style="{StaticResource BookmarkListBorderStyle}">
+            <Grid>
+                <ListBox x:Name="BookmarksListBox"
+                         Style="{StaticResource BookmarkListBoxStyle}"
+                         ItemContainerStyle="{StaticResource BookmarkListBoxItemStyle}"
+                         ItemsSource="{Binding BookmarksView}"
+                         SelectedItem="{Binding SelectedBookmark, Mode=TwoWay}"
+                         AllowDrop="True"
+                         PreviewMouseLeftButtonDown="BookmarksListBox_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="BookmarksListBox_PreviewMouseMove"
+                         DragOver="BookmarksListBox_DragOver"
+                         DragLeave="BookmarksListBox_DragLeave"
+                         Drop="BookmarksListBox_Drop"
+                         MouseDoubleClick="BookmarksListBox_MouseDoubleClick"
+                         KeyDown="BookmarksListBox_KeyDown">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Width="{Binding DataContext.ThumbnailWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Height="{Binding DataContext.ThumbnailHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Margin="0,0,8,0"
+                                        Background="White"
+                                        BorderBrush="{StaticResource NavigatorBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        SnapsToDevicePixels="True"
+                                        Visibility="{Binding DataContext.ShowThumbnail, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Grid>
+                                        <Image Stretch="Uniform"
+                                               Margin="2"
+                                               Source="{Binding ThumbnailFilePath, Converter={StaticResource ThumbnailConverter}}" />
+                                        <TextBlock Text="No preview"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9"
+                                                   Foreground="{StaticResource NavigatorMutedBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasThumbnail}" Value="False">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DisplayTitle}"
+                                               ToolTip="{Binding DisplayTitle}"
+                                               TextWrapping="Wrap"
+                                               TextTrimming="CharacterEllipsis"
+                                               LineHeight="15"
+                                               LineStackingStrategy="BlockLineHeight"
+                                               MaxHeight="30"
+                                               Style="{StaticResource BookmarkTitleTextStyle}" />
+                                    <TextBlock Margin="0,2,0,0"
+                                               Text="{Binding LocationText}"
+                                               ToolTip="{Binding LocationText}"
+                                               Style="{StaticResource BookmarkMetaTextStyle}" />
+                                </StackPanel>
+
+                                <Button Grid.Column="2"
+                                        VerticalAlignment="Top"
+                                        Width="24"
+                                        Height="24"
+                                        Padding="0"
+                                        Content="&#x2715;"
+                                        FontSize="12"
+                                        ToolTip="Delete bookmark"
+                                        Style="{StaticResource BookmarkDeleteButtonStyle}"
+                                        Command="{Binding DataContext.DeleteBookmarkCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock Text="{Binding EmptyStateText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource BookmarkEmptyStateTextStyle}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasVisibleBookmarks}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="3"
+                    Margin="0,8,0,0"
+                    Visibility="{Binding HasSelectedBookmark, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="Title"
+                       Style="{StaticResource BookmarkEditorLabelStyle}" />
+            <TextBox Style="{StaticResource BookmarkEditorTextBoxStyle}"
+                     ToolTip="Optional title for the selected bookmark"
+                     Text="{Binding SelectedBookmarkTitle, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

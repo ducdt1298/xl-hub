@@ -52,6 +52,7 @@ namespace XlHub.Services
         private readonly Action _requestFitShapeText;
         private readonly Action _requestHubPanelToggle;
         private readonly Action _requestNavigatorTab;
+        private readonly Action _requestVisualBookmark;
         private readonly KeyboardProc _hookProc;
 
         private IntPtr _hookHandle;
@@ -64,6 +65,7 @@ namespace XlHub.Services
         private ShortcutGesture _fitShapeTextShortcut;
         private ShortcutGesture _hubPanelShortcut;
         private ShortcutGesture _navigatorTabShortcut;
+        private ShortcutGesture _visualBookmarkShortcut;
         private ShortcutAction _activeAction;
         private int _activeVirtualKey;
         private int _suspendCount;
@@ -76,7 +78,8 @@ namespace XlHub.Services
             Action requestSearch,
             Action requestFitShapeText,
             Action requestHubPanelToggle,
-            Action requestNavigatorTab)
+            Action requestNavigatorTab,
+            Action requestVisualBookmark)
         {
             _requestWorkbookSwitch = requestWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestWorkbookSwitch));
             _requestLinkedWorkbookSwitch = requestLinkedWorkbookSwitch ?? throw new ArgumentNullException(nameof(requestLinkedWorkbookSwitch));
@@ -85,13 +88,14 @@ namespace XlHub.Services
             _requestFitShapeText = requestFitShapeText ?? throw new ArgumentNullException(nameof(requestFitShapeText));
             _requestHubPanelToggle = requestHubPanelToggle ?? throw new ArgumentNullException(nameof(requestHubPanelToggle));
             _requestNavigatorTab = requestNavigatorTab ?? throw new ArgumentNullException(nameof(requestNavigatorTab));
+            _requestVisualBookmark = requestVisualBookmark ?? throw new ArgumentNullException(nameof(requestVisualBookmark));
             _hookProc = HookCallback;
             InstallHook();
         }
 
         private delegate IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
-        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey)
+        public void UpdateShortcuts(string nextKey, string previousKey, string linkedKey, string goToKey, string searchKey, string fitShapeTextKey, string hubPanelKey, string navigatorTabKey, string visualBookmarkKey)
         {
             TryParseShortcut(nextKey, out var nextShortcut);
             TryParseShortcut(previousKey, out var previousShortcut);
@@ -101,6 +105,7 @@ namespace XlHub.Services
             TryParseShortcut(fitShapeTextKey, out var fitShapeTextShortcut);
             TryParseShortcut(hubPanelKey, out var hubPanelShortcut);
             TryParseShortcut(navigatorTabKey, out var navigatorTabShortcut);
+            TryParseShortcut(visualBookmarkKey, out var visualBookmarkShortcut);
 
             if (nextShortcut.IsSameShortcut(previousShortcut))
             {
@@ -165,6 +170,19 @@ namespace XlHub.Services
                 ExcelInteropTrace.TraceDebug("Navigator shortcut was disabled because it matches another workbook shortcut.");
             }
 
+            if (visualBookmarkShortcut.IsSameShortcut(nextShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(previousShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(linkedShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(goToShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(searchShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(fitShapeTextShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(hubPanelShortcut) ||
+                visualBookmarkShortcut.IsSameShortcut(navigatorTabShortcut))
+            {
+                visualBookmarkShortcut = ShortcutGesture.Empty;
+                ExcelInteropTrace.TraceDebug("Visual Bookmark shortcut was disabled because it matches another workbook shortcut.");
+            }
+
             lock (_syncRoot)
             {
                 _nextShortcut = nextShortcut;
@@ -175,6 +193,7 @@ namespace XlHub.Services
                 _fitShapeTextShortcut = fitShapeTextShortcut;
                 _hubPanelShortcut = hubPanelShortcut;
                 _navigatorTabShortcut = navigatorTabShortcut;
+                _visualBookmarkShortcut = visualBookmarkShortcut;
                 _activeAction = ShortcutAction.None;
                 _activeVirtualKey = 0;
             }
@@ -275,6 +294,7 @@ namespace XlHub.Services
             ShortcutGesture fitShapeTextShortcut;
             ShortcutGesture hubPanelShortcut;
             ShortcutGesture navigatorTabShortcut;
+            ShortcutGesture visualBookmarkShortcut;
             lock (_syncRoot)
             {
                 nextShortcut = _nextShortcut;
@@ -285,6 +305,7 @@ namespace XlHub.Services
                 fitShapeTextShortcut = _fitShapeTextShortcut;
                 hubPanelShortcut = _hubPanelShortcut;
                 navigatorTabShortcut = _navigatorTabShortcut;
+                visualBookmarkShortcut = _visualBookmarkShortcut;
             }
 
             var action = ShortcutAction.None;
@@ -328,6 +349,11 @@ namespace XlHub.Services
             {
                 action = ShortcutAction.NavigatorTab;
                 matchedShortcut = navigatorTabShortcut;
+            }
+            else if (visualBookmarkShortcut.MatchesCurrentInput(virtualKey))
+            {
+                action = ShortcutAction.VisualBookmark;
+                matchedShortcut = visualBookmarkShortcut;
             }
 
             if (action == ShortcutAction.None)
@@ -402,6 +428,10 @@ namespace XlHub.Services
                     else if (action == ShortcutAction.NavigatorTab)
                     {
                         _requestNavigatorTab();
+                    }
+                    else if (action == ShortcutAction.VisualBookmark)
+                    {
+                        _requestVisualBookmark();
                     }
                     else
                     {
@@ -667,7 +697,8 @@ namespace XlHub.Services
             Search,
             FitShapeText,
             HubPanel,
-            NavigatorTab
+            NavigatorTab,
+            VisualBookmark
         }
 
         private struct ShortcutGesture

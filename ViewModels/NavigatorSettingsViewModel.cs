@@ -9,6 +9,8 @@ namespace XlHub.ViewModels
     {
         public WorkbookMonitorMode WorkbookMonitorMode { get; set; }
 
+        public BookmarkThumbnailSize BookmarkThumbnailSize { get; set; } = BookmarkThumbnailSize.Medium;
+
         public string NextWorkbookKey { get; set; }
 
         public string PrevWorkbookKey { get; set; }
@@ -25,6 +27,8 @@ namespace XlHub.ViewModels
 
         public string NavigatorTabShortcutKey { get; set; }
 
+        public string VisualBookmarkShortcutKey { get; set; }
+
         public WorkbookSyncClosePolicy WorkbookSyncClosePolicy { get; set; }
 
         public PanelPositionMode PanelPositionMode { get; set; }
@@ -35,11 +39,9 @@ namespace XlHub.ViewModels
 
         public int PerformanceMonitorIntervalSeconds { get; set; }
 
-        public bool ShowNotesTab { get; set; }
+        public bool ShowBookmarksTab { get; set; }
 
         public bool ShowWorkspacesTab { get; set; }
-
-        public bool UseNamedRangesForNotes { get; set; } = true;
 
         public bool ShowCopyQaReference { get; set; } = true;
     }
@@ -51,14 +53,14 @@ namespace XlHub.ViewModels
         private NavigatorSettingsSection _selectedSection;
         private ShortcutTarget? _activeShortcutTarget;
         private WorkbookMonitorMode _selectedMonitorMode;
+        private BookmarkThumbnailSize _selectedBookmarkThumbnailSize;
         private WorkbookSyncClosePolicy _selectedSyncClosePolicy;
         private PanelPositionMode _selectedPanelPositionMode;
         private bool _perMonitorVisibility;
         private bool _showPerformanceMonitor;
         private int _performanceMonitorIntervalSeconds;
-        private bool _showNotesTab;
+        private bool _showBookmarksTab;
         private bool _showWorkspacesTab;
-        private bool _useNamedRangesForNotes;
         private bool _showCopyQaReference = true;
         private string _nextWorkbookKey;
         private string _prevWorkbookKey;
@@ -68,6 +70,7 @@ namespace XlHub.ViewModels
         private string _fitShapeTextShortcutKey;
         private string _hubPanelShortcutKey;
         private string _navigatorTabShortcutKey;
+        private string _visualBookmarkShortcutKey;
 
         public NavigatorSettingsViewModel(NavigatorSettingsSnapshot snapshot)
         {
@@ -77,7 +80,7 @@ namespace XlHub.ViewModels
             {
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Tabs, "Tabs", "Visible tabs"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Navigator, "Navigator", "Layout and workbooks"),
-                new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Notes, "Notes", "Cell links"),
+                new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Bookmarks, "Bookmarks", "Thumbnail size"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Panel, "Panel", "Pane position"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Performance, "Performance", "Monitor display"),
                 new NavigatorSettingsSection(NavigatorSettingsSectionKeys.Tools, "Tools", "Cell context menu"),
@@ -89,6 +92,14 @@ namespace XlHub.ViewModels
                 new NavigatorSettingsOption<WorkbookMonitorMode>("All workbooks", WorkbookMonitorMode.All),
                 new NavigatorSettingsOption<WorkbookMonitorMode>("Group by monitor", WorkbookMonitorMode.GroupByMonitor),
                 new NavigatorSettingsOption<WorkbookMonitorMode>("This monitor only", WorkbookMonitorMode.CurrentMonitorOnly)
+            };
+
+            BookmarkThumbnailSizeOptions = new ObservableCollection<NavigatorSettingsOption<BookmarkThumbnailSize>>
+            {
+                new NavigatorSettingsOption<BookmarkThumbnailSize>("Hidden (text only)", BookmarkThumbnailSize.None),
+                new NavigatorSettingsOption<BookmarkThumbnailSize>("Small", BookmarkThumbnailSize.Small),
+                new NavigatorSettingsOption<BookmarkThumbnailSize>("Medium", BookmarkThumbnailSize.Medium),
+                new NavigatorSettingsOption<BookmarkThumbnailSize>("Large", BookmarkThumbnailSize.Large)
             };
 
             SyncClosePolicyOptions = new ObservableCollection<NavigatorSettingsOption<WorkbookSyncClosePolicy>>
@@ -121,18 +132,19 @@ namespace XlHub.ViewModels
             ResetFitShapeTextKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.FitShapeText, PaneState.DefaultFitShapeTextShortcutKey));
             ResetHubPanelKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.HubPanel, PaneState.DefaultHubPanelShortcutKey));
             ResetNavigatorTabKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.NavigatorTab, PaneState.DefaultNavigatorTabShortcutKey));
+            ResetVisualBookmarkKeyCommand = new RelayCommand(_ => SetShortcut(ShortcutTarget.VisualBookmark, PaneState.DefaultVisualBookmarkShortcutKey));
 
             SelectedSection = Sections.First();
             SelectedMonitorMode = snapshot.WorkbookMonitorMode;
+            SelectedBookmarkThumbnailSize = snapshot.BookmarkThumbnailSize;
             SelectedSyncClosePolicy = snapshot.WorkbookSyncClosePolicy;
             SelectedPanelPositionMode = snapshot.PanelPositionMode;
             PerMonitorVisibility = snapshot.PerMonitorVisibility;
             ShowPerformanceMonitor = snapshot.ShowPerformanceMonitor;
             PerformanceMonitorIntervalSeconds = PaneState.ClampPerformanceMonitorIntervalSeconds(
                 snapshot.PerformanceMonitorIntervalSeconds);
-            ShowNotesTab = snapshot.ShowNotesTab;
+            ShowBookmarksTab = snapshot.ShowBookmarksTab;
             ShowWorkspacesTab = snapshot.ShowWorkspacesTab;
-            UseNamedRangesForNotes = snapshot.UseNamedRangesForNotes;
             ShowCopyQaReference = snapshot.ShowCopyQaReference;
             NextWorkbookKey = NormalizeShortcut(snapshot.NextWorkbookKey, PaneState.DefaultNextWorkbookKey);
             PrevWorkbookKey = NormalizeShortcut(snapshot.PrevWorkbookKey, PaneState.DefaultPrevWorkbookKey);
@@ -142,11 +154,14 @@ namespace XlHub.ViewModels
             FitShapeTextShortcutKey = NormalizeShortcut(snapshot.FitShapeTextShortcutKey, PaneState.DefaultFitShapeTextShortcutKey);
             HubPanelShortcutKey = NormalizeShortcut(snapshot.HubPanelShortcutKey, PaneState.DefaultHubPanelShortcutKey);
             NavigatorTabShortcutKey = NormalizeShortcut(snapshot.NavigatorTabShortcutKey, PaneState.DefaultNavigatorTabShortcutKey);
+            VisualBookmarkShortcutKey = NormalizeShortcut(snapshot.VisualBookmarkShortcutKey, PaneState.DefaultVisualBookmarkShortcutKey);
         }
 
         public ObservableCollection<NavigatorSettingsSection> Sections { get; }
 
         public ObservableCollection<NavigatorSettingsOption<WorkbookMonitorMode>> MonitorModeOptions { get; }
+
+        public ObservableCollection<NavigatorSettingsOption<BookmarkThumbnailSize>> BookmarkThumbnailSizeOptions { get; }
 
         public ObservableCollection<NavigatorSettingsOption<WorkbookSyncClosePolicy>> SyncClosePolicyOptions { get; }
 
@@ -170,6 +185,8 @@ namespace XlHub.ViewModels
 
         public RelayCommand ResetNavigatorTabKeyCommand { get; }
 
+        public RelayCommand ResetVisualBookmarkKeyCommand { get; }
+
         public NavigatorSettingsSection SelectedSection
         {
             get => _selectedSection;
@@ -188,6 +205,12 @@ namespace XlHub.ViewModels
         {
             get => _selectedMonitorMode;
             set => SetProperty(ref _selectedMonitorMode, value);
+        }
+
+        public BookmarkThumbnailSize SelectedBookmarkThumbnailSize
+        {
+            get => _selectedBookmarkThumbnailSize;
+            set => SetProperty(ref _selectedBookmarkThumbnailSize, value);
         }
 
         public WorkbookSyncClosePolicy SelectedSyncClosePolicy
@@ -222,22 +245,16 @@ namespace XlHub.ViewModels
                 PaneState.ClampPerformanceMonitorIntervalSeconds(value));
         }
 
-        public bool ShowNotesTab
+        public bool ShowBookmarksTab
         {
-            get => _showNotesTab;
-            set => SetProperty(ref _showNotesTab, value);
+            get => _showBookmarksTab;
+            set => SetProperty(ref _showBookmarksTab, value);
         }
 
         public bool ShowWorkspacesTab
         {
             get => _showWorkspacesTab;
             set => SetProperty(ref _showWorkspacesTab, value);
-        }
-
-        public bool UseNamedRangesForNotes
-        {
-            get => _useNamedRangesForNotes;
-            set => SetProperty(ref _useNamedRangesForNotes, value);
         }
 
         public bool ShowCopyQaReference
@@ -342,6 +359,18 @@ namespace XlHub.ViewModels
             }
         }
 
+        public string VisualBookmarkShortcutKey
+        {
+            get => _visualBookmarkShortcutKey;
+            private set
+            {
+                if (SetProperty(ref _visualBookmarkShortcutKey, value))
+                {
+                    OnPropertyChanged(nameof(VisualBookmarkShortcutKeyDisplay));
+                }
+            }
+        }
+
         public string NextWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Next, NextWorkbookKey);
 
         public string PrevWorkbookKeyDisplay => GetShortcutDisplay(ShortcutTarget.Previous, PrevWorkbookKey);
@@ -357,6 +386,8 @@ namespace XlHub.ViewModels
         public string HubPanelShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.HubPanel, HubPanelShortcutKey);
 
         public string NavigatorTabShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.NavigatorTab, NavigatorTabShortcutKey);
+
+        public string VisualBookmarkShortcutKeyDisplay => GetShortcutDisplay(ShortcutTarget.VisualBookmark, VisualBookmarkShortcutKey);
 
         public void BeginShortcutCapture(ShortcutTarget target)
         {
@@ -405,6 +436,9 @@ namespace XlHub.ViewModels
                 case ShortcutTarget.NavigatorTab:
                     NavigatorTabShortcutKey = shortcut;
                     break;
+                case ShortcutTarget.VisualBookmark:
+                    VisualBookmarkShortcutKey = shortcut;
+                    break;
             }
         }
 
@@ -437,6 +471,7 @@ namespace XlHub.ViewModels
             OnPropertyChanged(nameof(FitShapeTextShortcutKeyDisplay));
             OnPropertyChanged(nameof(HubPanelShortcutKeyDisplay));
             OnPropertyChanged(nameof(NavigatorTabShortcutKeyDisplay));
+            OnPropertyChanged(nameof(VisualBookmarkShortcutKeyDisplay));
         }
 
         public bool HasDuplicateShortcuts()
@@ -450,7 +485,8 @@ namespace XlHub.ViewModels
                 SearchShortcutKey,
                 FitShapeTextShortcutKey,
                 HubPanelShortcutKey,
-                NavigatorTabShortcutKey
+                NavigatorTabShortcutKey,
+                VisualBookmarkShortcutKey
             };
 
             for (var leftIndex = 0; leftIndex < shortcuts.Length; leftIndex++)
@@ -483,6 +519,7 @@ namespace XlHub.ViewModels
             return new NavigatorSettingsSnapshot
             {
                 WorkbookMonitorMode = SelectedMonitorMode,
+                BookmarkThumbnailSize = SelectedBookmarkThumbnailSize,
                 NextWorkbookKey = NextWorkbookKey,
                 PrevWorkbookKey = PrevWorkbookKey,
                 LinkedWorkbookKey = LinkedWorkbookKey,
@@ -491,14 +528,14 @@ namespace XlHub.ViewModels
                 FitShapeTextShortcutKey = FitShapeTextShortcutKey,
                 HubPanelShortcutKey = HubPanelShortcutKey,
                 NavigatorTabShortcutKey = NavigatorTabShortcutKey,
+                VisualBookmarkShortcutKey = VisualBookmarkShortcutKey,
                 WorkbookSyncClosePolicy = SelectedSyncClosePolicy,
                 PanelPositionMode = SelectedPanelPositionMode,
                 PerMonitorVisibility = PerMonitorVisibility,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
-                ShowNotesTab = ShowNotesTab,
+                ShowBookmarksTab = ShowBookmarksTab,
                 ShowWorkspacesTab = ShowWorkspacesTab,
-                UseNamedRangesForNotes = UseNamedRangesForNotes,
                 ShowCopyQaReference = ShowCopyQaReference
             };
         }
@@ -596,16 +633,17 @@ namespace XlHub.ViewModels
         Search,
         FitShapeText,
         HubPanel,
-        NavigatorTab
+        NavigatorTab,
+        VisualBookmark
     }
 
     internal static class NavigatorSettingsSectionKeys
     {
         public const string Navigator = "Navigator";
+        public const string Bookmarks = "Bookmarks";
         public const string Panel = "Panel";
         public const string Performance = "Performance";
         public const string Tabs = "Tabs";
-        public const string Notes = "Notes";
         public const string Tools = "Tools";
         public const string Keyboard = "Keyboard";
     }
