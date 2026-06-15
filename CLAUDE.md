@@ -245,7 +245,7 @@ xl-hub/
 - Navigates the active Excel window to the target cell
 
 ### Copy QA Reference
-- Cell context-menu item (shown before "Cut"); toggle via Settings (`ShowCopyQaReference`, default on)
+- Static cell context-menu item (`insertBeforeMso="Cut"`, no `getVisible` — dynamic visibility is unreliable for context-menu controls on older Office, e.g. 2016); toggle via Settings (`ShowCopyQaReference`, default on). The toggle is applied in `NavigatorRibbon.GetCustomUI` (the `<contextMenus>` block is stripped when off), so it takes effect on the next Excel start.
 - Copies a Vietnamese location reference of the current selection to the clipboard: `Ở sheet [SheetName], line X` (or `line X~Y` for multiple rows)
 
 ### Performance Monitor

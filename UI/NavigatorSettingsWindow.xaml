@@ -463,7 +463,7 @@
                                     <CheckBox Content="Show &quot;Copy QA reference&quot; in cell menu"
                                               IsChecked="{Binding ShowCopyQaReference, Mode=TwoWay}"
                                               Style="{StaticResource SettingsCheckBoxStyle}" />
-                                    <TextBlock Text="Adds a right-click option on selected cells that copies a sheet/line reference, e.g. Ở sheet [Tên sheet], line 6~17."
+                                    <TextBlock Text="Adds a right-click option on selected cells that copies a sheet/line reference, e.g. Ở sheet [Tên sheet], line 6~17. Changes apply after Excel restarts."
                                                Style="{StaticResource SettingsHelpTextStyle}" />
                                 </StackPanel>
                             </Border>

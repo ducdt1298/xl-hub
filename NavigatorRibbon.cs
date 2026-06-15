@@ -27,6 +27,28 @@ namespace XlHub
 
         public override string GetCustomUI(string ribbonId)
         {
+            var xml = LoadRibbonXml();
+            if (string.IsNullOrEmpty(xml))
+            {
+                return string.Empty;
+            }
+
+            // The "Copy QA reference" cell-menu item is a static control rather than a
+            // getVisible-driven one: dynamic getVisible callbacks are not reliably honoured
+            // for context-menu controls on older Office builds (e.g. Office 2016), which left
+            // the item permanently hidden there. Instead we include or omit the whole
+            // <contextMenus> block when the ribbon UI is built, so the item always shows when
+            // enabled. The toggle therefore takes effect the next time Excel starts.
+            if (!IsCopyQaReferenceEnabled())
+            {
+                xml = RemoveContextMenusSection(xml);
+            }
+
+            return xml;
+        }
+
+        private static string LoadRibbonXml()
+        {
             var assembly = Assembly.GetExecutingAssembly();
             using (var stream = assembly.GetManifestResourceStream("XlHub.NavigatorRibbon.xml"))
             {
@@ -40,6 +62,43 @@ namespace XlHub
                     return reader.ReadToEnd();
                 }
             }
+        }
+
+        private static bool IsCopyQaReferenceEnabled()
+        {
+            var state = AddInContext.PaneStateService?.CurrentState;
+            if (state != null)
+            {
+                return state.ShowCopyQaReference;
+            }
+
+            // GetCustomUI can run before AddInContext is initialised; fall back to the
+            // persisted value so the setting is still honoured at first load.
+            try
+            {
+                var path = Path.Combine(AppStorageService.GetAppDataDirectory(), "pane-state.ini");
+                return PaneState.Load(path).ShowCopyQaReference;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
+        private static string RemoveContextMenusSection(string xml)
+        {
+            const string startTag = "<contextMenus>";
+            const string endTag = "</contextMenus>";
+
+            var start = xml.IndexOf(startTag, StringComparison.OrdinalIgnoreCase);
+            var end = xml.IndexOf(endTag, StringComparison.OrdinalIgnoreCase);
+            if (start < 0 || end < 0 || end < start)
+            {
+                return xml;
+            }
+
+            end += endTag.Length;
+            return xml.Remove(start, end - start);
         }
 
         public void OnRibbonLoaded(IRibbonUI ribbon)
@@ -233,11 +292,6 @@ namespace XlHub
         public void OnCopyQaReferenceClicked(IRibbonControl control)
         {
             AddInContext.ExcelService?.CopySelectionReferenceText();
-        }
-
-        public bool GetCopyQaReferenceVisible(IRibbonControl control)
-        {
-            return AddInContext.PaneStateService?.CurrentState.ShowCopyQaReference ?? true;
         }
 
         internal static void ExecuteFitShapeTextFlow()

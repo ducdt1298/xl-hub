@@ -84,7 +84,7 @@
       <button id="xlHubCopyQaReference"
               label="Copy QA reference"
               imageMso="Copy"
-              getVisible="GetCopyQaReferenceVisible"
+              insertBeforeMso="Cut"
               onAction="OnCopyQaReferenceClicked" />
     </contextMenu>
   </contextMenus>

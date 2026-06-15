@@ -200,6 +200,7 @@ Tab gồm 2 danh sách (workbook trên, sheet dưới), ngăn bởi splitter ké
 
 ### 8.3. Copy QA reference
 - Trong menu chuột phải ô (chèn trước "Cut"). Chép câu **tiếng Việt** mô tả vị trí: `Ở sheet [TênSheet], line X` (1 dòng) hoặc `line X~Y` (nhiều dòng). Dùng cho báo cáo/comment QA.
+- Là mục **tĩnh** trong menu (không dùng `getVisible`), nên hiển thị ổn định trên mọi phiên bản Office (kể cả Office 2016). Bật/tắt qua `ShowCopyQaReference` được áp dụng khi **mở lại Excel** (mục được thêm/bỏ lúc dựng Ribbon trong `GetCustomUI`).
 
 ### 8.4. About
 - Hiển thị tên, mô tả, **Version** (đọc từ assembly), **Author** (`ducdt1298`).
