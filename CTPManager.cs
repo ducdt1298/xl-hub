@@ -52,6 +52,7 @@ namespace XlHub
             }
 
             PanesByHwnd.Clear();
+            MinimapPanesByHwnd.Clear();
             _isInitialized = false;
         }
 
@@ -813,6 +814,10 @@ namespace XlHub
         {
             if (AddInContext.PaneStateService.CurrentState.ShowMinimap)
             {
+                // Drop stale main-pane entries (e.g. windows closed without a retire) before fanning out,
+                // so we don't try to mirror a minimap onto a window that no longer exists.
+                CleanupInvalidPanes();
+
                 foreach (var entry in SnapshotPanes())
                 {
                     if (TryGetPaneValue(entry.Key, entry.Value, "Read main pane visibility for minimap", pane => pane.Visible, out var visible) &&
@@ -835,6 +840,20 @@ namespace XlHub
         {
             if (!MinimapPanesByHwnd.TryGetValue(hwnd, out var pane))
             {
+                // ExcelDna's CustomTaskPaneFactory.CreateCustomTaskPane attaches the new pane to the
+                // currently ACTIVE Excel window (there is no per-window target argument). Creating a
+                // minimap for a non-active window would therefore stack a duplicate pane onto the
+                // active window. Because SyncMinimapVisibilityFromState fans out to every main-pane
+                // hwnd, doing so produced N minimap panes piled on a single window. Only create for the
+                // active window; other windows acquire their minimap lazily when they next activate
+                // (ShowForActiveWindow -> SyncMinimapForWindow), mirroring how the main pane is created
+                // in GetOrCreatePane.
+                var activeHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
+                if (!activeHandle.HasValue || activeHandle.Value != hwnd)
+                {
+                    return;
+                }
+
                 try
                 {
                     pane = CustomTaskPaneFactory.CreateCustomTaskPane(typeof(MinimapTaskPaneHost), MinimapPaneTitle);
@@ -863,9 +882,25 @@ namespace XlHub
             host?.BeginApplyingWidth();
             try
             {
-                pane.DockPosition = ExcelDockPosition.msoCTPDockPositionRight;
-                pane.Width = width;
-                pane.Visible = true;
+                // Apply each property only when it actually differs. Re-assigning DockPosition/Width/
+                // Visible resizes the document window and emits fresh WindowResize/WindowActivate events,
+                // which can re-enter OnActiveWindowChanged -> ShowForActiveWindow -> ShowMinimapPane.
+                // Keeping this idempotent makes any such re-entry a cheap no-op so the chain terminates
+                // instead of churning (the perceived "infinite loop").
+                if (pane.DockPosition != ExcelDockPosition.msoCTPDockPositionRight)
+                {
+                    pane.DockPosition = ExcelDockPosition.msoCTPDockPositionRight;
+                }
+
+                if (pane.Width != width)
+                {
+                    pane.Width = width;
+                }
+
+                if (!pane.Visible)
+                {
+                    pane.Visible = true;
+                }
             }
             catch (Exception ex)
             {
