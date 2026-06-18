@@ -24,6 +24,7 @@ namespace XlHub
         private static Image _workspacesImage;
         private static Image _settingsImage;
         private static Image _minimapImage;
+        private static Image _highlightVersionImage;
 
         public override string GetCustomUI(string ribbonId)
         {
@@ -289,6 +290,11 @@ namespace XlHub
             ExecuteFitShapeTextFlow();
         }
 
+        public void OnHighlightVersionClicked(IRibbonControl control)
+        {
+            AddInContext.ExcelService?.OpenVersionHighlightDialog();
+        }
+
         public void OnCopyQaReferenceClicked(IRibbonControl control)
         {
             AddInContext.ExcelService?.CopySelectionReferenceText();
@@ -548,6 +554,17 @@ namespace XlHub
             return _fitShapeTextImage;
         }
 
+        public object GetHighlightVersionImage(IRibbonControl control)
+        {
+            if (_highlightVersionImage != null)
+            {
+                return _highlightVersionImage;
+            }
+
+            _highlightVersionImage = CreateHighlightVersionImage();
+            return _highlightVersionImage;
+        }
+
         private static Image CreateSettingsImage()
         {
             var image = new Bitmap(32, 32);
@@ -679,6 +696,39 @@ namespace XlHub
             return image;
         }
 
+        private static Image CreateHighlightVersionImage()
+        {
+            var green = Color.FromArgb(33, 115, 70);
+            var highlight = Color.FromArgb(255, 235, 59);
+
+            var image = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(image))
+            using (var highlightBrush = new SolidBrush(highlight))
+            using (var linePen = new Pen(green, 2f))
+            using (var fadePen = new Pen(Color.FromArgb(150, 33, 115, 70), 2f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+
+                linePen.StartCap = LineCap.Round;
+                linePen.EndCap = LineCap.Round;
+                fadePen.StartCap = LineCap.Round;
+                fadePen.EndCap = LineCap.Round;
+
+                // Rows of text, with the third row highlighted yellow.
+                g.DrawLine(fadePen, 6f, 7f, 26f, 7f);
+                g.DrawLine(fadePen, 6f, 13f, 22f, 13f);
+
+                g.FillRectangle(highlightBrush, 4f, 17f, 24f, 6f);
+                g.DrawLine(linePen, 6f, 20f, 26f, 20f);
+
+                g.DrawLine(fadePen, 6f, 26f, 20f, 26f);
+            }
+
+            return image;
+        }
+
         private static GraphicsPath CreateRoundedRectanglePath(RectangleF bounds, float radius)
         {
             var safeRadius = Math.Max(0f, radius);
@@ -741,12 +791,14 @@ namespace XlHub
             _workspacesImage?.Dispose();
             _settingsImage?.Dispose();
             _minimapImage?.Dispose();
+            _highlightVersionImage?.Dispose();
             _navigatorImage = null;
             _goToImage = null;
             _fitShapeTextImage = null;
             _workspacesImage = null;
             _settingsImage = null;
             _minimapImage = null;
+            _highlightVersionImage = null;
             _ribbon = null;
         }
     }

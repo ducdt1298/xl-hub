@@ -42,6 +42,14 @@
             size="large"
             onAction="OnFitShapeTextClicked" />
           <button
+            id="highlightVersionButton"
+            label="Highlight&#xA;Version"
+            screentip="Highlight rows of a version"
+            supertip="Highlight (yellow) every row whose any cell contains the entered version marker. Use Ctrl+Z to undo."
+            getImage="GetHighlightVersionImage"
+            size="large"
+            onAction="OnHighlightVersionClicked" />
+          <button
             id="pinBookmarkButton"
             label="Pin&#xA;Bookmark"
             screentip="Pin a visual bookmark"

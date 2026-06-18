@@ -33,6 +33,8 @@ namespace XlHub.Services
         private const int MinimapMaxColorReads = 3_000;
         private const int MinimapMaxColorReadsPerSlice = 400;
         private const int MinimapMaxShapesPerSlice = 60;
+        private const int VersionHighlightYellowOle = 0x00FFFF;
+        private const int VersionHighlightCellsPerBlock = 65_536;
 
         private readonly Excel.Application _application;
         private readonly Excel.AppEvents_Event _applicationEvents;
@@ -42,6 +44,7 @@ namespace XlHub.Services
         private readonly object _invalidationSync = new object();
         private readonly object _nativeSheetMetadataSync = new object();
         private readonly object _shapeTextFitUndoSync = new object();
+        private readonly object _versionHighlightUndoSync = new object();
         private readonly object _minimapSync = new object();
         private readonly PaneStateService _paneStateService;
         private readonly Timer _nativeSheetMetadataWatcher;
@@ -57,6 +60,7 @@ namespace XlHub.Services
         private int _workbookSyncApplyDepth;
         private int _workbookSyncActivationVersion;
         private ShapeTextFitUndoState _lastShapeTextFitUndoState;
+        private VersionHighlightUndoState _lastVersionHighlightUndoState;
 
         public ExcelInteropService(
             PaneStateService paneStateService)
@@ -336,6 +340,498 @@ namespace XlHub.Services
             }
 
             return TryNavigateToTarget(workbook, target, out error);
+        }
+
+        public string GetVersionHighlightInitialText()
+        {
+            Excel.Workbook workbook = null;
+            try
+            {
+                workbook = GetActiveWorkbookForNavigation();
+                var fullName = workbook?.FullName;
+                if (!string.IsNullOrWhiteSpace(fullName) &&
+                    WorkbookVersionFamilyResolver.TryParseFile(fullName, out var info) &&
+                    !string.IsNullOrWhiteSpace(info.VersionToken))
+                {
+                    return info.VersionToken;
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(GetVersionHighlightInitialText), exception);
+            }
+            finally
+            {
+                TryReleaseComObject(workbook);
+            }
+
+            return string.Empty;
+        }
+
+        public void OpenVersionHighlightDialog()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            IDisposable shortcutScope = null;
+            try
+            {
+                shortcutScope = SuspendWorkbookShortcuts();
+                var dialog = new VersionHighlightWindow(GetVersionHighlightInitialText());
+                var ownerHandle = GetActiveWindowHandle();
+                if (ownerHandle.HasValue)
+                {
+                    new WindowInteropHelper(dialog).Owner = new IntPtr(ownerHandle.Value);
+                }
+
+                if (dialog.ShowDialog() == true)
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        dialog.MatchedRows > 0
+                            ? $"Highlighted {dialog.MatchedRows} row(s)."
+                            : "No rows matched the entered version.",
+                        "XL Hub",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(OpenVersionHighlightDialog), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to open Highlight Version.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
+            }
+            finally
+            {
+                shortcutScope?.Dispose();
+            }
+        }
+
+        public bool TryHighlightVersionRows(string version, out int matchedRows, out string error)
+        {
+            matchedRows = 0;
+            error = null;
+
+            if (_disposed)
+            {
+                error = "XL Hub is not ready.";
+                return false;
+            }
+
+            var normalizedVersion = version?.Trim();
+            if (string.IsNullOrEmpty(normalizedVersion))
+            {
+                error = "Enter a version to highlight.";
+                return false;
+            }
+
+            Excel.Worksheet worksheet = null;
+            Excel.Workbook workbook = null;
+            Excel.Range usedRange = null;
+            var screenUpdatingChanged = false;
+            var previousScreenUpdating = true;
+            try
+            {
+                worksheet = _application?.ActiveSheet as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    error = "The active sheet is not a worksheet.";
+                    return false;
+                }
+
+                workbook = worksheet.Parent as Excel.Workbook;
+                var workbookKey = ExcelWorkbookIdentity.ResolveKey(workbook);
+
+                usedRange = worksheet.UsedRange;
+                if (usedRange == null)
+                {
+                    return true;
+                }
+
+                int firstRow = Convert.ToInt32(usedRange.Row);
+                int firstColumn = Convert.ToInt32(usedRange.Column);
+                int rowCount;
+                int columnCount;
+                Excel.Range usedRows = null;
+                Excel.Range usedColumns = null;
+                try
+                {
+                    usedRows = usedRange.Rows;
+                    usedColumns = usedRange.Columns;
+                    rowCount = Convert.ToInt32(usedRows.Count);
+                    columnCount = Convert.ToInt32(usedColumns.Count);
+                }
+                finally
+                {
+                    TryReleaseComObject(usedRows);
+                    TryReleaseComObject(usedColumns);
+                }
+
+                if (rowCount <= 0 || columnCount <= 0)
+                {
+                    return true;
+                }
+
+                int lastColumn = firstColumn + columnCount - 1;
+                var matchedRowNumbers = FindRowsContainingVersion(
+                    worksheet, firstRow, firstColumn, rowCount, columnCount, normalizedVersion);
+                if (matchedRowNumbers.Count == 0)
+                {
+                    return true;
+                }
+
+                previousScreenUpdating = _application.ScreenUpdating;
+                _application.ScreenUpdating = false;
+                screenUpdatingChanged = true;
+
+                var snapshots = new List<VersionHighlightUndoSnapshot>(matchedRowNumbers.Count);
+                foreach (var rowNumber in matchedRowNumbers)
+                {
+                    HighlightRow(worksheet, rowNumber, firstColumn, lastColumn, snapshots);
+                }
+
+                RegisterVersionHighlightUndo(workbookKey, worksheet.Name, snapshots);
+                matchedRows = matchedRowNumbers.Count;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(TryHighlightVersionRows), exception);
+                error = $"Unable to highlight rows: {exception.Message}";
+                return false;
+            }
+            finally
+            {
+                if (screenUpdatingChanged)
+                {
+                    try
+                    {
+                        _application.ScreenUpdating = previousScreenUpdating;
+                    }
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(TryHighlightVersionRows), exception);
+                    }
+                }
+
+                TryReleaseComObject(usedRange);
+                TryReleaseComObject(workbook);
+                TryReleaseComObject(worksheet);
+            }
+        }
+
+        private List<int> FindRowsContainingVersion(
+            Excel.Worksheet worksheet,
+            int firstRow,
+            int firstColumn,
+            int rowCount,
+            int columnCount,
+            string version)
+        {
+            var matchedRows = new List<int>();
+            int lastColumn = firstColumn + columnCount - 1;
+            int rowsPerBlock = Math.Max(1, VersionHighlightCellsPerBlock / Math.Max(1, columnCount));
+
+            int processed = 0;
+            while (processed < rowCount)
+            {
+                int blockFirstRow = firstRow + processed;
+                int blockRows = Math.Min(rowsPerBlock, rowCount - processed);
+                int blockLastRow = blockFirstRow + blockRows - 1;
+
+                Excel.Range firstCell = null;
+                Excel.Range lastCell = null;
+                Excel.Range blockRange = null;
+                try
+                {
+                    firstCell = worksheet.Cells[blockFirstRow, firstColumn] as Excel.Range;
+                    lastCell = worksheet.Cells[blockLastRow, lastColumn] as Excel.Range;
+                    blockRange = worksheet.Range[firstCell, lastCell];
+                    var values = blockRange.Value2;
+                    ScanBlockForVersion(values, blockFirstRow, blockRows, columnCount, version, matchedRows);
+                }
+                finally
+                {
+                    TryReleaseComObject(blockRange);
+                    TryReleaseComObject(lastCell);
+                    TryReleaseComObject(firstCell);
+                }
+
+                processed += blockRows;
+            }
+
+            return matchedRows;
+        }
+
+        private static void ScanBlockForVersion(
+            object values,
+            int blockFirstRow,
+            int blockRows,
+            int columnCount,
+            string version,
+            List<int> matchedRows)
+        {
+            if (values is object[,] grid)
+            {
+                int rowLower = grid.GetLowerBound(0);
+                int colLower = grid.GetLowerBound(1);
+                for (int rowOffset = 0; rowOffset < blockRows; rowOffset++)
+                {
+                    int absoluteRow = blockFirstRow + rowOffset;
+                    for (int columnOffset = 0; columnOffset < columnCount; columnOffset++)
+                    {
+                        var cellValue = grid[rowLower + rowOffset, colLower + columnOffset];
+                        if (CellContainsVersion(cellValue, version))
+                        {
+                            matchedRows.Add(absoluteRow);
+                            break;
+                        }
+                    }
+                }
+            }
+            else if (CellContainsVersion(values, version))
+            {
+                // Single-cell block (one row, one column).
+                matchedRows.Add(blockFirstRow);
+            }
+        }
+
+        private static bool CellContainsVersion(object cellValue, string version)
+        {
+            if (cellValue == null)
+            {
+                return false;
+            }
+
+            var text = cellValue as string ??
+                       Convert.ToString(cellValue, System.Globalization.CultureInfo.InvariantCulture);
+            return !string.IsNullOrEmpty(text) &&
+                   text.IndexOf(version, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void HighlightRow(
+            Excel.Worksheet worksheet,
+            int rowNumber,
+            int firstColumn,
+            int lastColumn,
+            List<VersionHighlightUndoSnapshot> snapshots)
+        {
+            int columnCount = lastColumn - firstColumn + 1;
+            var cellFills = new VersionHighlightCellFill[columnCount];
+
+            // Snapshot the original fill of each cell so the row can be restored on undo.
+            for (int offset = 0; offset < columnCount; offset++)
+            {
+                Excel.Range cell = null;
+                Excel.Interior interior = null;
+                try
+                {
+                    cell = worksheet.Cells[rowNumber, firstColumn + offset] as Excel.Range;
+                    interior = cell.Interior;
+                    int colorIndex = Convert.ToInt32(interior.ColorIndex);
+                    cellFills[offset] = colorIndex == (int)Excel.XlColorIndex.xlColorIndexNone
+                        ? new VersionHighlightCellFill(false, 0)
+                        : new VersionHighlightCellFill(true, Convert.ToInt32(interior.Color));
+                }
+                finally
+                {
+                    TryReleaseComObject(interior);
+                    TryReleaseComObject(cell);
+                }
+            }
+
+            snapshots.Add(new VersionHighlightUndoSnapshot(rowNumber, firstColumn, cellFills));
+
+            // Apply the yellow fill across the row in a single write.
+            Excel.Range firstCell = null;
+            Excel.Range lastCell = null;
+            Excel.Range rowRange = null;
+            Excel.Interior rowInterior = null;
+            try
+            {
+                firstCell = worksheet.Cells[rowNumber, firstColumn] as Excel.Range;
+                lastCell = worksheet.Cells[rowNumber, lastColumn] as Excel.Range;
+                rowRange = worksheet.Range[firstCell, lastCell];
+                rowInterior = rowRange.Interior;
+                rowInterior.Color = VersionHighlightYellowOle;
+            }
+            finally
+            {
+                TryReleaseComObject(rowInterior);
+                TryReleaseComObject(rowRange);
+                TryReleaseComObject(lastCell);
+                TryReleaseComObject(firstCell);
+            }
+        }
+
+        public void UndoLastVersionHighlight()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var undoState = ConsumeVersionHighlightUndoState();
+            if (undoState == null || undoState.Snapshots.Count == 0)
+            {
+                return;
+            }
+
+            Excel.Workbook workbook = null;
+            Excel.Worksheet worksheet = null;
+            var screenUpdatingChanged = false;
+            var previousScreenUpdating = true;
+            try
+            {
+                workbook = FindWorkbookByKey(undoState.WorkbookKey);
+                if (workbook == null)
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        "The workbook for the last highlight is no longer open, so it cannot be undone.",
+                        "XL Hub",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Warning);
+                    return;
+                }
+
+                worksheet = FindSheet(workbook, undoState.SheetName) as Excel.Worksheet;
+                if (worksheet == null)
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        $"Sheet '{undoState.SheetName}' is no longer available, so the highlight cannot be undone.",
+                        "XL Hub",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Warning);
+                    return;
+                }
+
+                previousScreenUpdating = _application.ScreenUpdating;
+                _application.ScreenUpdating = false;
+                screenUpdatingChanged = true;
+
+                foreach (var snapshot in undoState.Snapshots)
+                {
+                    RestoreRowFill(worksheet, snapshot);
+                }
+            }
+            catch (Exception exception)
+            {
+                ExcelInteropTrace.TraceComError(nameof(UndoLastVersionHighlight), exception);
+                System.Windows.Forms.MessageBox.Show(
+                    $"Unable to undo the last highlight.\r\n{exception.Message}",
+                    "XL Hub",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                if (screenUpdatingChanged)
+                {
+                    try
+                    {
+                        _application.ScreenUpdating = previousScreenUpdating;
+                    }
+                    catch (Exception exception)
+                    {
+                        ExcelInteropTrace.TraceComError(nameof(UndoLastVersionHighlight), exception);
+                    }
+                }
+
+                TryReleaseComObject(worksheet);
+                TryReleaseComObject(workbook);
+            }
+        }
+
+        private void RestoreRowFill(Excel.Worksheet worksheet, VersionHighlightUndoSnapshot snapshot)
+        {
+            for (int offset = 0; offset < snapshot.Cells.Count; offset++)
+            {
+                var fill = snapshot.Cells[offset];
+                Excel.Range cell = null;
+                Excel.Interior interior = null;
+                try
+                {
+                    cell = worksheet.Cells[snapshot.Row, snapshot.FirstColumn + offset] as Excel.Range;
+                    interior = cell.Interior;
+                    if (fill.HadFill)
+                    {
+                        interior.Color = fill.OleColor;
+                    }
+                    else
+                    {
+                        interior.ColorIndex = Excel.XlColorIndex.xlColorIndexNone;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    ExcelInteropTrace.TraceComError(nameof(RestoreRowFill), exception);
+                }
+                finally
+                {
+                    TryReleaseComObject(interior);
+                    TryReleaseComObject(cell);
+                }
+            }
+        }
+
+        private void RegisterVersionHighlightUndo(
+            string workbookKey,
+            string sheetName,
+            IReadOnlyList<VersionHighlightUndoSnapshot> snapshots)
+        {
+            ClearVersionHighlightUndoState();
+
+            if (snapshots == null || snapshots.Count == 0)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(workbookKey) || string.IsNullOrWhiteSpace(sheetName))
+            {
+                return;
+            }
+
+            try
+            {
+                StoreVersionHighlightUndoState(new VersionHighlightUndoState(workbookKey, sheetName, snapshots));
+                _application?.OnUndo("Undo Highlight Version", VersionHighlightUndoCommand.CommandName);
+            }
+            catch (Exception exception)
+            {
+                ClearVersionHighlightUndoState();
+                ExcelInteropTrace.TraceComError(nameof(RegisterVersionHighlightUndo), exception);
+            }
+        }
+
+        private void StoreVersionHighlightUndoState(VersionHighlightUndoState undoState)
+        {
+            lock (_versionHighlightUndoSync)
+            {
+                _lastVersionHighlightUndoState = undoState;
+            }
+        }
+
+        private VersionHighlightUndoState ConsumeVersionHighlightUndoState()
+        {
+            lock (_versionHighlightUndoSync)
+            {
+                var undoState = _lastVersionHighlightUndoState;
+                _lastVersionHighlightUndoState = null;
+                return undoState;
+            }
+        }
+
+        private void ClearVersionHighlightUndoState()
+        {
+            lock (_versionHighlightUndoSync)
+            {
+                _lastVersionHighlightUndoState = null;
+            }
         }
 
         public bool CanSyncWorkbooks(string key1, string key2)
@@ -2678,6 +3174,7 @@ namespace XlHub.Services
 
             _disposed = true;
             ClearShapeTextFitUndoState();
+            ClearVersionHighlightUndoState();
             _paneStateService.StateChanged -= OnPaneStateChanged;
             _workbookShortcutHookService.Dispose();
             UpdateNativeSheetMetadataWatcherState(isPaneVisible: false, queueImmediateCheck: false);
@@ -4851,6 +5348,57 @@ namespace XlHub.Services
             public int WordWrap { get; }
 
             public int AutoSize { get; }
+        }
+
+        private sealed class VersionHighlightUndoState
+        {
+            public VersionHighlightUndoState(
+                string workbookKey,
+                string sheetName,
+                IReadOnlyList<VersionHighlightUndoSnapshot> snapshots)
+            {
+                WorkbookKey = workbookKey;
+                SheetName = sheetName;
+                Snapshots = snapshots ?? Array.Empty<VersionHighlightUndoSnapshot>();
+            }
+
+            public string WorkbookKey { get; }
+
+            public string SheetName { get; }
+
+            public IReadOnlyList<VersionHighlightUndoSnapshot> Snapshots { get; }
+        }
+
+        private sealed class VersionHighlightUndoSnapshot
+        {
+            public VersionHighlightUndoSnapshot(
+                int row,
+                int firstColumn,
+                IReadOnlyList<VersionHighlightCellFill> cells)
+            {
+                Row = row;
+                FirstColumn = firstColumn;
+                Cells = cells ?? Array.Empty<VersionHighlightCellFill>();
+            }
+
+            public int Row { get; }
+
+            public int FirstColumn { get; }
+
+            public IReadOnlyList<VersionHighlightCellFill> Cells { get; }
+        }
+
+        private readonly struct VersionHighlightCellFill
+        {
+            public VersionHighlightCellFill(bool hadFill, int oleColor)
+            {
+                HadFill = hadFill;
+                OleColor = oleColor;
+            }
+
+            public bool HadFill { get; }
+
+            public int OleColor { get; }
         }
 
         private struct WorkbookSyncPosition
