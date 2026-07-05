@@ -23,7 +23,6 @@ namespace XlHub
         private static Image _fitShapeTextImage;
         private static Image _workspacesImage;
         private static Image _settingsImage;
-        private static Image _minimapImage;
         private static Image _highlightVersionImage;
 
         public override string GetCustomUI(string ribbonId)
@@ -131,16 +130,6 @@ namespace XlHub
         public void OnNavigatorToggle(IRibbonControl control, bool isPressed)
         {
             CTPManager.SetVisible(isPressed);
-        }
-
-        public bool GetMinimapPressed(IRibbonControl control)
-        {
-            return AddInContext.PaneStateService?.CurrentState.ShowMinimap ?? false;
-        }
-
-        public void OnMinimapToggle(IRibbonControl control, bool isPressed)
-        {
-            AddInContext.PaneStateService?.UpdateShowMinimap(isPressed);
         }
 
         public void OnNavigatorSettingsClicked(IRibbonControl control)
@@ -432,66 +421,6 @@ namespace XlHub
                     g.DrawLine(togglePen, 24.5f, 12f, 22.5f, 16f);
                     g.DrawLine(togglePen, 22.5f, 16f, 24.5f, 20f);
                 }
-            }
-
-            return image;
-        }
-
-        public object GetMinimapImage(IRibbonControl control)
-        {
-            if (_minimapImage != null)
-            {
-                return _minimapImage;
-            }
-
-            _minimapImage = CreateMinimapImage();
-            return _minimapImage;
-        }
-
-        private static Image CreateMinimapImage()
-        {
-            var green = Color.FromArgb(33, 115, 70);
-            var softGreen = Color.FromArgb(210, 230, 215);
-            var bg = Color.FromArgb(248, 250, 248);
-
-            var image = new Bitmap(32, 32);
-            using (var g = Graphics.FromImage(image))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.Clear(Color.Transparent);
-
-                // A page with miniature content rows, and a viewport box marking the visible region.
-                var frame = new RectangleF(6.5f, 4.5f, 19f, 23f);
-                using (var framePath = CreateRoundedRectanglePath(frame, 3f))
-                {
-                    using (var bgBrush = new SolidBrush(bg))
-                        g.FillPath(bgBrush, framePath);
-
-                    g.SetClip(framePath);
-
-                    // Highlight band behind the viewport region.
-                    using (var bandBrush = new SolidBrush(softGreen))
-                        g.FillRectangle(bandBrush, 6.5f, 11f, 19f, 8.5f);
-
-                    using (var linePen = new Pen(green, 2f))
-                    {
-                        linePen.StartCap = LineCap.Round;
-                        linePen.EndCap = LineCap.Round;
-                        g.DrawLine(linePen, 9.5f, 8f, 22f, 8f);
-                        g.DrawLine(linePen, 9.5f, 12.5f, 23.5f, 12.5f);
-                        g.DrawLine(linePen, 9.5f, 16.5f, 18f, 16.5f);
-                        g.DrawLine(linePen, 9.5f, 23.5f, 22.5f, 23.5f);
-                    }
-
-                    g.ResetClip();
-
-                    using (var borderPen = new Pen(green, 1.8f))
-                        g.DrawPath(borderPen, framePath);
-                }
-
-                using (var viewportPen = new Pen(green, 1.7f))
-                    g.DrawRectangle(viewportPen, 7.5f, 11f, 17f, 8.5f);
             }
 
             return image;
@@ -790,14 +719,12 @@ namespace XlHub
             _fitShapeTextImage?.Dispose();
             _workspacesImage?.Dispose();
             _settingsImage?.Dispose();
-            _minimapImage?.Dispose();
             _highlightVersionImage?.Dispose();
             _navigatorImage = null;
             _goToImage = null;
             _fitShapeTextImage = null;
             _workspacesImage = null;
             _settingsImage = null;
-            _minimapImage = null;
             _highlightVersionImage = null;
             _ribbon = null;
         }

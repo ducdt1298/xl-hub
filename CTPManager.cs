@@ -11,9 +11,7 @@ namespace XlHub
     internal static class CTPManager
     {
         private const string PaneTitle = "XL Hub";
-        private const string MinimapPaneTitle = "XL Hub Map";
         private static readonly Dictionary<int, ExcelCustomTaskPane> PanesByHwnd = new Dictionary<int, ExcelCustomTaskPane>();
-        private static readonly Dictionary<int, ExcelCustomTaskPane> MinimapPanesByHwnd = new Dictionary<int, ExcelCustomTaskPane>();
         private static bool _isInitialized;
         private static bool _isBulkVisibilityUpdate;
         private static bool _isShowingPaneForActiveWindow;
@@ -46,13 +44,7 @@ namespace XlHub
                 RetirePane(entry.Key, entry.Value, "Shutdown");
             }
 
-            foreach (var entry in SnapshotMinimapPanes())
-            {
-                RetireMinimapPane(entry.Key);
-            }
-
             PanesByHwnd.Clear();
-            MinimapPanesByHwnd.Clear();
             _isInitialized = false;
         }
 
@@ -95,7 +87,6 @@ namespace XlHub
 
             ApplyPendingSharedLayout(hwnd.Value, pane);
             AddInContext.PaneStateService.UpdatePaneVisible(true);
-            SyncMinimapForWindow(hwnd.Value, true);
             NavigatorRibbon.InvalidateRibbon();
         }
 
@@ -248,7 +239,6 @@ namespace XlHub
                             if (string.Equals(entryDevice, deviceName, StringComparison.OrdinalIgnoreCase))
                             {
                                 TrySetPaneVisible(entry.Key, entry.Value, false, "Hide task pane for monitor");
-                                HideMinimapPane(entry.Key);
                             }
                         }
                     }
@@ -277,7 +267,6 @@ namespace XlHub
                     foreach (var entry in SnapshotPanes())
                     {
                         TrySetPaneVisible(entry.Key, entry.Value, false, "Hide task pane");
-                        HideMinimapPane(entry.Key);
                     }
                 }
                 finally
@@ -357,7 +346,6 @@ namespace XlHub
                 else if (hwnd.HasValue && TryGetLivePane(hwnd.Value, out var activePane))
                 {
                     TrySetPaneVisible(hwnd.Value, activePane, false, "Hide task pane on monitor switch");
-                    HideMinimapPane(hwnd.Value);
                 }
 
                 NavigatorRibbon.InvalidateRibbon();
@@ -472,18 +460,6 @@ namespace XlHub
             if (e.ChangeKind == PaneStateChangeKind.PaneWidth)
             {
                 ApplySharedPaneWidth(e);
-                return;
-            }
-
-            if (e.ChangeKind == PaneStateChangeKind.ShowMinimap)
-            {
-                SyncMinimapVisibilityFromState();
-                return;
-            }
-
-            if (e.ChangeKind == PaneStateChangeKind.MinimapWidth)
-            {
-                ApplyMinimapWidth(e);
                 return;
             }
 
@@ -791,198 +767,6 @@ namespace XlHub
         private static List<KeyValuePair<int, ExcelCustomTaskPane>> SnapshotPanes()
         {
             return new List<KeyValuePair<int, ExcelCustomTaskPane>>(PanesByHwnd);
-        }
-
-        private static List<KeyValuePair<int, ExcelCustomTaskPane>> SnapshotMinimapPanes()
-        {
-            return new List<KeyValuePair<int, ExcelCustomTaskPane>>(MinimapPanesByHwnd);
-        }
-
-        private static void SyncMinimapForWindow(int hwnd, bool mainPaneVisible)
-        {
-            if (mainPaneVisible && AddInContext.PaneStateService.CurrentState.ShowMinimap)
-            {
-                ShowMinimapPane(hwnd);
-            }
-            else
-            {
-                HideMinimapPane(hwnd);
-            }
-        }
-
-        private static void SyncMinimapVisibilityFromState()
-        {
-            if (AddInContext.PaneStateService.CurrentState.ShowMinimap)
-            {
-                // Drop stale main-pane entries (e.g. windows closed without a retire) before fanning out,
-                // so we don't try to mirror a minimap onto a window that no longer exists.
-                CleanupInvalidPanes();
-
-                foreach (var entry in SnapshotPanes())
-                {
-                    if (TryGetPaneValue(entry.Key, entry.Value, "Read main pane visibility for minimap", pane => pane.Visible, out var visible) &&
-                        visible)
-                    {
-                        ShowMinimapPane(entry.Key);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var entry in SnapshotMinimapPanes())
-                {
-                    HideMinimapPane(entry.Key);
-                }
-            }
-        }
-
-        private static void ShowMinimapPane(int hwnd)
-        {
-            if (!MinimapPanesByHwnd.TryGetValue(hwnd, out var pane))
-            {
-                // ExcelDna's CustomTaskPaneFactory.CreateCustomTaskPane attaches the new pane to the
-                // currently ACTIVE Excel window (there is no per-window target argument). Creating a
-                // minimap for a non-active window would therefore stack a duplicate pane onto the
-                // active window. Because SyncMinimapVisibilityFromState fans out to every main-pane
-                // hwnd, doing so produced N minimap panes piled on a single window. Only create for the
-                // active window; other windows acquire their minimap lazily when they next activate
-                // (ShowForActiveWindow -> SyncMinimapForWindow), mirroring how the main pane is created
-                // in GetOrCreatePane.
-                var activeHandle = AddInContext.ExcelService?.GetActiveWindowHandle();
-                if (!activeHandle.HasValue || activeHandle.Value != hwnd)
-                {
-                    return;
-                }
-
-                try
-                {
-                    pane = CustomTaskPaneFactory.CreateCustomTaskPane(typeof(MinimapTaskPaneHost), MinimapPaneTitle);
-                }
-                catch (Exception ex)
-                {
-                    ExcelInteropTrace.TraceComError("Create minimap pane", ex);
-                    return;
-                }
-
-                (pane.ContentControl as MinimapTaskPaneHost)?.AttachWindowHandle(hwnd);
-                MinimapPanesByHwnd[hwnd] = pane;
-            }
-
-            MinimapTaskPaneHost host = null;
-            try
-            {
-                host = pane.ContentControl as MinimapTaskPaneHost;
-            }
-            catch (Exception)
-            {
-            }
-
-            var width = PaneState.ClampMinimapWidth(AddInContext.PaneStateService.CurrentState.MinimapWidth);
-
-            host?.BeginApplyingWidth();
-            try
-            {
-                // Apply each property only when it actually differs. Re-assigning DockPosition/Width/
-                // Visible resizes the document window and emits fresh WindowResize/WindowActivate events,
-                // which can re-enter OnActiveWindowChanged -> ShowForActiveWindow -> ShowMinimapPane.
-                // Keeping this idempotent makes any such re-entry a cheap no-op so the chain terminates
-                // instead of churning (the perceived "infinite loop").
-                if (pane.DockPosition != ExcelDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.DockPosition = ExcelDockPosition.msoCTPDockPositionRight;
-                }
-
-                if (pane.Width != width)
-                {
-                    pane.Width = width;
-                }
-
-                if (!pane.Visible)
-                {
-                    pane.Visible = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                ExcelInteropTrace.TraceComError("Show minimap pane", ex);
-                RetireMinimapPane(hwnd);
-            }
-            finally
-            {
-                host?.EndApplyingWidth();
-            }
-        }
-
-        private static void HideMinimapPane(int hwnd)
-        {
-            if (!MinimapPanesByHwnd.TryGetValue(hwnd, out var pane))
-            {
-                return;
-            }
-
-            try
-            {
-                pane.Visible = false;
-            }
-            catch (Exception ex)
-            {
-                ExcelInteropTrace.TraceComError("Hide minimap pane", ex);
-                RetireMinimapPane(hwnd);
-            }
-        }
-
-        private static void ApplyMinimapWidth(PaneStateChangedEventArgs e)
-        {
-            var width = PaneState.ClampMinimapWidth(AddInContext.PaneStateService.CurrentState.MinimapWidth);
-            foreach (var entry in SnapshotMinimapPanes())
-            {
-                if (e.SourceWindowHandle.HasValue && entry.Key == e.SourceWindowHandle.Value)
-                {
-                    continue;
-                }
-
-                MinimapTaskPaneHost host = null;
-                try
-                {
-                    host = entry.Value.ContentControl as MinimapTaskPaneHost;
-                }
-                catch (Exception)
-                {
-                }
-
-                host?.BeginApplyingWidth();
-                try
-                {
-                    entry.Value.Width = width;
-                }
-                catch (Exception ex)
-                {
-                    ExcelInteropTrace.TraceComError("Apply minimap width", ex);
-                    RetireMinimapPane(entry.Key);
-                }
-                finally
-                {
-                    host?.EndApplyingWidth();
-                }
-            }
-        }
-
-        private static void RetireMinimapPane(int hwnd)
-        {
-            if (!MinimapPanesByHwnd.TryGetValue(hwnd, out var pane))
-            {
-                return;
-            }
-
-            MinimapPanesByHwnd.Remove(hwnd);
-
-            try
-            {
-                pane.Delete();
-            }
-            catch (Exception)
-            {
-            }
         }
     }
 }

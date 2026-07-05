@@ -251,22 +251,6 @@ namespace XlHub.Services
                 null);
         }
 
-        public void UpdateShowMinimap(bool enabled)
-        {
-            UpdateState(
-                state => state.ShowMinimap = enabled,
-                PaneStateChangeKind.ShowMinimap,
-                null);
-        }
-
-        public void UpdateMinimapWidth(int width, int? sourceWindowHandle = null)
-        {
-            UpdateState(
-                state => state.MinimapWidth = PaneState.ClampMinimapWidth(width),
-                PaneStateChangeKind.MinimapWidth,
-                sourceWindowHandle);
-        }
-
         public void UpdateMonitorDockPosition(string monitorDeviceName, MsoCTPDockPosition position, int? sourceWindowHandle = null)
         {
             if (string.IsNullOrEmpty(monitorDeviceName))
@@ -489,9 +473,7 @@ namespace XlHub.Services
         ShowWorkspacesTab,
         ShowPerformanceMonitor,
         PerformanceMonitorIntervalSeconds,
-        ShowCopyQaReference,
-        ShowMinimap,
-        MinimapWidth
+        ShowCopyQaReference
     }
 
     internal sealed class PaneStateChangedEventArgs : EventArgs
@@ -526,9 +508,6 @@ namespace XlHub.Services
         internal const int DefaultPerformanceMonitorIntervalSeconds = 5;
         internal const int MinPerformanceMonitorIntervalSeconds = 1;
         internal const int MaxPerformanceMonitorIntervalSeconds = 60;
-        internal const int DefaultMinimapWidth = 90;
-        internal const int MinMinimapWidth = 56;
-        internal const int MaxMinimapWidth = 200;
         private const string LegacyDefaultNextWorkbookKey = "%1";
         private const string LegacyDefaultPrevWorkbookKey = "%`";
         private const string LegacyDefaultLinkedWorkbookKey = "%2";
@@ -597,10 +576,6 @@ namespace XlHub.Services
 
         public bool ShowCopyQaReference { get; set; } = true;
 
-        public bool ShowMinimap { get; set; } = true;
-
-        public int MinimapWidth { get; set; } = DefaultMinimapWidth;
-
         public PaneState Clone()
         {
             return new PaneState
@@ -639,9 +614,7 @@ namespace XlHub.Services
                 ShowWorkspacesTab = ShowWorkspacesTab,
                 ShowPerformanceMonitor = ShowPerformanceMonitor,
                 PerformanceMonitorIntervalSeconds = PerformanceMonitorIntervalSeconds,
-                ShowCopyQaReference = ShowCopyQaReference,
-                ShowMinimap = ShowMinimap,
-                MinimapWidth = MinimapWidth
+                ShowCopyQaReference = ShowCopyQaReference
             };
         }
 
@@ -678,9 +651,7 @@ namespace XlHub.Services
                    ShowWorkspacesTab == other.ShowWorkspacesTab &&
                    ShowPerformanceMonitor == other.ShowPerformanceMonitor &&
                    PerformanceMonitorIntervalSeconds == other.PerformanceMonitorIntervalSeconds &&
-                   ShowCopyQaReference == other.ShowCopyQaReference &&
-                   ShowMinimap == other.ShowMinimap &&
-                   MinimapWidth == other.MinimapWidth;
+                   ShowCopyQaReference == other.ShowCopyQaReference;
         }
 
         public static PaneState Load(string path)
@@ -889,16 +860,6 @@ namespace XlHub.Services
                 {
                     state.ShowCopyQaReference = showCopyQaReference;
                 }
-                else if (key.Equals(nameof(ShowMinimap), StringComparison.OrdinalIgnoreCase) &&
-                         bool.TryParse(value, out var showMinimap))
-                {
-                    state.ShowMinimap = showMinimap;
-                }
-                else if (key.Equals(nameof(MinimapWidth), StringComparison.OrdinalIgnoreCase) &&
-                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minimapWidth))
-                {
-                    state.MinimapWidth = ClampMinimapWidth(minimapWidth);
-                }
                 else if (key.Equals(nameof(MonitorDockPositions), StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (var entry in value.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
@@ -952,8 +913,6 @@ namespace XlHub.Services
                 .AppendLine($"{nameof(ShowPerformanceMonitor)}={ShowPerformanceMonitor}")
                 .AppendLine($"{nameof(PerformanceMonitorIntervalSeconds)}={PerformanceMonitorIntervalSeconds.ToString(CultureInfo.InvariantCulture)}")
                 .AppendLine($"{nameof(ShowCopyQaReference)}={ShowCopyQaReference}")
-                .AppendLine($"{nameof(ShowMinimap)}={ShowMinimap}")
-                .AppendLine($"{nameof(MinimapWidth)}={MinimapWidth.ToString(CultureInfo.InvariantCulture)}")
                 .ToString();
 
             File.WriteAllText(path, content, Encoding.UTF8);
@@ -964,11 +923,6 @@ namespace XlHub.Services
             return Math.Max(
                 MinPerformanceMonitorIntervalSeconds,
                 Math.Min(MaxPerformanceMonitorIntervalSeconds, seconds));
-        }
-
-        internal static int ClampMinimapWidth(int width)
-        {
-            return Math.Max(MinMinimapWidth, Math.Min(MaxMinimapWidth, width));
         }
 
         private string SerializeMonitorDockPositions()

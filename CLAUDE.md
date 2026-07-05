@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Bookmarks (visual thumbnail bookmarks of cell ranges), and Workspaces (save/restore workbook sets). A separate right-docked CTP shows a VS Code-style minimap of the active sheet.
+**XL Hub** is a C# Excel Add-in (.NET Framework 4.7.2) built with Excel-DNA. It provides a Custom Task Pane (CTP) inside Excel with four tabs: Navigator (workbook/sheet management), Search (find/replace), Bookmarks (visual thumbnail bookmarks of cell ranges), and Workspaces (save/restore workbook sets).
 
 Current version: **1.10.0**
 
@@ -69,7 +69,7 @@ There is no test project or linting configuration in this repo.
 5. `VisualBookmarkCaptureService` — coordinates bookmark capture/eviction (depends on ExcelInteropService + VisualBookmarkStoreService)
 6. `CTPManager.Initialize()` — creates the Custom Task Pane and root WPF control
 
-`CTPManager.cs` manages, per Excel window (keyed by HWND), the main `CustomTaskPane` hosting a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`, plus a separate right-docked minimap `CustomTaskPane` hosting `MinimapTaskPaneHost` (embeds `MinimapPanel`). The minimap pane's visibility mirrors the main pane and the `ShowMinimap` setting.
+`CTPManager.cs` manages, per Excel window (keyed by HWND), the main `CustomTaskPane` hosting a `TaskPaneHost` (WinForms `UserControl` with `ElementHost`) that embeds the root WPF control `MainNavigatorControl`.
 
 ### Data Flow
 
@@ -78,8 +78,8 @@ Excel COM events
   → ExcelInteropService
     → ExcelCatalogSnapshotService  (catalog of open workbooks/sheets)
     → ExcelSearchService           (async find/replace, 4096-cell chunks)
-  → ViewModels (NavigatorViewModel, SearchViewModel, VisualBookmarksViewModel, WorkspacesViewModel, MinimapViewModel)
-    → WPF Controls (MainNavigatorControl + child panels; MinimapPanel in the right-docked pane)
+  → ViewModels (NavigatorViewModel, SearchViewModel, VisualBookmarksViewModel, WorkspacesViewModel)
+    → WPF Controls (MainNavigatorControl + child panels)
 ```
 
 ### Key Patterns
@@ -97,7 +97,7 @@ Excel COM events
 
 | File | Location | Contents |
 |------|----------|----------|
-| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, panel position/per-monitor visibility, sync groups + close policy, shortcut config (incl. `VisualBookmarkShortcutKey`), tab visibility (`ShowBookmarksTab`/`ShowWorkspacesTab`), bookmark options (`BookmarkThumbnailSize`, `BookmarkTrackCellPosition`, `BookmarksShowCurrentWorkbookOnly`), performance monitor (`ShowPerformanceMonitor`, `PerformanceMonitorIntervalSeconds`), minimap visibility (`ShowMinimap`) and width (`MinimapWidth`), QA reference visibility (`ShowCopyQaReference`). Writes are debounced 250 ms (timer reset on each mutation). |
+| `pane-state.ini` | `%APPDATA%\XL Hub\` | Pane visibility, dock position, width, active tab, workbook/sheet list order, hidden-sheet visibility, monitor mode, panel position/per-monitor visibility, sync groups + close policy, shortcut config (incl. `VisualBookmarkShortcutKey`), tab visibility (`ShowBookmarksTab`/`ShowWorkspacesTab`), bookmark options (`BookmarkThumbnailSize`, `BookmarkTrackCellPosition`, `BookmarksShowCurrentWorkbookOnly`), performance monitor (`ShowPerformanceMonitor`, `PerformanceMonitorIntervalSeconds`), QA reference visibility (`ShowCopyQaReference`). Writes are debounced 250 ms (timer reset on each mutation). |
 | `bookmarks.json` | `%APPDATA%\XL Hub\` | Visual bookmark entries (id, title, workbook key/name/path, sheet, cell address, thumbnail filename, optional named-range name). Capped at 50 (oldest evicted). Atomic write via `.tmp`. |
 | `bookmarks\thumbnails\` | `%APPDATA%\XL Hub\` | PNG thumbnails (`<id>.png`, ≤ 240×160) for each bookmark; deleted with the bookmark. |
 | `workspaces.json` | `%APPDATA%\XL Hub\` | Saved workspace entries with workbook file paths and timestamps |
@@ -137,7 +137,6 @@ xl-hub/
 | `Services/ExcelWorkbookIdentity.cs` | Stable workbook key generation |
 | `Services/MonitorHelper.cs` | Multi-monitor detection and geometry |
 | `Services/AppStorageService.cs` | AppData directory management |
-| `Services/SheetMapBuilder.cs` | Pure-managed downsampler: projects cell/shape rectangles onto the minimap grid (`Models/SheetMap.cs`) |
 | `Models/VisualBookmarkEntry.cs` | Persisted bookmark record (DataContract JSON) |
 | `Models/VisualBookmarkItem.cs` | UI-bound bookmark item (thumbnail path, display props) |
 
@@ -153,7 +152,6 @@ xl-hub/
 | `ViewModels/BaseViewModel.cs` | `INotifyPropertyChanged` base class |
 | `ViewModels/RelayCommand.cs` | `ICommand` implementation |
 | `ViewModels/RangeObservableCollection.cs` | Bulk-add observable collection |
-| `ViewModels/MinimapViewModel.cs` | Minimap sampling/refresh, viewport poll, request-id, click-to-jump |
 
 ### UI Controls
 
@@ -168,14 +166,12 @@ xl-hub/
 | `UI/Controls/WorkspacesPanel.xaml` | Workspace list and editor |
 | `UI/Controls/WorkspacesTabPanel.xaml` | Tab container for workspace operations |
 | `UI/Controls/SearchHighlightTextBlock.cs` | Custom TextBlock for search result highlighting |
-| `UI/Controls/MinimapPanel.xaml` | Right-side minimap panel; hosts the custom `MinimapCanvas` |
-| `UI/Controls/MinimapCanvas.cs` | Custom `FrameworkElement` (`OnRender`) drawing data/shape blocks + viewport, click→cell |
 
 ### Dialogs
 
 | File | Purpose |
 |------|---------|
-| `UI/NavigatorSettingsWindow.xaml` | Settings sections: Tabs, Navigator (monitor mode + sync policy), Bookmarks (thumbnail size + track cell position), Panel (position + per-monitor visibility), Performance (perf monitor + minimap + interval), Keyboard (shortcuts), Tools (QA reference) |
+| `UI/NavigatorSettingsWindow.xaml` | Settings sections: Tabs, Navigator (monitor mode + sync policy), Bookmarks (thumbnail size + track cell position), Panel (position + per-monitor visibility), Performance (perf monitor + interval), Keyboard (shortcuts), Tools (QA reference) |
 | `UI/GoToWindow.xaml` | Go To cell dialog (row, A1, Sheet!A1) |
 | `UI/SaveWorkspaceDialog.xaml` | Save current workbooks as workspace |
 | `UI/WorkspacesManagerDialog.xaml` | Workspace list manager |
@@ -226,18 +222,6 @@ xl-hub/
 - Scans the active sheet (recursing into groups) for shapes whose text overflows their bounding box
 - Expands width first (without exceeding the visible window's right edge), falling back to expanding height; supports undo
 - Summarises how many shapes were scanned / widened / height-expanded / skipped / failed
-
-### Mini Map
-- VS Code-style minimap hosted in its **own Custom Task Pane** docked on the right edge of the Excel window — completely separate from the main XL Hub pane. Reflects the **active sheet** of that window
-- A second CTP (`MinimapTaskPaneHost`, title "XL Hub Map") managed by `CTPManager` alongside the main pane; its visibility follows the main pane's show/hide and the `ShowMinimap` setting
-- Renders the **real cell fill/text colours** (and shape fill colours) of the sheet as a tiny picture (VS Code-style), not an abstract heatmap. `SheetMapBuilder` lays out a bounded grid; `ExcelInteropService` reads actual `Interior.Color`/`Font.Color` for data cells (capped at `MinimapMaxColorReads`, cells beyond use a neutral mark) and shape `Fill.ForeColor`; `MinimapCanvas` paints a `WriteableBitmap` (nearest-neighbour, crisp)
-- **Text overflow**: left-aligned text that visually spills into empty cells to the right is shown at its full visible width (estimated from text length vs `ColumnWidth`, stopping at the next occupied cell), not just the owning cell
-- **Images** (`msoPicture`/`msoLinkedPicture`) are drawn as a distinct violet block marking their location and area, separate from other shapes
-- **True vertical proportion**: a short sheet only occupies the top of the pane (does not stretch to fill); each grid row ≈ a fixed band height
-- **Y-only navigation**: **click** a row to scroll there (keeps the current column, selects); **press-and-drag** vertically to scrub-scroll continuously (throttled ~55 ms). Horizontal position is never changed. A green viewport band tracks the visible rows in real time (~300 ms poll while shown + active)
-- Toggle via Settings (`Show minimap`); the pane width is drag-resizable (Excel CTP edge) and persisted (`MinimapWidth`)
-- Sampling runs on the Excel macro thread (`RequestActiveSheetMapProgressive`/`RequestActiveViewport`/`ScrollToSheetRow`) with request-id cancellation and COM release; refresh debounced on sheet/window change and on cell edits (`ActiveSheetDataChanged`)
-- **Progressive (non-blocking) sampling** (mirrors `ExcelSearchService`): a `MinimapSamplingSession` reads colours in bounded slices (`MinimapMaxColorReadsPerSlice`) re-queued via `QueueAsMacro`, publishing partial cloned `SheetMap` snapshots so the picture fills in top-down without freezing Excel; a newer request cancels the in-flight session. Column widths are cached once per grid column (not per cell) to cut COM calls.
 
 ### Go To
 - Ribbon button or configurable keyboard shortcut (default `Ctrl+G`)

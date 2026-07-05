@@ -1346,10 +1346,12 @@ namespace XlHub.ViewModels
                 !string.IsNullOrWhiteSpace(openWorkbook?.Key))
             {
                 _excelService.ActivateWorkbook(openWorkbook.Key);
+                WorkspaceOpened?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
             _excelService.OpenWorkbookByPath(item.FullPath);
+            WorkspaceOpened?.Invoke(this, EventArgs.Empty);
         }
 
         private void CloseSingleWorkspaceWorkbook(WorkspaceWorkbookItem item)
