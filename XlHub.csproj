@@ -10,6 +10,13 @@
     <FileVersion>1.10.0.0</FileVersion>
     <Authors>ducdt1298</Authors>
     <Company>ducdt1298</Company>
+    <Product>XL Hub</Product>
+    <Description>Excel add-in for workbook navigation and review workflows.</Description>
+    <Copyright>Copyright (c) 2026 ducdt1298</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ducdt1298/xl-hub</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ducdt1298/xl-hub</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ExcelAddInExplicitExports>true</ExcelAddInExplicitExports>
