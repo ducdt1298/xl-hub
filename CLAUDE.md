@@ -2,10 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Communication
+## Conventions
 
-- Respond in **Vietnamese** when reporting findings, explanations, or summaries to the user.
-- Keep all code, identifiers, comments, and technical terms in **English**.
+- Write all code, identifiers, comments, and documentation in **English**.
 
 ## Project
 
@@ -173,6 +172,7 @@ xl-hub/
 |------|---------|
 | `UI/NavigatorSettingsWindow.xaml` | Settings sections: Tabs, Navigator (monitor mode + sync policy), Bookmarks (thumbnail size + track cell position), Panel (position + per-monitor visibility), Performance (perf monitor + interval), Keyboard (shortcuts), Tools (QA reference) |
 | `UI/GoToWindow.xaml` | Go To cell dialog (row, A1, Sheet!A1) |
+| `UI/VersionHighlightWindow.xaml` | Highlight Version dialog (enter the version marker to highlight) |
 | `UI/SaveWorkspaceDialog.xaml` | Save current workbooks as workspace |
 | `UI/WorkspacesManagerDialog.xaml` | Workspace list manager |
 | `UI/WorkspaceOpenReviewDialog.xaml` | Review suggested version updates before opening workspace |
@@ -183,8 +183,8 @@ xl-hub/
 | File | Purpose |
 |------|---------|
 | `XlHub-AddIn.dna` | Excel-DNA manifest: embeds DLL, sets `ExplicitExports=true` |
-| `NavigatorRibbon.xml` | Ribbon UI XML; defines Hub Panel toggle, Go To, Fit Shape Text, Pin Bookmark, Workspaces, Settings, About buttons + the "Copy QA reference" cell context-menu item |
-| `NavigatorRibbon.cs` | Ribbon callbacks: toggle pane, Go To dialog, Fit Shape Text, pin bookmark, workspaces, settings, About, copy QA reference |
+| `NavigatorRibbon.xml` | Ribbon UI XML; defines Hub Panel toggle, Go To, Fit Shape Text, Highlight Version, Pin Bookmark, Workspaces, Settings, About buttons + the "Copy QA reference" cell context-menu item |
+| `NavigatorRibbon.cs` | Ribbon callbacks: toggle pane, Go To dialog, Fit Shape Text, Highlight Version, pin bookmark, workspaces, settings, About, copy QA reference |
 | `UI/Themes/OfficeTheme.xaml` | Shared WPF styles and brushes for Office-like appearance |
 
 ## Features Overview
@@ -223,6 +223,11 @@ xl-hub/
 - Expands width first (without exceeding the visible window's right edge), falling back to expanding height; supports undo
 - Summarises how many shapes were scanned / widened / height-expanded / skipped / failed
 
+### Highlight Version
+- Ribbon button opens `VersionHighlightWindow`; the user enters a version marker (e.g. `v1.2`)
+- `ExcelInteropService.TryHighlightVersionRows` scans the active sheet's `UsedRange` and fills every row containing the marker in yellow
+- Previous cell fills are recorded so the change can be undone with `Ctrl+Z` (`VersionHighlightUndoCommand`, registered via `Application.OnUndo`)
+
 ### Go To
 - Ribbon button or configurable keyboard shortcut (default `Ctrl+G`)
 - Input formats: row number, `row:col`, `A1`, `Sheet!A1`, `Sheet!row:col`
@@ -230,7 +235,7 @@ xl-hub/
 
 ### Copy QA Reference
 - Static cell context-menu item (`insertBeforeMso="Cut"`, no `getVisible` — dynamic visibility is unreliable for context-menu controls on older Office, e.g. 2016); toggle via Settings (`ShowCopyQaReference`, default on). The toggle is applied in `NavigatorRibbon.GetCustomUI` (the `<contextMenus>` block is stripped when off), so it takes effect on the next Excel start.
-- Copies a Vietnamese location reference of the current selection to the clipboard: `Ở sheet [SheetName], line X` (or `line X~Y` for multiple rows)
+- Copies the location of the current selection to the clipboard as a Vietnamese phrase meaning "On sheet [SheetName], line X": `Ở sheet [SheetName], line X` (or `line X~Y` for multiple rows). The output string is intentionally Vietnamese; do not translate it in code.
 
 ### Performance Monitor
 - Bar at the bottom of the pane showing `Excel RAM <size> | CPU <percent>%` for the Excel process (colour reflects load)
