@@ -34,8 +34,6 @@ A task pane docked beside each Excel window, with four tabs. It remembers its do
 - Replace the selected match, or replace all.
 - Scans in blocks and can be cancelled, so Excel stays responsive on large sheets.
 
-![Searching a whole workbook and jumping to a result](docs/images/search.png)
-
 **Bookmarks**
 
 - Pin the current selection as a *visual bookmark*: a thumbnail image of the range plus its location.
@@ -48,12 +46,6 @@ A task pane docked beside each Excel window, with four tabs. It remembers its do
 - Save the open workbooks as a named workspace and reopen them all later in one step.
 - Detects newer versions of a file from its name (`v1.2`, `2024`, `20240101`, …) and lets you review the suggested replacements before opening.
 - Rename, edit and delete workspaces in the tab or in a separate manager dialog.
-
-<p>
-  <img src="docs/images/bookmarks.png" alt="Bookmarks tab with thumbnails of pinned ranges" width="290">
-  &nbsp;
-  <img src="docs/images/workspaces.png" alt="Workspaces tab with a workspace selected for editing" width="290">
-</p>
 
 ### Ribbon tools
 
@@ -69,8 +61,6 @@ The add-in adds an **XL Hub** tab to the Excel ribbon.
 | **Workspaces** | Open the workspace manager. |
 | **Settings** | Choose which tabs to show and configure the panel, monitors, bookmarks, performance bar, keyboard shortcuts and tools. |
 | **About** | Show version information. |
-
-![Highlight Version marking every row that contains v1.2](docs/images/highlight-version.png)
 
 The cell right-click menu also gets **Copy QA reference**, which copies the location of the selection as a Vietnamese phrase for review comments, for example `Ở sheet [Sheet1], line 12` or `line 12~15` ("line" means row). You can turn it off in **Settings → Tools**; the change applies the next time Excel starts.
 
@@ -171,7 +161,7 @@ xl-hub/
 ├── Models/                     # Data models
 ├── UI/                         # WPF controls, dialogs, theme, converters
 ├── Assets/Icons/               # Ribbon icons
-└── docs/images/                # Screenshots used in this README
+└── docs/images/                # README screenshot
 ```
 
 [CLAUDE.md](CLAUDE.md) has a more detailed architecture overview.
