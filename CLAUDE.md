@@ -31,7 +31,9 @@ Output files after distribution build (`bin\Release\net472\`):
 
 ## Release / Zip
 
-Clean, build, then package into `dist\XLHub.zip`:
+Releases are published by `.github/workflows/release.yml` on a `windows-latest` runner. Bump `<Version>` (and `AssemblyVersion`/`FileVersion`) in `XlHub.csproj`, commit, then push a matching tag (`git tag v1.11.0 && git push origin v1.11.0`), or run the workflow by hand from the Actions tab, which tags the selected branch as `v<Version>`. The workflow fails if the tag does not match `<Version>` or the release already exists; it builds, zips the five files and attaches `XLHub.zip` to the release.
+
+To package locally instead, clean, build, then package into `dist\XLHub.zip`:
 
 ```powershell
 # 1. Clean
@@ -114,7 +116,8 @@ xl-hub/
 │   ├── Themes/             # OfficeTheme.xaml
 │   └── Converters/         # Value converters
 ├── Models/                 # Data models
-└── Assets/Icons/           # Ribbon button icons
+├── Assets/Icons/           # Ribbon button icons
+└── .github/workflows/      # release.yml: build and publish XLHub.zip on a version tag
 ```
 
 ## Key Files

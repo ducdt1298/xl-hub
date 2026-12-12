@@ -1,0 +1,96 @@
+# Builds the add-in and publishes XLHub.zip as a GitHub release.
+#
+# Two ways to start it:
+#   - Push a tag that matches <Version> in XlHub.csproj, e.g. `git tag v1.10.0 && git push origin v1.10.0`.
+#   - Run it by hand from the Actions tab; it releases the selected branch as v<Version>,
+#     creating the tag if it does not exist.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $version = ([xml](Get-Content XlHub.csproj)).Project.PropertyGroup.Version |
+              Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { throw 'No <Version> found in XlHub.csproj.' }
+          $tag = "v$version"
+          if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -ne $tag) {
+              throw "Tag $env:REF_NAME does not match <Version> $version in XlHub.csproj (expected $tag)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build XlHub.csproj -c Release -p:RunExcelDnaPack=false
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $out = 'bin\Release\net472'
+          $stage = 'dist\XLHub'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $files = 'XlHub-AddIn.xll', 'XlHub-AddIn.dna', 'XlHub-AddIn64.xll', 'XlHub-AddIn64.dna', 'XlHub.dll'
+          foreach ($file in $files) {
+              Copy-Item (Join-Path $out $file) $stage -ErrorAction Stop
+          }
+          Compress-Archive -Path $stage -DestinationPath dist\XLHub.zip -Force
+          $sha = (Get-FileHash dist\XLHub.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Release $env:TAG already exists. Bump <Version> in XlHub.csproj first." }
+          $global:LASTEXITCODE = 0
+
+          $notes = @"
+          ## Install
+
+          1. Download **XLHub.zip** below.
+          2. Right-click it, choose **Properties**, tick **Unblock** and click **OK**. Then extract it to a local folder.
+          3. In Excel, open **File → Options → Add-ins**, set **Manage** to **Excel Add-ins**, click **Go…** and then **Browse…**.
+          4. Pick ``XlHub-AddIn64.xll`` for 64-bit Excel or ``XlHub-AddIn.xll`` for 32-bit Excel.
+
+          See the [README](https://github.com/$env:GITHUB_REPOSITORY#install) for details.
+
+          SHA-256 of ``XLHub.zip``: ``$env:SHA256``
+          "@
+          Set-Content -Path dist\notes.md -Value $notes -Encoding utf8
+
+          gh release create $env:TAG dist\XLHub.zip `
+              --title "XL Hub $env:VERSION" `
+              --notes-file dist\notes.md `
+              --generate-notes `
+              --target $env:GITHUB_SHA
